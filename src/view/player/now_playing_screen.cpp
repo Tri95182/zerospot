@@ -32,9 +32,10 @@ public:
             return key_hint("2", "Library") + "  " + key_hint("3", "Search") + "  " +
                    key_hint("Tab", "Sections");
         }
-        return key_hint("Spc", "Play") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Skip") + " " +
-               key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("[ ]", "Seek") + " " +
-               key_hint("S", "Shuf") + " " + key_hint("R", "Rep") + " " + key_hint("L", "Like");
+        return key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
+               key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
+               key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
+               key_hint("8", "Rep") + " " + key_hint("9", "Like");
     }
 
     bool handle_key(uint32_t key) override {
@@ -43,17 +44,22 @@ public:
         if (!status.has_track) {
             return false;
         }
-        if (is_enter_key(key)) {
+        if (is_enter_key(key) || key == '6') {
             engine.play_pause();
             on_status();
             return true;
         }
-        if (is_left_key(key)) {
+        if (key == '5') {
             engine.prev();
             return true;
         }
-        if (is_right_key(key)) {
+        if (key == '7') {
             engine.next();
+            return true;
+        }
+        if (is_left_key(key) || is_right_key(key)) {
+            engine.seek(is_left_key(key) ? -1000 : 1000, true);
+            on_tick();
             return true;
         }
         if (is_up_key(key) || is_down_key(key)) {
@@ -62,18 +68,13 @@ public:
             on_status();
             return true;
         }
-        if (key == '[' || key == ']') {
-            engine.seek(key == '[' ? -10000 : 10000, true);
-            on_tick();
-            return true;
-        }
-        if (key == 's' || key == 'S') {
+        if (key == '4') {
             engine.set_shuffle(!status.shuffle);
             ctx_.shell->toast(status.shuffle ? "Shuffle on" : "Shuffle off", false, 900);
             on_status();
             return true;
         }
-        if (key == 'r' || key == 'R') {
+        if (key == '8') {
             // off -> repeat context -> repeat track -> off
             if (!status.repeat_context && !status.repeat_track) {
                 engine.set_repeat(true, false);
@@ -88,7 +89,7 @@ public:
             on_status();
             return true;
         }
-        if (key == 'l' || key == 'L') {
+        if (key == '9') {
             toggle_like();
             return true;
         }
@@ -148,9 +149,15 @@ public:
             }
         }
         if (context.empty()) context = status.device_name.empty() ? "Spotify" : status.device_name;
-        std::string context_text = status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM";
-        context_text += "  ";
-        context_text += context;
+        // Section label in accent green, the playlist/album name in full
+        // brightness so the eye can tell the two apart. '#' is escaped so a
+        // name like "#1 Hits" cannot break the recolor markup.
+        std::string name = context;
+        for (size_t at = name.find('#'); at != std::string::npos; at = name.find('#', at + 2)) {
+            name.insert(at, "\\");
+        }
+        const char* label = status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM";
+        const std::string context_text = std::string("#1ed760 ") + label + "#  #f2f2f2 " + name + "#";
         lv_label_set_text(context_, context_text.c_str());
 
         lv_label_set_text(play_icon_, status.paused || status.stopped ? view::ICON_PLAY : view::ICON_PAUSE);
@@ -217,6 +224,7 @@ protected:
         set_hidden(art_image_, true);
 
         context_ = make_label(player_, f.tiny, colors::kAccent, "", LV_LABEL_LONG_DOT);
+        lv_label_set_recolor(context_, true);
         lv_obj_set_width(context_, kTextW);
         lv_obj_set_pos(context_, kTextX, 8);
 

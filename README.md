@@ -117,8 +117,8 @@ sudo systemctl start zerotune-engine
 
 ## Controls
 
-Sections: **1** Now Playing · **2** Library · **3** Search · **4** Up Next ·
-**Tab** cycles them. The bottom bar always shows the keys for the current
+Sections: **1** Now Playing (press **1** again for Up Next) · **2** Library ·
+**3** Search · **Tab** cycles through all four. The bottom bar always shows the keys for the current
 screen. Use the Cardputer's arrow keys (the ▲ ◀ ▼ ▶ legends on F, Z, X and C);
 **; . , /** also work as up, down, left, right.
 
@@ -132,13 +132,13 @@ screen. Use the Cardputer's arrow keys (the ▲ ◀ ▼ ▶ legends on F, Z, X a
 
 | Now Playing | | Lists (Library, playlists, search) | |
 | --- | --- | --- | --- |
-| `Enter` | Play / pause | `↑` `↓` | Move |
-| `←` `→` | Previous / next track | `Enter` | Open / play |
+| `6` / `Enter` | Play / pause | `↑` `↓` | Move |
+| `5` / `7` | Previous / next track | `Enter` | Open / play |
 | `↑` `↓` | Volume | `P` | Play the item now |
-| `[` `]` | Seek −10 s / +10 s | `Q` | Add song to queue |
-| `S` | Shuffle | `<` `>` | Page up / down |
-| `R` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
-| `L` | Like / unlike (Liked Songs) | `F` | Refresh (Library, Up Next) |
+| `←` `→` | Seek −1 s / +1 s | `Q` | Add song to queue |
+| `4` | Shuffle | `<` `>` | Page up / down |
+| `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
+| `9` | Like / unlike (Liked Songs) | `F` | Refresh (Library, Up Next) |
 | `A` / `C` | Open album / playing context | | |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between

@@ -267,8 +267,14 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     if (typing) {
         return false;
     }
-    if (key >= '1' && key <= '0' + kTabCount) {
-        switch_tab(static_cast<Tab>(key - '1'));
+    // 1 = Now Playing; pressing 1 again on Now Playing goes to Up Next.
+    // 2 = Library, 3 = Search. Tab cycles all four. '4' stays free for Shuffle.
+    if (key == '1' && tab_ == Tab::NowPlaying && stack_.empty()) {
+        switch_tab(Tab::Queue);
+        return true;
+    }
+    if (key == '1' || key == '2' || key == '3') {
+        switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
         return true;
     }
     auto& engine = ctx_.engine;

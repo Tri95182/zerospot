@@ -231,7 +231,9 @@ int main(int argc, char** argv) {
         run_for(800);
         shot("soloist_paused");
         press(' ');
-        press('4');
+        press(LV_KEY_NEXT);
+        press(LV_KEY_NEXT);
+        press(LV_KEY_NEXT);
         run_for(1200);
         shot("soloist_queue");
         press('2');
@@ -310,7 +312,7 @@ int main(int argc, char** argv) {
         run_for(2600);
         shot("now_playing");
 
-        press('l'); press('s'); press('r');
+        press('9'); press('4'); press('8');
         press(LV_KEY_UP); press(LV_KEY_UP);
         run_for(1500);
         shot("now_playing_liked_shuffle_repeat");
@@ -336,7 +338,7 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("search_albums");
 
-        press('4');
+        press(LV_KEY_NEXT);
         run_for(1500);
         shot("queue");
 
