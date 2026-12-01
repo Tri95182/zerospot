@@ -43,7 +43,8 @@ public:
 
     std::string hints() const override {
         if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Synced) {
-            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("Enter", "Follow song") + "  " +
+            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " +
+                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + "  " + key_hint("Enter", "Follow") + "  " +
                    key_hint("Esc", "Back");
         }
         if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Plain) {
@@ -58,6 +59,14 @@ public:
     bool handle_key(uint32_t key) override {
         if ((key == 'l' || key == 'L') && ctx_.shell) {
             ctx_.shell->pop_soon(); // L opens and closes Lyrics
+            return true;
+        }
+        // Left/right: scrub 1 s (works for any lyrics, like on Now Playing).
+        if ((is_left_key(key) || is_right_key(key)) && ctx_.engine.status().has_track) {
+            ctx_.engine.seek(is_left_key(key) ? -1000 : 1000, true);
+            manual_ = false; // follow the song to the new spot
+            shown_ = -2;
+            on_tick();
             return true;
         }
         if (state_ != State::Loaded) return false;

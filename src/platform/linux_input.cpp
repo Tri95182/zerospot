@@ -186,7 +186,9 @@ void key_event_cb(lv_event_t* event) {
 // Modifier state for translating evdev codes into characters.
 bool shift_down = false;
 bool caps_lock = false;
-bool fn_down = false;            // only if the keyboard reports Fn as a key
+bool fn_down = false;
+bool ctrl_down = false;
+bool alt_down = false;            // only if the keyboard reports Fn as a key
 bool text_entry_active = false;  // a text field (Search) has focus
 uint32_t pressed_as[KEY_MAX + 1] = {}; // key delivered for each held code
 
@@ -236,7 +238,7 @@ uint32_t map_letter(char letter) {
 }
 
 uint32_t map_evdev_key(uint16_t code) {
-    if (code == KEY_TAB && fn_down) return kKeyToggleHints;
+    if (code == KEY_TAB && (shift_down || ctrl_down || alt_down)) return kKeyToggleHints;
     // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn.
     switch (code) {
         case KEY_F: return (fn_down && text_entry_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
@@ -380,6 +382,14 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
         }
         if (input.code == KEY_CAPSLOCK) {
             if (input.value == 1) caps_lock = !caps_lock;
+            continue;
+        }
+        if (input.code == KEY_LEFTCTRL || input.code == KEY_RIGHTCTRL) {
+            ctrl_down = input.value != 0;
+            continue;
+        }
+        if (input.code == KEY_LEFTALT || input.code == KEY_RIGHTALT) {
+            alt_down = input.value != 0;
             continue;
         }
         if (is_fn_code(input.code)) {

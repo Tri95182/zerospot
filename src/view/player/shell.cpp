@@ -406,20 +406,13 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
     }
 
     if (long_pressed) {
-        if (key == LV_KEY_ESC && exit_armed_) {
-            toast_->hide();
-            ctx_.view_model.request_quit();
-        }
+        if (key == LV_KEY_ESC) stop_and_quit(); // hold Esc anywhere
         return true;
     }
 
     if (overlay_active_) {
         if (overlay_->handle_key(key)) return true;
-        if (key == LV_KEY_ESC) {
-            exit_armed_ = true;
-            toast_->show_persistent_highlighted("Hold ", "Esc", " to exit", ToastTone::Warning);
-            return true;
-        }
+        if (key == LV_KEY_ESC) return esc_at_top();
         return false;
     }
 
@@ -440,19 +433,44 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
             switch_tab(Tab::NowPlaying);
             return true;
         }
-        exit_armed_ = true;
-        toast_->show_persistent_highlighted("Hold ", "Esc", " to exit (music keeps playing)",
-                                            ToastTone::Warning);
-        return true;
+        return esc_at_top();
     }
     return false;
 }
 
-void Shell::handle_key_release(uint32_t key) {
-    if (key == LV_KEY_ESC && exit_armed_) {
+bool Shell::esc_at_top() {
+    const uint64_t now = spotify::monotonic_ms();
+    if (exit_armed_ && now - exit_armed_at_ms_ <= 1500) {
+        // Second Esc: close ZeroTune, Spotify keeps playing.
         exit_armed_ = false;
         toast_->hide();
+        ctx_.view_model.request_quit();
+        return true;
     }
+    exit_armed_ = true;
+    exit_armed_at_ms_ = now;
+    toast_->show("Esc again: exit, music keeps playing\nHold Esc: stop music and exit", ToastTone::Warning, 1500);
+    return true;
+}
+
+void Shell::stop_and_quit() {
+    if (quitting_) return;
+    quitting_ = true;
+    exit_armed_ = false;
+    ctx_.engine.pause();
+    toast_->show("Music stopped. Closing ZeroTune\xE2\x80\xA6", ToastTone::Warning, 2000);
+    // Give the pause command and the message a moment before exiting.
+    lv_timer_t* timer = lv_timer_create(
+        [](lv_timer_t* t) {
+            // repeat count 1: LVGL deletes the timer after this call
+            static_cast<Shell*>(lv_timer_get_user_data(t))->ctx_.view_model.request_quit();
+        },
+        700, this);
+    lv_timer_set_repeat_count(timer, 1);
+}
+
+void Shell::handle_key_release(uint32_t) {
+    // Esc stays armed after release: a second press within 1.5 s exits.
 }
 
 } // namespace player

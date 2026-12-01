@@ -250,6 +250,11 @@ int main(int argc, char** argv) {
         press(LV_KEY_UP);
         run_for(300);
         shot("lyrics_scrolled_by_hand");
+        press(LV_KEY_RIGHT);
+        press(LV_KEY_RIGHT);
+        press(LV_KEY_RIGHT);
+        run_for(400);
+        shot("lyrics_seek_forward");
         press('l'); // L closes Lyrics again
         run_for(400);
         press(' ');
@@ -317,6 +322,28 @@ int main(int argc, char** argv) {
         mock_post(port, "/mock/state", "{\"state\": \"pairing\"}");
         run_for(2500);
         shot("soloist_signed_out_qr");
+    } else if (scenario == "esc_twice") {
+        mock_post(port, "/mock/approve", "{}");
+        run_for(2500);
+        press('1');
+        run_for(300);
+        press('2');
+        run_for(1500);
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1800);
+        for (int i = 0; i < 4; ++i) press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        press('1');
+        run_for(500);
+        const bool playing_before = !engine.status().paused;
+        press(LV_KEY_ESC);
+        run_for(150);
+        press(LV_KEY_ESC);
+        run_for(300);
+        std::printf("esc twice: quit=%s playing_before=%s still_playing=%s\n", quit ? "yes" : "no",
+                    playing_before ? "yes" : "no", engine.status().paused ? "no" : "yes");
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
         // appears; a "phone" then posts the key with the PIN from the panel.
@@ -445,17 +472,18 @@ int main(int argc, char** argv) {
         press('1');
         press(LV_KEY_ESC);
         run_for(200);
-        press(LV_KEY_ESC, 300); // short hold: toast while held
-        run_for(100);
+        shot("esc_once_popup");
+        run_for(1700); // the 1.5 s double-press window passes
+        std::printf("single Esc kept running: %s\n", quit ? "no" : "yes");
         pending_keys.emplace_back(LV_KEY_ESC, true);
         lv_indev_read(keypad);
-        run_for(350);
-        shot("hold_esc_to_exit");
-        run_for(600); // reaches the 700 ms long press
+        run_for(950); // reaches the long press
         pending_keys.emplace_back(LV_KEY_ESC, false);
         lv_indev_read(keypad);
-        run_for(100);
-        std::printf("long-press Esc requested quit: %s\n", quit ? "yes" : "no");
+        run_for(200);
+        shot("hold_esc_stops_music");
+        run_for(800);
+        std::printf("hold Esc: paused=%s quit=%s\n", engine.status().paused ? "yes" : "no", quit ? "yes" : "no");
     }
 
     std::printf("frames flushed: %d in %.1fs\n", frames_flushed,

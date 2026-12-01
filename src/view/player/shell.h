@@ -94,6 +94,12 @@ private:
     bool setup_requested_{false};
     bool was_ready_{false};
     bool exit_armed_{false};
+    uint64_t exit_armed_at_ms_{0};
+    bool quitting_{false};
+    // Esc at the top level: twice quickly exits (music keeps playing),
+    // holding it stops the music and exits.
+    bool esc_at_top();
+    void stop_and_quit();
     int volume_before_mute_{-1};
     uint64_t seen_soloist_errors_{0};
     std::string last_title_;

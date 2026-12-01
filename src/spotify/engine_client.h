@@ -78,6 +78,7 @@ public:
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});
     void play_pause();
+    void pause(); // stop playback (hold Esc: exit and stop the music)
     void next(const std::string& uri = "");
     void prev();
     void seek(int64_t position_ms, bool relative);

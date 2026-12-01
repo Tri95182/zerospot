@@ -656,6 +656,19 @@ void EngineClient::play(const std::string& uri, const std::string& skip_to_uri, 
     post_command("/player/play", body.dump(), std::move(done));
 }
 
+void EngineClient::pause() {
+    if (soloist_) {
+        soloist_->pause();
+        soloist_->apply_local_status("paused");
+        mark_local_change();
+        merge_soloist();
+        ++status_generation_;
+        return;
+    }
+    if (state_ == EngineState::Ready && status_.has_track) apply_local_paused(true);
+    post_command("/player/pause", "");
+}
+
 void EngineClient::play_pause() {
     if (soloist_) {
         const bool playing = soloist_->state().status == "playing" || soloist_->state().status == "buffering";
