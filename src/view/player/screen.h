@@ -35,6 +35,8 @@ public:
     virtual void on_tick() {}
     virtual void on_show() {}
     virtual bool wants_text_input() const { return false; }
+    // Keys the shell's global shortcuts should leave to this screen.
+    virtual bool captures_key(uint32_t) const { return false; }
 
 protected:
     virtual void build(lv_obj_t* root) = 0;

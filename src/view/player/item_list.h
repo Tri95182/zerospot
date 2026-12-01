@@ -25,6 +25,7 @@ public:
     void set_items(std::vector<spotify::ListItem> items, bool keep_selection = false);
     const std::vector<spotify::ListItem>& items() const { return items_; }
     bool empty() const { return items_.empty(); }
+    lv_obj_t* root() const { return root_; }
 
     // Message shown when the list is empty (loading, error, no results).
     void set_message(const std::string& text, bool error = false);

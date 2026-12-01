@@ -10,6 +10,7 @@
 #include "base_viewmodel.h"
 #include "engine_client.h"
 #include "lyrics.h"
+#include "ui_const.h"
 #include <cstdlib>
 #include <cstdio>
 
@@ -36,6 +37,8 @@ Shell::~Shell() {
         lv_timer_delete(timer_);
         timer_ = nullptr;
     }
+    if (cover_ && lv_obj_is_valid(cover_)) lv_obj_delete(cover_); // on the top layer
+    cover_ = nullptr;
     // Screens own LVGL objects under root_: destroy them before the root.
     overlay_.reset();
     stack_.clear();
@@ -177,6 +180,65 @@ void Shell::pop() {
     if (stack_.empty()) return;
     stack_.pop_back();
     show_visible();
+}
+
+void Shell::open_playlist_add() {
+    const auto& status = ctx_.engine.status();
+    if (!status.has_track || status.track.uri.empty()) {
+        toast("Nothing playing to add");
+        return;
+    }
+    const auto kind = spotify::kind_from_uri(status.track.uri);
+    if (kind != spotify::ItemKind::Track && kind != spotify::ItemKind::Episode) {
+        toast("Only songs can go in playlists");
+        return;
+    }
+    push(make_playlist_add_screen(ctx_, status.track));
+}
+
+// --- Full-screen album cover (I on Now Playing) -------------------------------
+
+void Shell::show_cover(const std::string& image_src, uint32_t placeholder_color) {
+    if (!cover_) {
+        // On the top layer, above the title bar, the key bar and toasts.
+        cover_ = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(cover_);
+        lv_obj_set_size(cover_, kWidth, 170);
+        lv_obj_set_style_bg_color(cover_, lv_color_hex(0x000000), 0);
+        lv_obj_set_style_bg_opa(cover_, LV_OPA_COVER, 0);
+        lv_obj_clear_flag(cover_, LV_OBJ_FLAG_SCROLLABLE);
+        cover_box_ = make_box(cover_, (kWidth - 170) / 2, 0, 170, 170);
+        lv_obj_set_style_bg_opa(cover_box_, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_grad_dir(cover_box_, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_grad_color(cover_box_, lv_color_hex(0x181818), 0);
+        cover_icon_ = make_label(cover_box_, ctx_.fonts.icon_huge, 0xffffff, view::ICON_MUSIC_NOTES);
+        lv_obj_set_style_text_opa(cover_icon_, LV_OPA_70, 0);
+        lv_obj_center(cover_icon_);
+        cover_image_ = lv_image_create(cover_box_);
+        lv_obj_set_size(cover_image_, 170, 170);
+        lv_image_set_inner_align(cover_image_, LV_IMAGE_ALIGN_STRETCH);
+        lv_obj_center(cover_image_);
+    }
+    set_hidden(cover_, false);
+    lv_obj_move_foreground(cover_);
+    update_cover(image_src, placeholder_color, true);
+}
+
+void Shell::update_cover(const std::string& image_src, uint32_t placeholder_color, bool force) {
+    if (!cover_ || (!force && !cover_open())) return;
+    lv_obj_set_style_bg_color(cover_box_, lv_color_hex(placeholder_color), 0);
+    cover_src_ = image_src;
+    set_hidden(cover_image_, cover_src_.empty());
+    set_hidden(cover_icon_, !cover_src_.empty());
+    if (!cover_src_.empty()) lv_image_set_src(cover_image_, cover_src_.c_str());
+}
+
+void Shell::hide_cover() {
+    if (cover_) set_hidden(cover_, true);
+}
+
+bool Shell::cover_open() const {
+    return cover_ && !lv_obj_has_flag(cover_, LV_OBJ_FLAG_HIDDEN);
 }
 
 void Shell::pop_soon() {
@@ -347,6 +409,12 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
         return true;
     }
+    // 0 / + add the song playing now to a playlist (not on Search).
+    if ((key == '0' || key == '+') && !(tab_ == Tab::Search && stack_.empty()) &&
+        !(screen && screen->captures_key(key))) {
+        open_playlist_add();
+        return true;
+    }
     // 4-9 are the playback buttons everywhere except on the Search screen
     // (4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, 9 like). Now
     // Playing owns them; bring it up to date first, it may be hidden.
@@ -372,7 +440,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         }
         return true;
     }
-    if (key == '-' || key == '=' || key == '+') {
+    if (key == '-' || key == '=') {
         const int steps = std::max(1, engine.status().volume_steps / 20); // 5%
         engine.set_volume(key == '-' ? -steps : steps, true);
         toast("Volume " + std::to_string(engine.status().volume_percent()) + "%", false, 900);
@@ -389,6 +457,17 @@ bool Shell::handle_key(uint32_t key, bool long_pressed) {
 }
 
 bool Shell::route_key(uint32_t key, bool long_pressed) {
+    // Full-screen cover: I or Esc close it; playback keys still work.
+    if (cover_open()) {
+        if (key == 'i' || key == 'I' || key == LV_KEY_ESC) {
+            if (!long_pressed) hide_cover();
+            return true;
+        }
+        const bool playback = (key >= '4' && key <= '9') || key == ' ' || key == '-' || key == '=' ||
+                              key == platform::kKeyMediaPrev || key == platform::kKeyMediaNext ||
+                              key == platform::kKeyMediaMute;
+        if (!playback || long_pressed) return true;
+    }
     if (key == platform::kKeyToggleHints) {
         if (!long_pressed) toggle_hints();
         return true;

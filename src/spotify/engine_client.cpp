@@ -445,6 +445,7 @@ Page EngineClient::parse_list(const HttpResponse& response, ItemKind default_kin
                     subtitle += " \xC2\xB7 " + owner;
                 }
                 item.subtitle = subtitle;
+                item.editable = entry["can_edit"].boolean();
                 break;
             }
             default:
@@ -865,6 +866,45 @@ void EngineClient::set_liked(const std::string& track_uri, bool liked, BoolCallb
     body.set("liked", json::Value::make_bool(liked));
     post_command("/library/liked", body.dump(), [done, liked](const HttpResponse& response) {
         if (done) done(response.ok(), liked);
+    });
+}
+
+void EngineClient::playlist_contains(const std::string& playlist_uri, const std::string& track_uri,
+                                     BoolCallback done) {
+    enqueue_job([this, playlist_uri, track_uri, done = std::move(done)]() {
+        const HttpResponse response = http_.get("/library/playlists/contains?playlist_uri=" +
+                                                HttpClient::url_encode(playlist_uri) +
+                                                "&uris=" + HttpClient::url_encode(track_uri));
+        const bool ok = response.status == 200;
+        bool contained = false;
+        if (ok) {
+            const json::Value root = json::parse(response.body); // keep alive while iterating
+            for (const auto& item : root["items"].items()) {
+                if (item["uri"].str() == track_uri) contained = item["contained"].boolean();
+            }
+        }
+        post([done, ok, contained]() {
+            if (done) done(ok, contained);
+        });
+    });
+}
+
+void EngineClient::add_to_playlist(const std::string& playlist_uri, const std::string& track_uri,
+                                   DoneCallback done) {
+    json::Value body = json::Value::make_object();
+    body.set("playlist_uri", json::Value::make_string(playlist_uri));
+    body.set("uris", json::Value::make_array().push(json::Value::make_string(track_uri)));
+    post_command("/library/playlists/add_tracks", body.dump(), std::move(done));
+}
+
+void EngineClient::create_playlist(const std::string& name, CreatedCallback done) {
+    json::Value body = json::Value::make_object();
+    body.set("name", json::Value::make_string(name));
+    post_command("/library/playlists/create", body.dump(), [done](const HttpResponse& response) {
+        // 409: created but not yet in the library list; it still exists.
+        const bool ok = response.status == 200 || response.status == 409;
+        const std::string uri = ok ? json::parse(response.body)["uri"].str() : std::string();
+        if (done) done(ok && !uri.empty(), uri);
     });
 }
 

@@ -26,6 +26,7 @@ const char* icon_for_kind(ItemKind kind) {
         case ItemKind::Liked: return view::ICON_HEART;
         case ItemKind::PlayAll: return view::ICON_PLAY;
         case ItemKind::Shuffle: return view::ICON_SHUFFLE;
+        case ItemKind::NewPlaylist: return view::ICON_PLUS;
     }
     return view::ICON_MUSIC_NOTE;
 }
@@ -221,7 +222,7 @@ void ItemList::bind_row(Row& row, int index) {
     lv_label_set_text(row.icon, icon);
     uint32_t icon_color = colors::kTextDim;
     if (playing || item.kind == ItemKind::Liked || item.kind == ItemKind::PlayAll ||
-        item.kind == ItemKind::Shuffle) {
+        item.kind == ItemKind::Shuffle || item.kind == ItemKind::NewPlaylist) {
         icon_color = colors::kAccent;
     }
     lv_obj_set_style_text_color(row.icon, lv_color_hex(icon_color), 0);

@@ -72,6 +72,7 @@ enum class ItemKind {
     Liked,    // the user's Liked Songs collection
     PlayAll,  // synthetic "play this context" row in a track list
     Shuffle,  // synthetic "shuffle this context" row in a track list
+    NewPlaylist, // synthetic "new playlist" row in the add-to-playlist list
 };
 
 struct ListItem {
@@ -82,6 +83,7 @@ struct ListItem {
     std::string image_url;
     int64_t duration_ms{0};
     bool placeholder{false}; // metadata not resolved yet
+    bool editable{false};    // playlists: the user may add songs to it
 };
 
 struct Page {

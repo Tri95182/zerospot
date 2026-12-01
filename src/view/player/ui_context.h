@@ -116,5 +116,9 @@ bool is_left_key(uint32_t key);
 bool is_right_key(uint32_t key);
 bool is_enter_key(uint32_t key);
 bool is_printable_key(uint32_t key);
+// Text entry helpers (search box, new playlist name).
+void pop_utf8(std::string& text);              // remove the last code point
+void append_utf8(std::string& text, uint32_t cp);
+uint32_t key_to_codepoint(uint32_t key);
 
 } // namespace player

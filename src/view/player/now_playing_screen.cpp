@@ -37,9 +37,8 @@ public:
             return text;
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
-                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
-                           key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("L", "Lyrics");
+                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("0", "Add") + " " + key_hint("L", "Lyrics");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
     }
@@ -105,6 +104,10 @@ public:
             album.uri = status.track.album_uri;
             album.title = status.track.album;
             open_item(ctx_, album);
+            return true;
+        }
+        if ((key == 'i' || key == 'I') && ctx_.shell) {
+            ctx_.shell->show_cover(art_src_, art_color_); // full-screen cover
             return true;
         }
         if ((key == 'l' || key == 'L') && ctx_.lyrics && ctx_.shell) {
@@ -305,6 +308,10 @@ protected:
         repeat_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_REPEAT);
         lv_obj_align(repeat_, LV_ALIGN_CENTER, 88, 0);
 
+        // Add to playlist (+) at the left end, mirroring the heart.
+        lv_obj_t* add = make_label(controls, f.icon, colors::kTextDim, view::ICON_PLUS);
+        lv_obj_align(add, LV_ALIGN_LEFT_MID, 12, 0);
+
         // Like (heart) at the right end of the controls row.
         like_ = make_label(controls, f.icon, colors::kTextFaint, view::ICON_HEART);
         lv_obj_align(like_, LV_ALIGN_RIGHT_MID, -12, 0);
@@ -354,6 +361,9 @@ private:
         set_hidden(art_image_, true);
         set_hidden(art_icon_, false);
         art_url_ = track.cover_url;
+        art_src_.clear();
+        art_color_ = base;
+        if (ctx_.shell) ctx_.shell->update_cover(art_src_, art_color_);
         if (!ctx_.album_art || art_url_.empty() || !ctx_.art.available()) {
             return;
         }
@@ -363,6 +373,7 @@ private:
             lv_image_set_src(art_image_, art_src_.c_str());
             set_hidden(art_image_, false);
             set_hidden(art_icon_, true);
+            if (ctx_.shell) ctx_.shell->update_cover(art_src_, art_color_);
         }));
     }
 
@@ -386,6 +397,7 @@ private:
     std::string shown_uri_;
     std::string art_url_;
     std::string art_src_;
+    uint32_t art_color_{0x333333};
     bool liked_{false};
     bool like_known_{false};
 };

@@ -143,6 +143,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | --- | --- |
 | `Space` | Play / pause |
 | `-` / `=` | Volume down / up |
+| `0` / `+` | Add the song playing now to one of your playlists, or a new one (not on Search; `0` again closes) |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
 | `K` | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
@@ -160,6 +161,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
 | `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
 | `L` | Lyrics (`L` again closes them) | | |
+| `I` | Full-screen album cover (`I` or `Esc` closes it) | | |
 | `A` / `O` | Open album / playing context | | |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between

@@ -47,6 +47,12 @@ public:
     // from its own key handler.
     void pop_soon();
     void toggle_hints();
+    void open_playlist_add(); // 0 / + : add the song playing now to a playlist
+    // Full-screen album cover (I on Now Playing; I or Esc close it).
+    void show_cover(const std::string& image_src, uint32_t placeholder_color);
+    void update_cover(const std::string& image_src, uint32_t placeholder_color, bool force = false);
+    void hide_cover();
+    bool cover_open() const;
     bool has_pushed() const { return !stack_.empty(); }
 
     void toast(const std::string& message, bool error = false, uint32_t duration_ms = 1800);
@@ -79,6 +85,11 @@ private:
     lv_obj_t* hint_label_{nullptr};
     lv_obj_t* hint_bar_{nullptr};
     bool hints_hidden_{false};
+    lv_obj_t* cover_{nullptr};
+    lv_obj_t* cover_box_{nullptr};
+    lv_obj_t* cover_image_{nullptr};
+    lv_obj_t* cover_icon_{nullptr};
+    std::string cover_src_;
     lv_obj_t* tab_dots_{nullptr};
     std::array<lv_obj_t*, kTabCount> dots_{};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;

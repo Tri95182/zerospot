@@ -99,6 +99,11 @@ public:
     // --- Library edits --------------------------------------------------------
     void is_liked(const std::string& track_uri, BoolCallback done);
     void set_liked(const std::string& track_uri, bool liked, BoolCallback done);
+    // Playlists: whether one holds a song, append a song, create one.
+    void playlist_contains(const std::string& playlist_uri, const std::string& track_uri, BoolCallback done);
+    void add_to_playlist(const std::string& playlist_uri, const std::string& track_uri, DoneCallback done);
+    using CreatedCallback = std::function<void(bool ok, const std::string& playlist_uri)>;
+    void create_playlist(const std::string& name, CreatedCallback done);
 
     // Optimistic local updates so the UI reacts before the next poll.
     void apply_local_paused(bool paused);

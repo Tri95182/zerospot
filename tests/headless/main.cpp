@@ -256,6 +256,37 @@ int main(int argc, char** argv) {
         run_for(400);
         shot("lyrics_seek_forward");
         press('l'); // L closes Lyrics again
+        run_for(300);
+        // 0: add the song to a playlist (first own playlist, then again -> "Already in").
+        press('0');
+        run_for(1200);
+        shot("playlist_add_list");
+        press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(900);
+        shot("playlist_added_toast");
+        press('0');
+        run_for(1200);
+        press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(900);
+        shot("playlist_already_in");
+        // New playlist with a name.
+        press(LV_KEY_UP);
+        press(LV_KEY_ENTER);
+        for (const char c : std::string("Road Mix")) press(static_cast<uint32_t>(c));
+        run_for(300);
+        shot("playlist_new_name");
+        press(LV_KEY_ENTER);
+        run_for(1200);
+        shot("playlist_created_toast");
+        // I: full-screen cover; I closes it.
+        press('i');
+        run_for(400);
+        shot("cover_full_screen");
+        press('i');
+        run_for(400);
+        shot("cover_closed");
         run_for(400);
         press(' ');
         run_for(800);

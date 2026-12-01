@@ -20,36 +20,6 @@ using spotify::SearchType;
 constexpr int kInputH = 24;
 constexpr int kMaxQuery = 120;
 
-// Removes the last UTF-8 code point of text.
-void pop_utf8(std::string& text) {
-    if (text.empty()) return;
-    size_t i = text.size() - 1;
-    while (i > 0 && (static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) --i;
-    text.erase(i);
-}
-
-void append_utf8(std::string& text, uint32_t cp) {
-    if (cp < 0x80) {
-        text.push_back(static_cast<char>(cp));
-    } else if (cp < 0x800) {
-        text.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        text.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp < 0x10000) {
-        text.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        text.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        text.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-}
-
-// The desktop simulator delivers non-ASCII keys as raw UTF-8 bytes packed in
-// the key code (little endian); decode those back into a code point.
-uint32_t key_to_codepoint(uint32_t key) {
-    if (key < 0x80) return key;
-    const uint8_t lead = static_cast<uint8_t>(key & 0xFF);
-    if ((lead & 0xE0) == 0xC0) return ((lead & 0x1Fu) << 6) | ((key >> 8) & 0x3F);
-    if ((lead & 0xF0) == 0xE0) return ((lead & 0x0Fu) << 12) | (((key >> 8) & 0x3F) << 6) | ((key >> 16) & 0x3F);
-    return key;
-}
 
 class SearchScreen final : public Screen {
 public:
