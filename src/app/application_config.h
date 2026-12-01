@@ -21,6 +21,7 @@ struct ApplicationConfig {
     // login, library and search.
     std::string playback = "soloist";
     int soloist_port = 9878;
+    int setup_port = 8088;
 
     // [ui]
     bool album_art = true; // download covers with the system curl binary

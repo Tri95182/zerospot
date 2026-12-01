@@ -46,6 +46,12 @@ public:
     bool has_pushed() const { return !stack_.empty(); }
 
     void toast(const std::string& message, bool error = false, uint32_t duration_ms = 1800);
+
+    // The phone setup screen (Soloist API key). It opens on its own while
+    // playback needs a key; K opens it any time to change the key.
+    void open_setup();
+    void close_setup();
+    bool setup_requested() const { return setup_requested_; }
     void refresh_chrome();
 
     // Key entry point (from the platform key router). Returns true if used.
@@ -77,6 +83,7 @@ private:
     uint64_t seen_generation_{0};
     uint32_t tick_count_{0};
     bool overlay_active_{true};
+    bool setup_requested_{false};
     bool was_ready_{false};
     bool exit_armed_{false};
     int volume_before_mute_{-1};

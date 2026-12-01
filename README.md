@@ -86,26 +86,32 @@ Or manually:
    ```
 
    Installing enables and starts `zerotune-engine.service`.
-3. Create a **Spotify Soloist API key** (Premium account) at
-   https://developer.spotify.com/dashboard/soloist and store it on the device:
+3. Open **ZeroTune** from the launcher and follow the screen (next section).
+   Installing also downloads Spotify Soloist from Spotify in the background.
 
-   ```shell
-   sudo zerotune-soloist set-key      # asks for the key; it is not echoed
-   ```
+## First run: set up with your phone
 
-   This also downloads Soloist from Spotify if it isn't there yet.
-4. Open **ZeroTune** from the launcher.
+Everything is done from a phone; no command line. Three one-time steps, each
+shown on the Cardputer screen:
 
-## First run: link your Spotify account
+1. **Sign in:** ZeroTune shows a QR code and a short code. Scan it with your
+   phone (or open **spotify.com/pair**), sign in and approve.
+2. **Soloist API key:** ZeroTune shows a second QR code and a 6-digit PIN.
+   Scan it with a phone **on the same Wi-Fi**. The page that opens links to
+   Spotify for Developers, where you generate your Spotify Soloist API key
+   (Premium account), then you paste the key and tap **Save to Cardputer**.
+   Soloist restarts with it on its own.
+3. **Playback:** open Spotify on the phone, tap the devices icon and pick
+   **"Cardputer Zero"**. That links Soloist to your account.
 
-Two one-time steps, both shown on screen:
+All three are remembered; after that the Cardputer needs no other device.
+To change the API key later, press **K** in ZeroTune.
 
-1. **Library sign-in:** ZeroTune shows a QR code and a short code. On any
-   phone or computer, scan it (or open **spotify.com/pair**), sign in and approve.
-2. **Playback:** open Spotify on a phone on the same Wi-Fi, tap the devices icon
-   and pick **"Cardputer Zero"**. That links Soloist to your account.
-
-Both are remembered; after that the Cardputer needs no other device.
+The setup page (`zerotune-setup.service`, port 8088) only accepts a key while
+the key screen is open on the Cardputer, needs the PIN shown there (it is in
+the QR code), closes after 10 minutes, after a save or after 5 wrong PINs,
+and never logs the key. The key is stored on the device only, readable by
+root. `sudo zerotune-soloist set-key` still works for typing it in over SSH.
 
 To sign out / link a different account:
 
@@ -180,10 +186,13 @@ sudo systemctl start zerotune-engine
 
 ## Troubleshooting
 
-* **"Starting Spotify Soloist…" stays on screen:** `zerotune-soloist status`
-  (with `sudo` to check the key), `journalctl -u zerotune-soloist -e`. Set the
-  key with `sudo zerotune-soloist set-key`; fetch a new build with
-  `sudo zerotune-soloist update`.
+* **"Starting Spotify Soloist…" stays on screen:** after a few seconds the
+  API key screen appears; enter the key from your phone. If it keeps coming
+  back, the key is wrong or expired: generate a new one and press **K**.
+  Details: `sudo zerotune-soloist status`, `journalctl -u zerotune-soloist -e`.
+* **The phone can't open the setup page:** the phone must be on the same
+  Wi-Fi as the Cardputer (not mobile data or a guest network). Check
+  `systemctl status zerotune-setup`.
 
 * **"Starting the Spotify engine…" stays on screen:**
   `systemctl status zerotune-engine` and `journalctl -u zerotune-engine -e`.
@@ -253,6 +262,12 @@ cmake -S tests/headless -B build/headless -G Ninja && cmake --build build/headle
 ./build/headless/zerotune_headless --port 3999 --out build/frames
 ```
 
+```shell
+# Phone setup service (API key page)
+g++ -std=c++17 -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o /tmp/zerotune-setup
+python3 tests/setup_server_test.py /tmp/zerotune-setup
+```
+
 (The headless harness expects LVGL v9.5.0 and fmt 10.1.1 checked out under
 `.cache/lvgl` and `.cache/fmt`.)
 
@@ -260,6 +275,7 @@ cmake -S tests/headless -B build/headless -G Ninja && cmake --build build/headle
 
 ```text
 src/spotify/            engine client: HTTP over POSIX sockets, JSON, models, album-art cache
+src/setup/              zerotune-setup: phone page for the Soloist API key
 src/view/player/        UI: shell (title/hint bars, tabs, key routing), screens, virtual list
 packaging/              engine.yml, engine launcher (audio card detection)
 cmake/templates/        systemd units, Debian maintainer scripts

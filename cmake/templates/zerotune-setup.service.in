@@ -1,0 +1,41 @@
+[Unit]
+Description=@APP_DISPLAY_NAME@ phone setup page (Soloist API key)
+Documentation=file:///usr/share/doc/@PROJECT_NAME@/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+# Closed until the setup screen on the Cardputer opens it; a phone then
+# needs the PIN shown there. Writes the key to the state directory, which
+# zerotune-soloist-key.path watches.
+ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-setup --port 8088
+Restart=on-failure
+RestartSec=3
+
+DynamicUser=yes
+StateDirectory=zerotune-setup
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+MemoryMax=16M
+
+[Install]
+WantedBy=multi-user.target

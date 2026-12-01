@@ -5,10 +5,14 @@
  */
 
 #include "engine_client.h"
+#include "http_client.h"
+#include "json.h"
 #include "screens.h"
 #include "shell.h"
 #include "ui_const.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 
@@ -48,11 +52,67 @@ time_t parse_rfc3339(const std::string& text) {
     return value;
 }
 
+// Talks to zerotune-setup on this device: the phone setup page for the
+// Spotify Soloist API key. Only the device itself can open it (loopback).
+class SetupLink {
+public:
+    struct Info {
+        bool reachable{false};
+        bool open{false};
+        bool key_file{false}; // a key was saved from the phone before
+        int saved{0};
+        int expires_in{0};
+        std::string pin;
+        std::string url;
+        std::string address; // "192.168.1.20:8088"
+        std::string message;
+    };
+
+    explicit SetupLink(int port) : http_("127.0.0.1", static_cast<uint16_t>(port)) { http_.set_timeout_ms(700); }
+
+    Info open() { return parse(http_.post("/local/open")); }
+    Info info() { return parse(http_.get("/local/info")); }
+    void close() { http_.post("/local/close"); }
+
+private:
+    static Info parse(const spotify::HttpResponse& response) {
+        Info info;
+        if (!response.ok()) return info;
+        const auto v = spotify::json::parse(response.body);
+        if (!v.is_object()) return info;
+        info.reachable = true;
+        info.open = v["open"].boolean();
+        info.key_file = v["key_file"].boolean();
+        info.saved = v["saved"].i32();
+        info.expires_in = v["expires_in"].i32();
+        info.pin = v["pin"].str();
+        info.url = v["url"].str();
+        info.message = v["message"].str();
+        const auto& addresses = v["addresses"];
+        if (addresses.is_array() && addresses.size() > 0) {
+            info.address = addresses[0].str() + ":" + std::to_string(v["port"].i32());
+        }
+        return info;
+    }
+
+    spotify::HttpClient http_;
+};
+
+std::string lowercase(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
 class PairingScreen final : public Screen {
 public:
-    explicit PairingScreen(UiContext& ctx) : Screen(ctx) {}
+    explicit PairingScreen(UiContext& ctx) : Screen(ctx), setup_(ctx.setup_port) {}
+
+    ~PairingScreen() override {
+        if (window_wanted_) setup_.close();
+    }
 
     std::string title() const override {
+        if (mode_ == Mode::Key) return "Soloist API key";
         switch (ctx_.engine.state()) {
             case EngineState::NeedsPairing: return "Link Spotify";
             case EngineState::LoggingIn: return "Connecting";
@@ -63,18 +123,49 @@ public:
     }
 
     std::string hints() const override {
-        if (ctx_.engine.state() == EngineState::NeedsPairing) {
+        if (mode_ == Mode::Pair) {
             return "Needs Spotify Premium  " + key_hint("Esc", "Hold to exit");
+        }
+        if (mode_ == Mode::Key) {
+            if (ctx_.shell && ctx_.shell->setup_requested()) {
+                return key_hint("K", "New code") + "  " + key_hint("Esc", "Back");
+            }
+            return key_hint("K", "New code") + "  " + key_hint("Esc", "Hold to exit");
+        }
+        if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
+            return key_hint("K", "API key") + "  " + key_hint("Esc", "Hold to exit");
         }
         return key_hint("Esc", "Hold to exit");
     }
 
-    bool handle_key(uint32_t) override { return false; }
+    bool handle_key(uint32_t key) override {
+        const bool k = key == 'k' || key == 'K';
+        if (mode_ == Mode::Key) {
+            if (k) {
+                locked_ = false;
+                start_window();
+                return true;
+            }
+            if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
+                ctx_.shell->close_setup();
+                return true;
+            }
+            return false;
+        }
+        if (k && ctx_.engine.soloist_mode() && mode_ == Mode::Wait && ctx_.shell) {
+            ctx_.shell->open_setup();
+            return true;
+        }
+        return false;
+    }
 
     void on_status() override {
+        update_mode();
         const EngineState state = ctx_.engine.state();
-        set_hidden(pair_box_, state != EngineState::NeedsPairing);
-        set_hidden(wait_box_, state == EngineState::NeedsPairing);
+        if (mode_ == Mode::Key) {
+            render_key();
+            return;
+        }
 
         if (state == EngineState::NeedsPairing) {
             const auto& pairing = ctx_.engine.pairing();
@@ -93,11 +184,10 @@ public:
         }
 
         if (state == EngineState::PlaybackOffline) {
-            lv_label_set_text(wait_icon_, view::ICON_WARNING);
+            lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Starting Spotify Soloist\xE2\x80\xA6");
-            lv_label_set_text(wait_detail_,
-                              "First time? Add your Soloist API key:\n"
-                              "sudo zerotune-soloist set-key");
+            lv_label_set_text(wait_detail_, saved_at_ ? "API key saved. This takes a few seconds."
+                                                      : "This takes a few seconds.");
         } else if (state == EngineState::PlaybackNeedsConnect) {
             lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Pick this Cardputer in Spotify");
@@ -122,7 +212,17 @@ public:
     }
 
     void on_tick() override {
-        if (ctx_.engine.state() != EngineState::NeedsPairing) {
+        const Mode before = mode_;
+        update_mode();
+        if (mode_ != before) {
+            on_status();
+            return;
+        }
+        if (mode_ == Mode::Key) {
+            tick_key();
+            return;
+        }
+        if (mode_ != Mode::Pair) {
             return;
         }
         if (expires_at_ > 0) {
@@ -185,6 +285,47 @@ protected:
         lv_obj_set_width(expiry_label_, text_w);
         lv_obj_set_pos(expiry_label_, text_x, 118);
 
+        // --- Soloist API key from a phone --------------------------------------
+        key_box_ = make_box(root, 0, 0, kWidth, kContentH);
+        lv_obj_t* key_frame = make_box(key_box_, 8, (kContentH - kQrSize - 8) / 2, kQrSize + 8, kQrSize + 8);
+        lv_obj_set_style_bg_color(key_frame, lv_color_hex(0xffffff), 0);
+        lv_obj_set_style_bg_opa(key_frame, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(key_frame, 6, 0);
+#if LV_USE_QRCODE
+        key_qr_ = lv_qrcode_create(key_frame);
+        lv_qrcode_set_size(key_qr_, kQrSize);
+        lv_qrcode_set_dark_color(key_qr_, lv_color_hex(0x000000));
+        lv_qrcode_set_light_color(key_qr_, lv_color_hex(0xffffff));
+        lv_obj_center(key_qr_);
+#endif
+        key_qr_cover_ = make_label(key_frame, f.icon_huge, colors::kTextFaint, view::ICON_WARNING, LV_LABEL_LONG_CLIP);
+        lv_obj_center(key_qr_cover_);
+
+        key_heading_ = make_label(key_box_, f.body, colors::kText, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(key_heading_, text_w);
+        lv_obj_set_pos(key_heading_, text_x, 6);
+
+        key_step_ = make_label(key_box_, f.small, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(key_step_, text_w);
+        lv_obj_set_pos(key_step_, text_x, 26);
+
+        key_address_ = make_label(key_box_, f.body, colors::kAccent, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(key_address_, text_w);
+        lv_obj_set_pos(key_address_, text_x, 56);
+
+        key_pin_caption_ = make_label(key_box_, f.small, colors::kTextDim, "PIN");
+        lv_obj_set_width(key_pin_caption_, text_w);
+        lv_obj_set_pos(key_pin_caption_, text_x, 74);
+
+        key_pin_ = make_label(key_box_, f.big, colors::kText, "", LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(key_pin_, text_w);
+        lv_obj_set_style_text_letter_space(key_pin_, 2, 0);
+        lv_obj_set_pos(key_pin_, text_x, 90);
+
+        key_status_ = make_label(key_box_, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(key_status_, text_w);
+        lv_obj_set_pos(key_status_, text_x, 118);
+
         // --- Waiting -------------------------------------------------------------
         wait_box_ = make_box(root, 0, 0, kWidth, kContentH);
         // Spinner ring with the state icon in the middle.
@@ -211,6 +352,173 @@ protected:
     }
 
 private:
+    enum class Mode { None, Pair, Key, Wait };
+
+    // Soloist keeps failing to start or Spotify rejected the key.
+    bool key_rejected() const {
+        const spotify::SoloistState* soloist = ctx_.engine.soloist_state();
+        if (!soloist) return false;
+        const std::string error = lowercase(soloist->last_error);
+        return error.find("api key") != std::string::npos || error.find("login failed") != std::string::npos;
+    }
+
+    Mode wanted_mode() {
+        const EngineState state = ctx_.engine.state();
+        if (state == EngineState::NeedsPairing) return Mode::Pair;
+        const time_t now = std::time(nullptr);
+        const bool requested = ctx_.shell && ctx_.shell->setup_requested();
+        if (state == EngineState::PlaybackOffline) {
+            if (!offline_since_) offline_since_ = now;
+        } else {
+            offline_since_ = 0;
+        }
+        if (requested) return Mode::Key;
+        if (!ctx_.engine.soloist_mode()) return Mode::Wait;
+        // Give Soloist time to start with a key that was just saved.
+        if (saved_at_ && now - saved_at_ < 25) return Mode::Wait;
+        if (state == EngineState::PlaybackOffline && now - offline_since_ >= 8) return Mode::Key;
+        if (state == EngineState::PlaybackNeedsConnect && key_rejected()) return Mode::Key;
+        return Mode::Wait;
+    }
+
+    void update_mode() {
+        const Mode mode = wanted_mode();
+        if (mode == mode_) return;
+        const Mode old = mode_;
+        mode_ = mode;
+        if (old == Mode::Key && window_wanted_) {
+            setup_.close();
+            window_wanted_ = false;
+        }
+        set_hidden(pair_box_, mode_ != Mode::Pair);
+        set_hidden(key_box_, mode_ != Mode::Key);
+        set_hidden(wait_box_, mode_ != Mode::Wait);
+        if (mode_ == Mode::Key) {
+            locked_ = false;
+            start_window();
+        }
+        if (ctx_.shell) ctx_.shell->refresh_chrome();
+    }
+
+    void start_window() {
+        info_ = setup_.open();
+        window_wanted_ = true;
+        if (info_.reachable && saved_seen_ < 0) saved_seen_ = info_.saved;
+        key_expires_at_ = std::time(nullptr) + info_.expires_in;
+        next_poll_ = std::time(nullptr) + 2;
+        render_key();
+    }
+
+    void tick_key() {
+        const time_t now = std::time(nullptr);
+        if (now >= next_poll_) {
+            next_poll_ = now + 2;
+            const SetupLink::Info info = setup_.info();
+            if (!info.reachable) {
+                info_ = info;
+            } else {
+                if (saved_seen_ < 0) saved_seen_ = info.saved;
+                if (info.saved > saved_seen_) {
+                    saved_seen_ = info.saved;
+                    saved_at_ = now;
+                    window_wanted_ = false;
+                    if (ctx_.shell) {
+                        ctx_.shell->toast("API key saved. Starting Spotify Soloist\xE2\x80\xA6", false, 3000);
+                        ctx_.shell->close_setup();
+                    }
+                    on_status();
+                    return;
+                }
+                if (!info.open && !locked_) {
+                    if (info.message.find("Too many") != std::string::npos) {
+                        locked_ = true;
+                        info_ = info;
+                    } else {
+                        start_window(); // timed out: fresh PIN, keep going
+                        return;
+                    }
+                } else if (info.open) {
+                    info_ = info;
+                    key_expires_at_ = now + info.expires_in;
+                }
+            }
+            render_key();
+            return;
+        }
+        render_status();
+    }
+
+    void render_key() {
+        if (!key_box_) return;
+        const bool rejected = key_rejected();
+        lv_label_set_text(key_heading_, rejected           ? "Spotify rejected the key"
+                                        : info_.key_file   ? "Change your Soloist key"
+                                                           : "Add your Soloist API key");
+        lv_obj_set_style_text_color(key_heading_, lv_color_hex(rejected ? colors::kError : colors::kText), 0);
+
+        const bool usable = info_.reachable && info_.open && !locked_ && !info_.url.empty();
+        set_hidden(key_qr_cover_, usable);
+#if LV_USE_QRCODE
+        set_hidden(key_qr_, !usable);
+        if (usable && info_.url != shown_key_url_) {
+            shown_key_url_ = info_.url;
+            lv_qrcode_update(key_qr_, info_.url.data(), static_cast<uint32_t>(info_.url.size()));
+        }
+#endif
+        set_hidden(key_pin_caption_, !usable);
+        if (!info_.reachable) {
+            lv_label_set_text(key_step_, "The setup service isn't running yet. Wait a moment, or restart the Cardputer.");
+            lv_label_set_text(key_address_, "");
+            lv_label_set_text(key_pin_, "");
+        } else if (locked_) {
+            lv_label_set_text(key_step_, "Too many wrong PINs, so setup closed.");
+            lv_label_set_text(key_address_, "Press K for a new code");
+            lv_label_set_text(key_pin_, "");
+        } else if (info_.address.empty()) {
+            lv_label_set_text(key_step_, "Connect the Cardputer to Wi-Fi first.");
+            lv_label_set_text(key_address_, "");
+            lv_label_set_text(key_pin_, "");
+        } else {
+            lv_label_set_text(key_step_, "Scan with a phone on this Wi-Fi, or open:");
+            lv_label_set_text(key_address_, info_.address.c_str());
+            std::string pin = info_.pin;
+            if (pin.size() == 6) pin.insert(3, " ");
+            lv_label_set_text(key_pin_, pin.c_str());
+        }
+        render_status();
+    }
+
+    void render_status() {
+        if (!key_status_) return;
+        if (!info_.reachable || locked_ || !info_.open) {
+            lv_label_set_text(key_status_, "");
+            return;
+        }
+        const long remaining = std::max<long>(0, static_cast<long>(key_expires_at_ - std::time(nullptr)));
+        lv_label_set_text_fmt(key_status_, "Code works for %ld:%02ld", remaining / 60, remaining % 60);
+    }
+
+    SetupLink setup_;
+    SetupLink::Info info_;
+    Mode mode_{Mode::None}; // None until the first update shows a panel
+    bool window_wanted_{false};
+    bool locked_{false};
+    int saved_seen_{-1};
+    time_t saved_at_{0};
+    time_t offline_since_{0};
+    time_t next_poll_{0};
+    time_t key_expires_at_{0};
+    std::string shown_key_url_;
+
+    lv_obj_t* key_box_{nullptr};
+    lv_obj_t* key_qr_{nullptr};
+    lv_obj_t* key_qr_cover_{nullptr};
+    lv_obj_t* key_heading_{nullptr};
+    lv_obj_t* key_step_{nullptr};
+    lv_obj_t* key_address_{nullptr};
+    lv_obj_t* key_pin_caption_{nullptr};
+    lv_obj_t* key_pin_{nullptr};
+    lv_obj_t* key_status_{nullptr};
     lv_obj_t* pair_box_{nullptr};
     lv_obj_t* wait_box_{nullptr};
     lv_obj_t* qr_{nullptr};

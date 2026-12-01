@@ -19,7 +19,7 @@ if [ ! -x "$BIN" ]; then
     exit 1
 fi
 if [ -z "${API_KEY:-}" ]; then
-    echo "zerotune-soloist: no API key; run: sudo zerotune-soloist set-key" >&2
+    echo "zerotune-soloist: no API key yet; add it from a phone (scan the QR code on the Cardputer)" >&2
     exit 1
 fi
 if [ ! -f "$SHIM" ]; then

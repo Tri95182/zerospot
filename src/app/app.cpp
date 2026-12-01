@@ -213,6 +213,7 @@ int Application::run() {
 
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = config.album_art;
+    context.setup_port = config.setup_port;
 
     player::Shell shell(context);
     shell.build();

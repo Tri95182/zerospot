@@ -21,6 +21,10 @@ jobs:
           ./engine_client_test
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify tests/soloist_client_test.cpp src/spotify/*.cpp -lpthread -o soloist_client_test
           ./soloist_client_test 3997 3998
+      - name: Phone setup service tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o zerotune-setup
+          python3 tests/setup_server_test.py ./zerotune-setup
 
   engine:
     # Native arm64 runner: the engine is built in a debian:trixie container,

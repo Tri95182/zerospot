@@ -68,6 +68,11 @@ systemctl is-enabled zerotune-engine.service
 journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
     sudo journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min"
 
+section "Phone setup page (API key)"
+systemctl is-active zerotune-setup.service zerotune-soloist-key.path 2>/dev/null || true
+sudo journalctl -u zerotune-setup.service -u zerotune-soloist-key.service -n 15 --no-pager --since "-30min" 2>/dev/null ||
+    journalctl -u zerotune-setup.service -n 15 --no-pager --since "-30min"
+
 section "Spotify Soloist (playback)"
 if command -v zerotune-soloist >/dev/null 2>&1; then
     sudo zerotune-soloist status 2>/dev/null || zerotune-soloist status

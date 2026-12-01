@@ -178,9 +178,25 @@ void Shell::refresh_chrome() {
     }
 }
 
+void Shell::open_setup() {
+    if (setup_requested_) return;
+    setup_requested_ = true;
+    update_overlay();
+    overlay_->on_status();
+    refresh_chrome();
+}
+
+void Shell::close_setup() {
+    if (!setup_requested_) return;
+    setup_requested_ = false;
+    update_overlay();
+    overlay_->on_status();
+    refresh_chrome();
+}
+
 void Shell::update_overlay() {
     const bool ready = ctx_.engine.state() == spotify::EngineState::Ready;
-    const bool want_overlay = !ready;
+    const bool want_overlay = !ready || setup_requested_;
     if (want_overlay != overlay_active_) {
         overlay_active_ = want_overlay;
         if (ready && !was_ready_) {
@@ -275,6 +291,10 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     }
     if (key == '1' || key == '2' || key == '3') {
         switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
+        return true;
+    }
+    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode()) {
+        open_setup();
         return true;
     }
     auto& engine = ctx_.engine;

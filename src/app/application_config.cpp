@@ -123,6 +123,13 @@ bool load_application_config(const std::string& path,
                 return false;
             }
             config.soloist_port = port;
+        } else if (section == "setup" && key == "port") {
+            const int port = std::atoi(value.c_str());
+            if (port <= 0 || port > 65535) {
+                error = "invalid setup port at line " + std::to_string(line_number);
+                return false;
+            }
+            config.setup_port = port;
         } else if (section == "ui" && key == "album_art") {
             if (!parse_bool(value, config.album_art)) {
                 error = "invalid album_art value at line " + std::to_string(line_number);

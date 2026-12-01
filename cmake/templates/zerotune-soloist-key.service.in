@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart Spotify Soloist with the API key saved from the phone
+
+[Service]
+Type=oneshot
+ExecStart=-/bin/systemctl reset-failed zerotune-soloist.service
+ExecStart=/bin/systemctl restart zerotune-soloist.service

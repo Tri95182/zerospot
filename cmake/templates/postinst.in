@@ -3,7 +3,10 @@
 set -e
 if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
-    systemctl enable zerotune-engine.service zerotune-soloist.service zerotune-soloist-update.timer >/dev/null 2>&1 || true
+    systemctl enable zerotune-engine.service zerotune-soloist.service zerotune-soloist-update.timer \
+        zerotune-setup.service zerotune-soloist-key.path >/dev/null 2>&1 || true
+    systemctl restart zerotune-setup.service || true
+    systemctl start zerotune-soloist-key.path || true
     systemctl restart zerotune-engine.service || true
     systemctl start zerotune-soloist-update.timer || true
     if [ -x /opt/zerotune/soloist/soloist ]; then
@@ -12,9 +15,9 @@ if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl 
         # First install: fetch Soloist from Spotify in the background.
         systemctl start --no-block zerotune-soloist-update.service || true
     fi
-    if ! grep -q '^API_KEY=.' /etc/zerotune/soloist.env 2>/dev/null; then
-        echo "ZeroTune: to play music, add your Spotify Soloist API key:"
-        echo "  sudo zerotune-soloist set-key"
+    if ! grep -q '^API_KEY=.' /etc/zerotune/soloist.env /var/lib/private/zerotune-setup/soloist.env 2>/dev/null; then
+        echo "ZeroTune: to play music, open ZeroTune on the Cardputer and scan the QR code"
+        echo "  with your phone to add your Spotify Soloist API key."
     fi
 fi
 exit 0

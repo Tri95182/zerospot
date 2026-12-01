@@ -660,5 +660,13 @@ target_link_libraries(${PROJECT_NAME}
         ${PROJECT_NAME}_viewmodel
 )
 
+# Phone setup page for the Soloist API key (no LVGL, tiny)
+add_executable(zerotune-setup
+    src/setup/setup_server.cpp
+    src/spotify/json.cpp
+)
+target_include_directories(zerotune-setup PRIVATE src/spotify)
+target_compile_features(zerotune-setup PRIVATE cxx_std_17)
+
 # Package deb
 include(cmake/cm0-package.cmake)

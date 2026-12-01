@@ -12,6 +12,8 @@
 set -eu
 
 ENV_FILE="${ZEROTUNE_SOLOIST_ENV:-/etc/zerotune/soloist.env}"
+# Key saved from the phone setup page (zerotune-setup.service); it wins over ENV_FILE.
+PHONE_KEY="${ZEROTUNE_PHONE_KEY:-/var/lib/private/zerotune-setup/soloist.env}"
 DIR="${ZEROTUNE_SOLOIST_DIR:-/opt/zerotune/soloist}"
 BIN="$DIR/soloist"
 CDN="${SOLOIST_CDN:-https://soloist-builds.spotifycdn.com}"
@@ -64,6 +66,8 @@ set-key)
     [ -f "$ENV_FILE" ] || { umask 077; printf '# Spotify Soloist settings for ZeroTune (root only)\nDEVICE_NAME=Cardputer Zero\nPLAYBACK_DEVICE=auto\nINITIAL_VOLUME=60\nCACHE_SIZE=512\n' > "$ENV_FILE"; }
     set_env API_KEY "$key"
     chmod 600 "$ENV_FILE"
+    # A key typed here replaces one saved from the phone.
+    rm -f "$PHONE_KEY"
     echo "Saved to $ENV_FILE."
     [ -x "$BIN" ] || "$0" update
     systemctl reset-failed zerotune-soloist.service 2>/dev/null || true
@@ -116,12 +120,15 @@ status)
         echo "soloist:  not downloaded (sudo zerotune-soloist update)"
     fi
     if [ "$(id -u)" = 0 ]; then
-        if grep -q '^API_KEY=.' "$ENV_FILE" 2>/dev/null; then echo "api key:  set"; else echo "api key:  missing (sudo zerotune-soloist set-key)"; fi
+        if grep -q '^API_KEY=.' "$PHONE_KEY" 2>/dev/null; then echo "api key:  set (from the phone setup page)"
+        elif grep -q '^API_KEY=.' "$ENV_FILE" 2>/dev/null; then echo "api key:  set"
+        else echo "api key:  missing (open ZeroTune on the Cardputer and scan the QR code)"; fi
     else
-        if [ -f "$ENV_FILE" ]; then echo "api key:  settings file present (run with sudo to check the key)"; else echo "api key:  missing (sudo zerotune-soloist set-key)"; fi
+        echo "api key:  run with sudo to check the key"
     fi
     echo "service:  $(systemctl is-active zerotune-soloist.service 2>/dev/null || true)"
     echo "updates:  $(systemctl is-active zerotune-soloist-update.timer 2>/dev/null || true)"
+    echo "setup:    $(systemctl is-active zerotune-setup.service 2>/dev/null || true) (phone setup page, port 8088)"
     ;;
 *)
     sed -n '4,8p' "$0"

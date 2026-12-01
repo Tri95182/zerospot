@@ -18,6 +18,7 @@ architecture, controls and configuration.
 | Keyboard | evdev device `tca8418c`. Arrow legends on F/Z/X/C, media keys on Q/W/E/A/S/D (Fn layer), OK = Enter, DEL = Backspace, side TAB button |
 | Engine service | `zerotune-engine.service` (go-librespot, DynamicUser), state in `/var/lib/private/zerotune`, cache in `/var/cache/private/zerotune` |
 | Soloist | `zerotune-soloist.service` (DynamicUser), binary `/opt/zerotune/soloist/soloist` (downloaded by `zerotune-soloist update`, timer `zerotune-soloist-update.timer`), key in `/etc/zerotune/soloist.env` (root, 0600), state `/var/lib/private/zerotune-soloist` |
+| Phone setup | `zerotune-setup.service` (DynamicUser, port 8088): page for the Soloist API key, opened from the Cardputer screen (PIN in the QR). Saves to `/var/lib/private/zerotune-setup/soloist.env`; `zerotune-soloist-key.path` restarts Soloist |
 
 The development PC is Windows (PowerShell). Use `ssh -o BatchMode=yes` so a
 missing key fails instead of waiting for a password prompt.
@@ -67,8 +68,8 @@ missing key fails instead of waiting for a password prompt.
 
 ## Rules
 
-- Never type, print or store passwords or the Soloist API key (the user runs
-  `sudo zerotune-soloist set-key` themselves).
+- Never type, print or store passwords or the Soloist API key (the user enters it on
+  the phone setup page, or runs `sudo zerotune-soloist set-key` themselves).
 - Never type or store passwords. The user approves the Spotify pairing
   (`/auth/code` URL / spotify.com/pair) on their phone; ask them to.
 - Ask the user before changing anything on the device outside ZeroTune

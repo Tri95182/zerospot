@@ -87,6 +87,10 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist-launch.
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
     RENAME "zerotune-soloist-launch"
 )
+# Phone setup page for the Soloist API key (zerotune-setup.service).
+install(TARGETS zerotune-setup
+    RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
+)
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
     RENAME "zerotune-soloist"
@@ -110,7 +114,8 @@ if(EXISTS "${ZEROTUNE_SOLOIST_SHIM}")
 elseif(ZEROTUNE_REQUIRE_ENGINE)
     message(FATAL_ERROR "Soloist shim not found at ${ZEROTUNE_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
-foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer)
+foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer
+                             zerotune-setup.service zerotune-soloist-key.path zerotune-soloist-key.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

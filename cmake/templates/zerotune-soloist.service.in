@@ -8,8 +8,10 @@ OnFailure=zerotune-soloist-update.service
 
 [Service]
 Type=simple
-# API key and settings, written by `sudo zerotune-soloist set-key` (root only).
+# Settings and API key from `sudo zerotune-soloist set-key` (root only), then
+# a key saved from the phone setup page (zerotune-setup), which wins.
 EnvironmentFile=-/etc/zerotune/soloist.env
+EnvironmentFile=-/var/lib/private/zerotune-setup/soloist.env
 # Skipped (not failed) until Soloist is downloaded and a key is set.
 ExecCondition=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch --check
 ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch

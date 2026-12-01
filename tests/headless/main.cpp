@@ -8,6 +8,8 @@
 #include "asset_manager.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "http_client.h"
+#include "json.h"
 #include "soloist_client.h"
 #include "linux_input.h"
 #include "shell.h"
@@ -146,11 +148,13 @@ int main(int argc, char** argv) {
     int port = 3999;
     int soloist_port = 0;
     std::string scenario = "tour";
+    int setup_port = 8088;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
         else if (!std::strcmp(argv[i], "--scenario") && i + 1 < argc) scenario = argv[++i];
         else if (!std::strcmp(argv[i], "--soloist-port") && i + 1 < argc) soloist_port = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--setup-port") && i + 1 < argc) setup_port = std::atoi(argv[++i]);
     }
     std::filesystem::create_directories(out_dir);
 
@@ -185,6 +189,7 @@ int main(int argc, char** argv) {
     spotify::ArtCache art(out_dir + "/art");
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = false;
+    context.setup_port = setup_port;
     player::Shell shell(context);
     shell.build();
 
@@ -241,6 +246,31 @@ int main(int argc, char** argv) {
         press('p'); // Liked Songs: opens the list under Soloist
         run_for(1500);
         shot("soloist_liked_list");
+        press('k'); // change the API key from anywhere
+        run_for(1200);
+        shot("soloist_key_setup");
+        press(LV_KEY_ESC);
+        run_for(600);
+        shot("soloist_key_setup_closed");
+    } else if (scenario == "setup") {
+        // Soloist is not running (no key): after a few seconds the key panel
+        // appears; a "phone" then posts the key with the PIN from the panel.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(2500);
+        shot("setup_starting");
+        run_for(8000);
+        shot("setup_key_qr");
+        spotify::HttpClient setup("127.0.0.1", static_cast<uint16_t>(setup_port));
+        const auto info = spotify::json::parse(setup.get("/local/info").body);
+        const std::string pin = info["pin"].str();
+        std::printf("setup window open=%d pin_len=%zu url_set=%d\n", info["open"].boolean() ? 1 : 0, pin.size(),
+                    info["url"].str().empty() ? 0 : 1);
+        auto wrong = setup.post("/api/key", "{\"pin\":\"000000\",\"key\":\"abcdefghijklmnopqrstuvwxyz012345\"}");
+        std::printf("wrong pin -> %d\n", wrong.status);
+        auto saved = setup.post("/api/key", "{\"pin\":\"" + pin + "\",\"key\":\"abcdefghijklmnopqrstuvwxyz012345\"}");
+        std::printf("right pin -> %d\n", saved.status);
+        run_for(2600);
+        shot("setup_saved");
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);
