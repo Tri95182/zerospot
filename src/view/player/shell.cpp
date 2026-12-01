@@ -63,12 +63,14 @@ void Shell::build() {
     lv_obj_set_style_bg_opa(hint_bar, LV_OPA_COVER, 0);
     hint_label_ = make_label(hint_bar, ctx_.fonts.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
     lv_label_set_recolor(hint_label_, true);
-    lv_obj_set_width(hint_label_, kWidth - 40);
+    lv_obj_set_width(hint_label_, kWidth - 10);
     lv_obj_align(hint_label_, LV_ALIGN_LEFT_MID, 5, 0);
 
-    tab_dots_ = make_box(hint_bar, kWidth - 34, 0, 30, kHintH);
+    // Section dots in the middle of the title bar, between the title (at most
+    // x=150) and the status icons (from about x=190 with the battery shown).
+    tab_dots_ = make_box(root_, 156, 0, 28, kTitleH);
     for (int i = 0; i < kTabCount; ++i) {
-        lv_obj_t* dot = make_box(tab_dots_, i * 8, (kHintH - 4) / 2, 4, 4);
+        lv_obj_t* dot = make_box(tab_dots_, i * 8, (kTitleH - 4) / 2, 4, 4);
         lv_obj_set_style_radius(dot, 2, 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         dots_[static_cast<size_t>(i)] = dot;

@@ -35,7 +35,8 @@ public:
             return text;
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
-                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
+                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
+                           key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
                            key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("L", "Lyrics");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
@@ -178,7 +179,7 @@ public:
         lv_label_set_text(volume_icon_, volume == 0 ? view::ICON_SPEAKER_X
                                         : volume < 50 ? view::ICON_SPEAKER_LOW
                                                       : view::ICON_SPEAKER_HIGH);
-        lv_label_set_text_fmt(volume_label_, "%d%%", volume);
+        lv_bar_set_value(volume_bar_, volume, LV_ANIM_OFF);
 
         on_tick();
     }
@@ -244,12 +245,27 @@ protected:
         lv_obj_set_width(artist_, kTextW);
         lv_obj_set_pos(artist_, kTextX, 50);
 
+        // Volume: speaker icon + green bar, right of the album name.
+        constexpr int vol_bar_w = 40;
+        constexpr int vol_bar_x = kWidth - 8 - vol_bar_w;
+        constexpr int vol_icon_x = vol_bar_x - 18;
         album_ = make_label(player_, f.small, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
-        lv_obj_set_width(album_, kTextW - 22);
+        lv_obj_set_width(album_, vol_icon_x - 6 - kTextX);
         lv_obj_set_pos(album_, kTextX, 70);
 
-        like_ = make_label(player_, f.icon, colors::kTextFaint, view::ICON_HEART);
-        lv_obj_set_pos(like_, kWidth - 8 - 18, 68);
+        volume_icon_ = make_label(player_, f.icon_small, colors::kTextDim, view::ICON_SPEAKER_HIGH, LV_LABEL_LONG_CLIP);
+        lv_obj_set_pos(volume_icon_, vol_icon_x, 72);
+        volume_bar_ = lv_bar_create(player_);
+        lv_obj_remove_style_all(volume_bar_);
+        lv_obj_set_size(volume_bar_, vol_bar_w, 4);
+        lv_obj_set_pos(volume_bar_, vol_bar_x, 80);
+        lv_bar_set_range(volume_bar_, 0, 100);
+        lv_obj_set_style_bg_opa(volume_bar_, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(volume_bar_, lv_color_hex(0x4d4d4d), LV_PART_MAIN);
+        lv_obj_set_style_radius(volume_bar_, 2, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(volume_bar_, LV_OPA_COVER, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(volume_bar_, lv_color_hex(colors::kAccent), LV_PART_INDICATOR);
+        lv_obj_set_style_radius(volume_bar_, 2, LV_PART_INDICATOR);
 
         // Progress
         elapsed_ = make_label(player_, f.tiny, colors::kTextDim, "0:00", LV_LABEL_LONG_CLIP);
@@ -294,12 +310,9 @@ protected:
         repeat_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_REPEAT);
         lv_obj_align(repeat_, LV_ALIGN_CENTER, 88, 0);
 
-        volume_icon_ = make_label(controls, f.icon_small, colors::kTextDim, view::ICON_SPEAKER_HIGH);
-        lv_obj_align(volume_icon_, LV_ALIGN_RIGHT_MID, -36, 0);
-        volume_label_ = make_label(controls, f.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(volume_label_, 30);
-        lv_obj_set_style_text_align(volume_label_, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_align(volume_label_, LV_ALIGN_RIGHT_MID, -6, 0);
+        // Like (heart) at the right end of the controls row.
+        like_ = make_label(controls, f.icon, colors::kTextFaint, view::ICON_HEART);
+        lv_obj_align(like_, LV_ALIGN_RIGHT_MID, -12, 0);
 
         on_status();
     }
@@ -370,7 +383,7 @@ private:
     lv_obj_t* repeat_{nullptr};
     lv_obj_t* play_icon_{nullptr};
     lv_obj_t* volume_icon_{nullptr};
-    lv_obj_t* volume_label_{nullptr};
+    lv_obj_t* volume_bar_{nullptr};
     std::string shown_uri_;
     std::string art_url_;
     std::string art_src_;
