@@ -6,15 +6,17 @@
 #include <thread>
 using namespace spotify;
 static void spin(EngineClient& c, int ms){ auto end=monotonic_ms()+ms; while(monotonic_ms()<end){ c.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); } }
+// Pump until the state is reached (or 5 s): sanitizer builds on CI are slow.
+static bool wait_state(EngineClient& c, EngineState want){ auto end=monotonic_ms()+5000; while(monotonic_ms()<end){ c.pump(); if(c.state()==want) return true; std::this_thread::sleep_for(std::chrono::milliseconds(10)); } return false; }
 static void post(int port,const char* path,const char* body){ HttpClient h("127.0.0.1",port); auto r=h.post(path,body); assert(r.status==200); }
 int main(int argc,char**argv){
   const int http=argc>1?atoi(argv[1]):3997, ws=argc>2?atoi(argv[2]):3998;
   { SoloistClient dead("127.0.0.1",1); dead.start(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); dead.pump(); assert(!dead.state().connected); dead.stop(); puts("offline soloist -> not connected"); }
   EngineClient c("127.0.0.1",http); SoloistClient s("127.0.0.1",ws); c.use_soloist(&s); s.start(); c.start();
-  post(http,"/mock/approve","{}"); spin(c,800);
-  assert(c.state()==EngineState::PlaybackNeedsConnect); puts("state: PlaybackNeedsConnect");
-  post(http,"/mock/soloist","{\"logged_in\":true}"); spin(c,500);
-  assert(c.state()==EngineState::Ready); puts("state: Ready");
+  post(http,"/mock/approve","{}");
+  assert(wait_state(c,EngineState::PlaybackNeedsConnect)); puts("state: PlaybackNeedsConnect");
+  post(http,"/mock/soloist","{\"logged_in\":true}");
+  assert(wait_state(c,EngineState::Ready)); puts("state: Ready");
   Page pl; bool got=false; c.library_playlists(0,50,[&](const Page& p){pl=p;got=true;}); while(!got) spin(c,20);
   std::string uri=pl.items[2].uri; Page ct;
   for(int i=0;i<20;i++){ got=false; c.context_tracks(uri,[&](const Page& p){ct=p;got=true;}); while(!got) spin(c,20); if(ct.ready) break; spin(c,250);}
