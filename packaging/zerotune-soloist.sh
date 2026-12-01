@@ -44,10 +44,23 @@ set-key)
         stty echo 2>/dev/null || true
         echo
     fi
-    key=$(printf '%s' "$key" | tr -d '[:space:]')
+    # Drop whitespace and terminal paste markers (bracketed paste: ESC[200~ ESC[201~).
+    key=$(printf '%s' "$key" | tr -d '[:space:]' | sed 's/\x1b\[20[01]~//g; s/\[20[01]~//g' | tr -d '\033')
+    if [ -z "$key" ]; then
+        echo "No key received: the paste didn't arrive. In a Windows console, right-click to paste, then press Enter." >&2
+        exit 1
+    fi
+    # Anything printable except quotes and backslashes (they would break the
+    # settings file). Only the length is ever shown, never the key.
     case "$key" in
-        ''|*[!A-Za-z0-9._~+/=-]*) echo "That doesn't look like an API key." >&2; exit 1 ;;
+        *[\"\'\\]*|*[![:print:]]*)
+            echo "The key contains characters it shouldn't (${#key} characters received). Copy it again and retry." >&2
+            exit 1 ;;
     esac
+    if [ "${#key}" -lt 16 ]; then
+        echo "That key is too short (${#key} characters received). Copy the whole key and retry." >&2
+        exit 1
+    fi
     [ -f "$ENV_FILE" ] || { umask 077; printf '# Spotify Soloist settings for ZeroTune (root only)\nDEVICE_NAME=Cardputer Zero\nPLAYBACK_DEVICE=auto\nINITIAL_VOLUME=60\nCACHE_SIZE=512\n' > "$ENV_FILE"; }
     set_env API_KEY "$key"
     chmod 600 "$ENV_FILE"
