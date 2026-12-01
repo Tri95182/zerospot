@@ -72,8 +72,8 @@ section "Spotify Soloist (playback)"
 if command -v zerotune-soloist >/dev/null 2>&1; then
     sudo zerotune-soloist status 2>/dev/null || zerotune-soloist status
 fi
-journalctl -u zerotune-soloist.service -n 20 --no-pager --since "-3min" 2>/dev/null ||
-    sudo journalctl -u zerotune-soloist.service -n 20 --no-pager --since "-3min"
+sudo journalctl -u zerotune-soloist.service -n 80 --no-pager --since "-15min" 2>/dev/null ||
+    journalctl -u zerotune-soloist.service -n 80 --no-pager --since "-15min"
 python3 - <<'PY' 2>/dev/null || echo "Soloist API: not reachable"
 import base64, json, os, socket
 s = socket.create_connection(("127.0.0.1", 9878), timeout=3)
@@ -106,6 +106,15 @@ PY
 
 section "Sound cards"
 cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"
+echo "-- processes with the sound card open:"
+sudo sh -c 'for p in /proc/[0-9]*; do
+    if ls -l "$p/fd" 2>/dev/null | grep -q /dev/snd/pcm; then
+        echo "  pid ${p#/proc/} $(tr "\0" " " < "$p/cmdline" | cut -c1-80)"
+    fi
+done' 2>/dev/null
+for f in /proc/asound/card*/pcm*p/sub0/status; do
+    [ -r "$f" ] && echo "-- $f: $(head -n 1 "$f")"
+done
 ls /etc/asound.conf 2>/dev/null && echo "(system ALSA config present)"
 
 section "Input devices"

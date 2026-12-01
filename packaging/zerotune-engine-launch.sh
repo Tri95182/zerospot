@@ -64,6 +64,13 @@ else
     audio_device="$configured"
 fi
 
+# With playback through Spotify Soloist (the default), go-librespot must never
+# open the sound card: an ALSA hw device can only be open once, and Soloist
+# would fail to play (skipping track after track). Send its audio to /dev/null.
+UI_CONFIG="${ZEROTUNE_UI_CONFIG:-/etc/zerotune/zerotune.conf}"
+playback=$(sed -n 's/^[[:space:]]*playback[[:space:]]*=[[:space:]]*//p' "$UI_CONFIG" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
+[ -n "$playback" ] || playback=soloist
+
 mkdir -p "$STATE_DIR"
 umask 077
 tmp="$STATE_DIR/config.yml.tmp"
@@ -72,6 +79,12 @@ if grep -q '^[[:space:]]*audio_device:' "$CONFIG_SRC"; then
 else
     cat "$CONFIG_SRC" > "$tmp"
     printf '\naudio_device: "%s"\n' "$audio_device" >> "$tmp"
+fi
+if [ "$playback" = "soloist" ]; then
+    sed -i 's|^\([[:space:]]*audio_backend:\).*|\1 pipe|' "$tmp"
+    grep -q '^[[:space:]]*audio_backend:' "$tmp" || printf 'audio_backend: pipe\n' >> "$tmp"
+    printf 'audio_output_pipe: /dev/null\n' >> "$tmp"
+    audio_device="none (Soloist plays; go-librespot -> /dev/null)"
 fi
 mv "$tmp" "$STATE_DIR/config.yml"
 
