@@ -17,7 +17,7 @@ SupplementaryGroups=audio
 StateDirectory=@PROJECT_NAME@
 StateDirectoryMode=0700
 CacheDirectory=@PROJECT_NAME@
-Environment=XDG_CACHE_HOME=/var/cache/@PROJECT_NAME@
+Environment=HOME=/var/lib/@PROJECT_NAME@ XDG_CONFIG_HOME=/var/lib/@PROJECT_NAME@ XDG_CACHE_HOME=/var/cache/@PROJECT_NAME@
 
 NoNewPrivileges=yes
 ProtectSystem=strict

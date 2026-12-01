@@ -8,6 +8,11 @@
 set -eu
 
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerotune}"
+# go-librespot resolves the user config/cache dirs at startup and exits if
+# neither HOME nor XDG_CONFIG_HOME is set, which is the case for a systemd
+# DynamicUser service. Point them at the private state directory.
+export HOME="${HOME:-$STATE_DIR}"
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$STATE_DIR}"
 CONFIG_SRC="${ZEROTUNE_ENGINE_CONFIG:-/etc/zerotune/engine.yml}"
 CARDS="${ZEROTUNE_ASOUND_CARDS:-/proc/asound/cards}"
 
