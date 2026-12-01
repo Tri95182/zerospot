@@ -86,8 +86,8 @@ sudo systemctl start zerotune-engine
 
 Sections: **1** Now Playing · **2** Library · **3** Search · **4** Up Next ·
 **Tab** cycles them. The bottom bar always shows the keys for the current
-screen. Lists accept the arrow keys and the Cardputer arrow legends
-**; . , /** (up, down, left, right).
+screen. Use the Cardputer's arrow keys (the ▲ ◀ ▼ ▶ legends on F, Z, X and C);
+**; . , /** also work as up, down, left, right.
 
 | Anywhere (not while typing) | |
 | --- | --- |
@@ -95,6 +95,7 @@ screen. Lists accept the arrow keys and the Cardputer arrow legends
 | `-` / `=` | Volume down / up |
 | `Esc` | Back; on Now Playing **hold** to exit (music keeps playing) |
 | `PrtSc` | Screenshot |
+| Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
 
 | Now Playing | | Lists (Library, playlists, search) | |
 | --- | --- | --- | --- |

@@ -287,6 +287,12 @@ uint32_t map_evdev_key(uint16_t code) {
             return ' ';
         case KEY_VOLUMEUP:
             return '=';
+        case KEY_PREVIOUSSONG:
+            return kKeyMediaPrev;
+        case KEY_NEXTSONG:
+            return kKeyMediaNext;
+        case KEY_MUTE:
+            return kKeyMediaMute;
         case KEY_VOLUMEDOWN:
             return '-';
         case KEY_SYSRQ:

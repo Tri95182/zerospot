@@ -79,6 +79,7 @@ private:
     bool overlay_active_{true};
     bool was_ready_{false};
     bool exit_armed_{false};
+    int volume_before_mute_{-1};
     std::string last_title_;
     std::string last_hints_;
 };

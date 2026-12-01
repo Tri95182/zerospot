@@ -233,6 +233,27 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount));
         return true;
     }
+    // Hardware media keys work everywhere, even while typing a search.
+    if (key == platform::kKeyMediaPrev || key == platform::kKeyMediaNext) {
+        if (ctx_.engine.status().has_track) {
+            key == platform::kKeyMediaNext ? ctx_.engine.next() : ctx_.engine.prev();
+        }
+        return true;
+    }
+    if (key == platform::kKeyMediaMute) {
+        auto& engine = ctx_.engine;
+        if (volume_before_mute_ >= 0 && engine.status().volume == 0) {
+            engine.set_volume(volume_before_mute_, false);
+            toast("Volume " + std::to_string(engine.status().volume_percent()) + "%", false, 900);
+            volume_before_mute_ = -1;
+        } else {
+            volume_before_mute_ = engine.status().volume;
+            engine.set_volume(0, false);
+            toast("Muted", false, 900);
+        }
+        if (Screen* visible = visible_screen()) visible->on_status();
+        return true;
+    }
     if (typing) {
         return false;
     }
