@@ -9,6 +9,7 @@
 #include "art_cache.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "lyrics.h"
 #include "linux_input.h"
 #include "logger.h"
 #include "screens.h"
@@ -224,6 +225,7 @@ void Shell::on_timer() {
     sync_text_entry();
     ctx_.engine.pump();
     ctx_.art.pump();
+    if (ctx_.lyrics) ctx_.lyrics->pump();
 
     const uint64_t generation = ctx_.engine.status_generation();
     const bool status_changed = generation != seen_generation_;

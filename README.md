@@ -122,6 +122,15 @@ the sign-in QR code. For playback with another account, pick "Cardputer Zero"
 in that account's Spotify app; if Soloist then won't log in, enter that
 account's own API key (**K**).
 
+## Lyrics
+
+Press **L** on Now Playing. Timed lyrics follow the song, with the line being
+sung in green; **↑**/**↓** scroll (the page follows the song again after a
+few seconds, or press **Enter**). Lyrics come from [LRCLIB](https://lrclib.net),
+a free, open lyrics database, so newer or rare songs may have none. Lyrics you
+have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
+`curl`; set `lyrics=no` under `[ui]` in `zerotune.conf` to turn it off.
+
 ## Controls
 
 Sections: **1** Now Playing (press **1** again for Up Next) · **2** Library ·
@@ -148,6 +157,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `4` | Shuffle | `<` `>` | Page up / down |
 | `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
 | `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
+| `L` | Lyrics | | |
 | `A` / `O` | Open album / playing context | | |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
@@ -263,6 +273,12 @@ g++ -std=c++17 -Isrc/spotify tests/engine_client_test.cpp src/spotify/*.cpp -lpt
 # Headless UI tour: real UI code + device LVGL config, scripted keys, PNG frames
 cmake -S tests/headless -B build/headless -G Ninja && cmake --build build/headless
 ./build/headless/zerotune_headless --port 3999 --out build/frames
+```
+
+```shell
+# Lyrics: LRC parser + LRCLIB client against the mock (made-up lyrics)
+python3 tools/mock_engine.py --port 3999 &
+g++ -std=c++17 -Isrc/spotify tests/lyrics_test.cpp src/spotify/*.cpp -lpthread -o /tmp/lt && /tmp/lt 3999
 ```
 
 ```shell

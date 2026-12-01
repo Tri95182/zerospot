@@ -13,6 +13,7 @@ Extra endpoints for tests:
     POST /mock/state         {"state": "pairing"|"ready"|"logging_in"}
     POST /mock/search        {"enabled": false} to answer /search with 404
     POST /mock/soloist       {"logged_in": true} link the mock Soloist
+    GET  /api/get, /api/search   mock LRCLIB lyrics (made up), for ZEROTUNE_LYRICS_URL
 
 With --soloist-port N it also runs a mock Spotify Soloist WebSocket API
 (developer.spotify.com/documentation/soloist/reference/websocket-api).
@@ -185,6 +186,28 @@ class Handler(BaseHTTPRequestHandler):
         return {"total": len(items), "offset": offset, "limit": limit, "items": items[offset:offset + limit]}
 
     # ------------------------------------------------------------------
+    def mock_lyrics(self, path, q):
+        """Mock LRCLIB (lrclib.net) with made-up lyrics: titles starting with
+        "Paper" only have plain lyrics via /api/search, "Ocean" has none."""
+        title = (q.get("track_name") or [""])[0]
+        duration = int((q.get("duration") or ["200"])[0] or 200)
+        rnd = random.Random(title)
+        def line():
+            return " ".join(rnd.choice(WORDS).lower() for _ in range(rnd.randint(3, 7))).capitalize()
+        if title.startswith("Ocean"):
+            return self.send_json(404, {"message": "Failed to find specified track"})
+        if title.startswith("Paper"):
+            if path == "/api/get":
+                return self.send_json(404, {"message": "Failed to find specified track"})
+            plain = "\n".join(line() if i % 5 != 4 else "" for i in range(24))
+            return self.send_json(200, [{"trackName": title, "duration": duration, "instrumental": False,
+                                         "plainLyrics": plain, "syncedLyrics": None}])
+        synced = "[ar:Mock]\n" + "\n".join("[%02d:%05.2f] %s" % (t // 60, t % 60, line() if i % 6 != 5 else "")
+                                            for i, t in enumerate(range(2, duration, 4)))
+        record = {"trackName": title, "duration": duration, "instrumental": False,
+                  "plainLyrics": None, "syncedLyrics": synced}
+        return self.send_json(200, record if path == "/api/get" else [record])
+
     def do_GET(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
@@ -193,6 +216,8 @@ class Handler(BaseHTTPRequestHandler):
             ready = ST.mode == "ready"
             if p == "/":
                 return self.send_json(200, {"playback_ready": True})
+            if p in ("/api/get", "/api/search"):
+                return self.mock_lyrics(p, q)
             if p == "/auth/code":
                 if ST.mode == "pairing":
                     return self.send_json(200, {"url": "https://www.spotify.com/pair?code=ZQ7K-4MPB",

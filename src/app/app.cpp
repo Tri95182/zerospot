@@ -11,6 +11,7 @@
 #include "asset_manager.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "lyrics.h"
 #include "soloist_client.h"
 #include "linux_input.h"
 #include "logger.h"
@@ -214,6 +215,12 @@ int Application::run() {
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = config.album_art;
     context.setup_port = config.setup_port;
+    spotify::LyricsService lyrics;
+    if (config.lyrics) {
+        lyrics.start();
+        context.lyrics = &lyrics;
+        if (!lyrics.available()) LOG_WARN("lyrics unavailable: curl not found in PATH");
+    }
 
     player::Shell shell(context);
     shell.build();

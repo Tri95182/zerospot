@@ -35,9 +35,8 @@ public:
             return text;
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
-                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
-                           key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like");
+                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("L", "Lyrics");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
     }
@@ -103,6 +102,10 @@ public:
             album.uri = status.track.album_uri;
             album.title = status.track.album;
             open_item(ctx_, album);
+            return true;
+        }
+        if ((key == 'l' || key == 'L') && ctx_.lyrics && ctx_.shell) {
+            ctx_.shell->push(make_lyrics_screen(ctx_));
             return true;
         }
         // O opens the playlist/album playing now (C is the right arrow).

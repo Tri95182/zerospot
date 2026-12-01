@@ -19,6 +19,7 @@ std::unique_ptr<Screen> make_library_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_search_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_queue_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_pairing_screen(UiContext& ctx);
+std::unique_ptr<Screen> make_lyrics_screen(UiContext& ctx);
 
 // A context's songs. list_uri is what /context/tracks enumerates, play_uri
 // what /player/play starts (they differ only for Liked Songs).

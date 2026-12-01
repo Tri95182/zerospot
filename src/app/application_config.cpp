@@ -130,6 +130,11 @@ bool load_application_config(const std::string& path,
                 return false;
             }
             config.setup_port = port;
+        } else if (section == "ui" && key == "lyrics") {
+            if (!parse_bool(value, config.lyrics)) {
+                error = "invalid lyrics value at line " + std::to_string(line_number);
+                return false;
+            }
         } else if (section == "ui" && key == "album_art") {
             if (!parse_bool(value, config.album_art)) {
                 error = "invalid album_art value at line " + std::to_string(line_number);

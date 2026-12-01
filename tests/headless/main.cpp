@@ -10,6 +10,7 @@
 #include "engine_client.h"
 #include "http_client.h"
 #include "json.h"
+#include "lyrics.h"
 #include "soloist_client.h"
 #include "linux_input.h"
 #include "shell.h"
@@ -190,6 +191,12 @@ int main(int argc, char** argv) {
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = false;
     context.setup_port = setup_port;
+    // Lyrics from the mock LRCLIB in mock_engine.py (made-up lyrics).
+    ::setenv("ZEROTUNE_LYRICS_URL", ("http://127.0.0.1:" + std::to_string(port)).c_str(), 1);
+    std::filesystem::remove_all(out_dir + "/lyrics");
+    spotify::LyricsService lyrics(out_dir + "/lyrics");
+    lyrics.start();
+    context.lyrics = &lyrics;
     player::Shell shell(context);
     shell.build();
 
@@ -232,6 +239,17 @@ int main(int argc, char** argv) {
         press('1');
         run_for(2200);
         shot("soloist_now_playing");
+        press('l');
+        run_for(1500);
+        shot("lyrics_synced");
+        run_for(4200);
+        shot("lyrics_synced_later");
+        press(LV_KEY_UP);
+        press(LV_KEY_UP);
+        run_for(300);
+        shot("lyrics_scrolled_by_hand");
+        press(LV_KEY_ESC);
+        run_for(400);
         press(' ');
         run_for(800);
         shot("soloist_paused");
