@@ -68,6 +68,17 @@ systemctl is-enabled zerotune-engine.service
 journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
     sudo journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min"
 
+section "Memory (MB)"
+free -m | sed -n '1,2p'
+for unit in zerotune-engine zerotune-soloist zerotune-setup; do
+    cur=$(systemctl show -p MemoryCurrent --value "$unit.service" 2>/dev/null)
+    peak=$(systemctl show -p MemoryPeak --value "$unit.service" 2>/dev/null)
+    mb() { case "$1" in ''|*[!0-9]*) echo "-";; *) echo $(( $1 / 1048576 ));; esac; }
+    printf '%-18s now %4s  peak %4s\n' "$unit" "$(mb "$cur")" "$(mb "$peak")"
+done
+echo "processes (resident MB):"
+ps -eo rss=,comm= | awk '$2 ~ /zerotune|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
+
 section "Phone setup page (API key)"
 systemctl is-active zerotune-setup.service zerotune-soloist-key.path 2>/dev/null || true
 sudo journalctl -u zerotune-setup.service -u zerotune-soloist-key.service -n 15 --no-pager --since "-30min" 2>/dev/null ||
