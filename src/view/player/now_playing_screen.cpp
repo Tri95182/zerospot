@@ -19,7 +19,9 @@ using spotify::PlayerStatus;
 
 constexpr int kArt = 84;
 constexpr int kTextX = 8 + kArt + 10; // 102
-constexpr int kTextW = kWidth - kTextX - 8;
+constexpr int kVolW = 4;                                 // vertical volume bar
+constexpr int kVolX = kWidth - 8 - kVolW;
+constexpr int kTextW = kVolX - 8 - kTextX;
 
 class NowPlayingScreen final : public Screen {
 public:
@@ -176,9 +178,6 @@ public:
             repeat_, lv_color_hex(status.repeat_context || status.repeat_track ? colors::kAccent : colors::kTextDim), 0);
 
         const int volume = status.volume_percent();
-        lv_label_set_text(volume_icon_, volume == 0 ? view::ICON_SPEAKER_X
-                                        : volume < 50 ? view::ICON_SPEAKER_LOW
-                                                      : view::ICON_SPEAKER_HIGH);
         lv_bar_set_value(volume_bar_, volume, LV_ANIM_OFF);
 
         on_tick();
@@ -245,20 +244,16 @@ protected:
         lv_obj_set_width(artist_, kTextW);
         lv_obj_set_pos(artist_, kTextX, 50);
 
-        // Volume: speaker icon + green bar, right of the album name.
-        constexpr int vol_bar_w = 40;
-        constexpr int vol_bar_x = kWidth - 8 - vol_bar_w;
-        constexpr int vol_icon_x = vol_bar_x - 18;
         album_ = make_label(player_, f.small, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
-        lv_obj_set_width(album_, vol_icon_x - 6 - kTextX);
+        lv_obj_set_width(album_, kTextW);
         lv_obj_set_pos(album_, kTextX, 70);
 
-        volume_icon_ = make_label(player_, f.icon_small, colors::kTextDim, view::ICON_SPEAKER_HIGH, LV_LABEL_LONG_CLIP);
-        lv_obj_set_pos(volume_icon_, vol_icon_x, 72);
+        // Volume: a vertical green bar along the right edge, as tall as the
+        // cover; it fills from the bottom.
         volume_bar_ = lv_bar_create(player_);
         lv_obj_remove_style_all(volume_bar_);
-        lv_obj_set_size(volume_bar_, vol_bar_w, 4);
-        lv_obj_set_pos(volume_bar_, vol_bar_x, 80);
+        lv_obj_set_size(volume_bar_, kVolW, kArt);
+        lv_obj_set_pos(volume_bar_, kVolX, 6);
         lv_bar_set_range(volume_bar_, 0, 100);
         lv_obj_set_style_bg_opa(volume_bar_, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_bg_color(volume_bar_, lv_color_hex(0x4d4d4d), LV_PART_MAIN);
@@ -382,7 +377,6 @@ private:
     lv_obj_t* shuffle_{nullptr};
     lv_obj_t* repeat_{nullptr};
     lv_obj_t* play_icon_{nullptr};
-    lv_obj_t* volume_icon_{nullptr};
     lv_obj_t* volume_bar_{nullptr};
     std::string shown_uri_;
     std::string art_url_;
