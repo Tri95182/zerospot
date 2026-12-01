@@ -215,7 +215,13 @@ void Shell::update_overlay() {
     if (ready) was_ready_ = true;
 }
 
+void Shell::sync_text_entry() {
+    Screen* screen = overlay_active_ ? nullptr : visible_screen();
+    platform::set_text_entry_active(screen && screen->wants_text_input());
+}
+
 void Shell::on_timer() {
+    sync_text_entry();
     ctx_.engine.pump();
     ctx_.art.pump();
 
@@ -318,6 +324,12 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
 }
 
 bool Shell::handle_key(uint32_t key, bool long_pressed) {
+    const bool handled = route_key(key, long_pressed);
+    sync_text_entry();
+    return handled;
+}
+
+bool Shell::route_key(uint32_t key, bool long_pressed) {
     if (key == platform::kKeyPrintScreen) {
         if (!long_pressed) {
             const auto result = platform::screenshot::capture_active_screen();

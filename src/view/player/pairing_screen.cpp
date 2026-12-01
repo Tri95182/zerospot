@@ -133,7 +133,7 @@ public:
             return key_hint("K", "New code") + "  " + key_hint("Esc", "Hold to exit");
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
-            return key_hint("K", "API key") + "  " + key_hint("Esc", "Hold to exit");
+            return key_hint("K", "Pair") + "  " + key_hint("Esc", "Hold to exit");
         }
         return key_hint("Esc", "Hold to exit");
     }
@@ -194,7 +194,7 @@ public:
             lv_label_set_text(wait_detail_,
                               "Open Spotify on a phone on this Wi-Fi,\n"
                               "tap the devices icon, pick \"Cardputer Zero\".\n"
-                              "Only needed once.");
+                              "Press K to pair a new API key.");
         } else if (state == EngineState::Unreachable) {
             lv_label_set_text(wait_icon_, view::ICON_WARNING);
             lv_label_set_text(wait_title_, "Starting the Spotify engine\xE2\x80\xA6");

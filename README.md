@@ -125,14 +125,16 @@ sudo systemctl start zerotune-engine
 
 Sections: **1** Now Playing (press **1** again for Up Next) · **2** Library ·
 **3** Search · **Tab** cycles through all four. The bottom bar always shows the keys for the current
-screen. Use the Cardputer's arrow keys (the ▲ ◀ ▼ ▶ legends on F, Z, X and C);
-**; . , /** also work as up, down, left, right.
+screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on them), no Fn
+needed; **; . , /** also work as up, down, left, right. In the Search box,
+hold **Fn** with Z, F, X or C to type those letters.
 
 | Anywhere (not while typing) | |
 | --- | --- |
 | `Space` | Play / pause |
 | `-` / `=` | Volume down / up |
 | `Esc` | Back; on Now Playing **hold** to exit (music keeps playing) |
+| `K` | Pair: add or change the Soloist API key from your phone |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
 
@@ -144,8 +146,8 @@ screen. Use the Cardputer's arrow keys (the ▲ ◀ ▼ ▶ legends on F, Z, X a
 | `←` `→` | Seek −1 s / +1 s | `Q` | Add song to queue |
 | `4` | Shuffle | `<` `>` | Page up / down |
 | `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
-| `9` | Like / unlike (Liked Songs) | `F` | Refresh (Library, Up Next) |
-| `A` / `C` | Open album / playing context | | |
+| `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
+| `A` / `O` | Open album / playing context | | |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
 Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`

@@ -186,6 +186,23 @@ void key_event_cb(lv_event_t* event) {
 // Modifier state for translating evdev codes into characters.
 bool shift_down = false;
 bool caps_lock = false;
+bool fn_down = false;            // only if the keyboard reports Fn as a key
+bool text_entry_active = false;  // a text field (Search) has focus
+uint32_t pressed_as[KEY_MAX + 1] = {}; // key delivered for each held code
+
+bool is_fn_code(uint16_t code) {
+    return code == KEY_FN;
+}
+
+char letter_for_arrow_legend(uint16_t code) {
+    switch (code) {
+        case KEY_UP: return 'f';
+        case KEY_DOWN: return 'x';
+        case KEY_LEFT: return 'z';
+        case KEY_RIGHT: return 'c';
+        default: return 0;
+    }
+}
 
 bool is_shift_code(uint16_t code) {
     return code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT;
@@ -213,7 +230,27 @@ bool is_repeatable(uint32_t key) {
     }
 }
 
+uint32_t map_letter(char letter) {
+    const bool upper = shift_down != caps_lock;
+    return static_cast<uint32_t>(upper ? letter - 'a' + 'A' : letter);
+}
+
 uint32_t map_evdev_key(uint16_t code) {
+    // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn.
+    switch (code) {
+        case KEY_F: return (fn_down && text_entry_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
+        case KEY_X: return (fn_down && text_entry_active) ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
+        case KEY_Z: return (fn_down && text_entry_active) ? map_letter('z') : static_cast<uint32_t>(LV_KEY_LEFT);
+        case KEY_C: return (fn_down && text_entry_active) ? map_letter('c') : static_cast<uint32_t>(LV_KEY_RIGHT);
+        default: break;
+    }
+    // Fn + Z/F/X/C reaches us as the kernel's arrow codes: in a text field
+    // they type the letter printed on the key.
+    if (text_entry_active) {
+        if (const char letter = letter_for_arrow_legend(code)) {
+            return map_letter(letter);
+        }
+    }
     // Letters: KEY_Q.. are not contiguous, so map through a table.
     struct LetterMap {
         uint16_t code;
@@ -344,8 +381,24 @@ void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
             if (input.value == 1) caps_lock = !caps_lock;
             continue;
         }
+        if (is_fn_code(input.code)) {
+            fn_down = input.value != 0;
+            continue;
+        }
+        if (input.code > KEY_MAX) {
+            continue;
+        }
 
-        const auto key = map_evdev_key(input.code);
+        // Release (and autorepeat) deliver what the press delivered, even if
+        // the text field gained or lost focus meanwhile.
+        uint32_t key = 0;
+        if (input.value == 1) {
+            key = map_evdev_key(input.code);
+            pressed_as[input.code] = key;
+        } else {
+            key = pressed_as[input.code] ? pressed_as[input.code] : map_evdev_key(input.code);
+            if (input.value == 0) pressed_as[input.code] = 0;
+        }
         if (!key) {
             continue;
         }
@@ -475,6 +528,14 @@ void attach_key_router(lv_indev_t* indev) {
 
 void set_nav_shortcut_mode(bool enabled) {
     nav_shortcut_mode = enabled;
+}
+
+void set_text_entry_active(bool active) {
+#if !USE_DESKTOP
+    text_entry_active = active;
+#else
+    (void)active;
+#endif
 }
 
 void register_nav_button(size_t index, lv_obj_t* button) {

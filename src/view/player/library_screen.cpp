@@ -31,8 +31,10 @@ public:
     std::string title() const override { return "Your Library"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Open") + "  " + key_hint("P", "Play") + "  " +
-               key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + "  " + key_hint("F", "Refresh");
+        std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " +
+                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
+        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
+        return text;
     }
 
     bool handle_key(uint32_t key) override {
@@ -41,7 +43,7 @@ public:
             select_shelf(static_cast<Shelf>((static_cast<int>(shelf_) + delta) % kShelfCount));
             return true;
         }
-        if (key == 'f' || key == 'F') {
+        if (key == 'r' || key == 'R') {
             reload(true);
             return true;
         }

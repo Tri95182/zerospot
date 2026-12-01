@@ -29,13 +29,17 @@ public:
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
-            return key_hint("2", "Library") + "  " + key_hint("3", "Search") + "  " +
-                   key_hint("Tab", "Sections");
+            std::string text = key_hint("2", "Library") + "  " + key_hint("3", "Search") + "  " +
+                               key_hint("Tab", "Sections");
+            if (ctx_.engine.soloist_mode()) text += "  " + key_hint("K", "Pair");
+            return text;
         }
-        return key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
-               key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
-               key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
-               key_hint("8", "Rep") + " " + key_hint("9", "Like");
+        std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
+                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
+                           key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("4", "Shuf") + " " +
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like");
+        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
+        return text;
     }
 
     bool handle_key(uint32_t key) override {
@@ -101,7 +105,8 @@ public:
             open_item(ctx_, album);
             return true;
         }
-        if ((key == 'c' || key == 'C') && !status.context_uri.empty()) {
+        // O opens the playlist/album playing now (C is the right arrow).
+        if ((key == 'o' || key == 'O') && !status.context_uri.empty()) {
             spotify::ListItem context;
             context.uri = status.context_uri;
             context.kind = spotify::kind_from_uri(status.context_uri);

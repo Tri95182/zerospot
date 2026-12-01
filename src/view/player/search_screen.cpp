@@ -272,13 +272,13 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play now") + "  " + key_hint("F", "Refresh") + "  " +
+        return key_hint("Enter", "Play now") + "  " + key_hint("R", "Refresh") + "  " +
                key_hint("Esc", "Back");
     }
 
     bool handle_key(uint32_t key) override {
         if (list_->handle_key(key)) return true;
-        if (key == 'f' || key == 'F') {
+        if (key == 'r' || key == 'R') {
             reload();
             return true;
         }

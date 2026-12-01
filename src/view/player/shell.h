@@ -64,7 +64,9 @@ private:
     void show_visible();
     void update_overlay();
     void on_timer();
+    void sync_text_entry(); // lets Fn + Z/F/X/C type letters in Search
     bool handle_global_key(uint32_t key, Screen* screen);
+    bool route_key(uint32_t key, bool long_pressed);
     static void timer_cb(lv_timer_t* timer);
 
     UiContext& ctx_;
