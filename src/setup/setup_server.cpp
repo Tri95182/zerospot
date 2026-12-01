@@ -208,8 +208,8 @@ input:focus{outline:2px solid #1ed760;border-color:transparent}
 <h1>ZeroTune setup</h1>
 <p class="sub">Add your Spotify Soloist API key to this Cardputer.</p>
 <div class="step"><h2><span class="n">1</span>Get your API key</h2>
-<p>Sign in to Spotify for Developers with your Premium account, open <b>Spotify Soloist API Key</b>, accept the terms and generate a key. Then copy it.</p>
-<a class="btn" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Open Spotify for Developers</a>
+<p>Sign in to Spotify for Developers with your Premium account, accept the terms if asked and generate a key. Then copy it.</p>
+<a class="btn" href="https://developer.spotify.com/dashboard/soloist" target="_blank" rel="noopener noreferrer">Open Spotify for Developers Soloist</a>
 <a class="btn" href="https://developer.spotify.com/documentation/soloist/tutorials/getting-started" target="_blank" rel="noopener noreferrer">Step-by-step guide</a>
 </div>
 <div class="step"><h2><span class="n">2</span>Paste it here</h2>

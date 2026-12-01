@@ -98,7 +98,7 @@ shown on the Cardputer screen:
    phone (or open **spotify.com/pair**), sign in and approve.
 2. **Soloist API key:** ZeroTune shows a second QR code and a 6-digit PIN.
    Scan it with a phone **on the same Wi-Fi**. The page that opens links to
-   Spotify for Developers, where you generate your Spotify Soloist API key
+   Spotify for Developers Soloist (developer.spotify.com/dashboard/soloist), where you generate your Spotify Soloist API key
    (Premium account), then you paste the key and tap **Save to Cardputer**.
    Soloist restarts with it on its own.
 3. **Playback:** open Spotify on the phone, tap the devices icon and pick
