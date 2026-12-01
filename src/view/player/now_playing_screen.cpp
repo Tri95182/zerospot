@@ -324,6 +324,11 @@ private:
             ctx_.shell->toast("Only songs can be liked");
             return;
         }
+        if (!like_known_) {
+            // Still asking Spotify whether this song is liked: don't guess.
+            ctx_.shell->toast("Checking Liked Songs\xE2\x80\xA6", false, 900);
+            return;
+        }
         const bool target = !liked_;
         liked_ = target;
         like_known_ = true;

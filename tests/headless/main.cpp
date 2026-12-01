@@ -264,6 +264,25 @@ int main(int argc, char** argv) {
         press('p'); // Liked Songs: opens the list under Soloist
         run_for(1500);
         shot("soloist_liked_list");
+        // Number buttons work outside Now Playing...
+        press('6');
+        run_for(500);
+        shot("digits_pause_from_list");
+        press('4');
+        run_for(300);
+        shot("digits_shuffle_from_list");
+        press('6');
+        // ...but type digits on the Search screen.
+        press('3');
+        run_for(300);
+        press('4');
+        press('5');
+        run_for(300);
+        shot("digits_typed_in_search");
+        press(LV_KEY_BACKSPACE);
+        press(LV_KEY_BACKSPACE);
+        press('2');
+        run_for(300);
         press('k'); // change the API key from anywhere
         run_for(1200);
         shot("soloist_key_setup");

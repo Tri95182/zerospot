@@ -144,6 +144,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `Space` | Play / pause |
 | `-` / `=` | Volume down / up |
 | `Esc` | Back; on Now Playing **hold** to exit (music keeps playing) |
+| `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
 | `K` | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account) |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |

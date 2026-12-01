@@ -303,6 +303,17 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
         return true;
     }
+    // 4-9 are the playback buttons everywhere except on the Search screen
+    // (4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, 9 like). Now
+    // Playing owns them; bring it up to date first, it may be hidden.
+    const bool on_search = tab_ == Tab::Search && stack_.empty();
+    if (key >= '4' && key <= '9' && !on_search) {
+        Screen& now_playing = tab_screen(Tab::NowPlaying);
+        if (&now_playing != screen) now_playing.on_status();
+        if (!now_playing.handle_key(key)) toast("Nothing playing");
+        if (Screen* visible = visible_screen()) visible->on_status();
+        return true;
+    }
     if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode()) {
         open_setup();
         return true;
