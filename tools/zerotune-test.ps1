@@ -18,7 +18,9 @@ Write-Host ""
 
 $started = Get-Date
 "ZeroTune report from $env:COMPUTERNAME at $started ($remote on $Target)" | Out-File -FilePath $report -Encoding utf8
-ssh -t $Target $remote 2>&1 | Tee-Object -Variable output
+# Run ssh through cmd so Windows PowerShell 5.1 doesn't turn ssh's stderr
+# ("Connection closed") into red NativeCommandError noise.
+cmd /c "ssh -t $Target $remote 2>&1" | Tee-Object -Variable output
 $output | Out-File -FilePath $report -Encoding utf8 -Append
 "exit code: $LASTEXITCODE" | Out-File -FilePath $report -Encoding utf8 -Append
 
