@@ -135,10 +135,10 @@ public:
         }
         if (mode_ == Mode::Key) {
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("K", "New code") + "  " + key_hint("Tab", "Account") + "  " +
+                return key_hint("Enter", "New code") + "  " + key_hint("Tab", "Account") + "  " +
                        key_hint("Esc", "Back");
             }
-            return key_hint("K", "New code") + "  " + key_hint("Esc", "Hold to exit");
+            return key_hint("Enter", "New code") + "  " + key_hint("Esc", "Hold to exit");
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
             return key_hint("K", "Pair") + "  " + key_hint("Esc", "Hold to exit");
@@ -154,6 +154,13 @@ public:
             account_page_ = !account_page_;
             relogin_armed_ = false;
             on_status();
+            return true;
+        }
+        // K opens the pair menu and closes it again.
+        if (k && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
+            account_page_ = false;
+            relogin_armed_ = false;
+            ctx_.shell->close_setup();
             return true;
         }
         if (mode_ == Mode::Account) {
@@ -180,9 +187,10 @@ public:
             return false;
         }
         if (mode_ == Mode::Key) {
-            if (k) {
+            if (is_enter_key(key)) {
                 locked_ = false;
-                start_window();
+                setup_.close(); // the service keeps an open window's PIN
+                start_window(); // a fresh PIN and QR code
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
@@ -526,7 +534,7 @@ private:
             lv_label_set_text(key_pin_, "");
         } else if (locked_) {
             lv_label_set_text(key_step_, "Too many wrong PINs, so setup closed.");
-            lv_label_set_text(key_address_, "Press K for a new code");
+            lv_label_set_text(key_address_, "Press Enter for a new code");
             lv_label_set_text(key_pin_, "");
         } else if (info_.address.empty()) {
             lv_label_set_text(key_step_, "Connect the Cardputer to Wi-Fi first.");

@@ -56,6 +56,10 @@ public:
     }
 
     bool handle_key(uint32_t key) override {
+        if ((key == 'l' || key == 'L') && ctx_.shell) {
+            ctx_.shell->pop_soon(); // L opens and closes Lyrics
+            return true;
+        }
         if (state_ != State::Loaded) return false;
         if (lyrics_.kind == Lyrics::Kind::Error && (key == 'r' || key == 'R')) {
             requested_uri_.clear();

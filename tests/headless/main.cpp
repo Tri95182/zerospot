@@ -191,6 +191,8 @@ int main(int argc, char** argv) {
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = false;
     context.setup_port = setup_port;
+    // Key-bar preference goes to the output dir, not the real ~/.config.
+    ::setenv("XDG_CONFIG_HOME", (out_dir + "/config").c_str(), 1);
     // Lyrics from the mock LRCLIB in mock_engine.py (made-up lyrics).
     ::setenv("ZEROTUNE_LYRICS_URL", ("http://127.0.0.1:" + std::to_string(port)).c_str(), 1);
     std::filesystem::remove_all(out_dir + "/lyrics");
@@ -248,7 +250,7 @@ int main(int argc, char** argv) {
         press(LV_KEY_UP);
         run_for(300);
         shot("lyrics_scrolled_by_hand");
-        press(LV_KEY_ESC);
+        press('l'); // L closes Lyrics again
         run_for(400);
         press(' ');
         run_for(800);
@@ -281,14 +283,23 @@ int main(int argc, char** argv) {
         shot("digits_typed_in_search");
         press(LV_KEY_BACKSPACE);
         press(LV_KEY_BACKSPACE);
+        press(LV_KEY_NEXT); // leave the search box (Tab: next section)
         press('2');
         run_for(300);
         press('k'); // change the API key from anywhere
         run_for(1200);
         shot("soloist_key_setup");
-        press(LV_KEY_ESC);
+        press(LV_KEY_ENTER); // new code
+        run_for(600);
+        shot("soloist_key_setup_new_code");
+        press('k'); // K closes the pair menu
         run_for(600);
         shot("soloist_key_setup_closed");
+        press(platform::kKeyToggleHints); // Fn + Tab hides the key bar
+        run_for(300);
+        shot("key_bar_hidden");
+        press(platform::kKeyToggleHints);
+        run_for(300);
         // Pair menu: Tab to the account page, sign out (Enter twice).
         press('k');
         run_for(600);

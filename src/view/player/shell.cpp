@@ -10,6 +10,10 @@
 #include "base_viewmodel.h"
 #include "engine_client.h"
 #include "lyrics.h"
+#include <cstdlib>
+#include <cstdio>
+
+#include <filesystem>
 #include "linux_input.h"
 #include "logger.h"
 #include "screens.h"
@@ -44,6 +48,18 @@ Shell::~Shell() {
     ctx_.shell = nullptr;
 }
 
+namespace {
+// Remembered between runs: an empty marker file in the user's config dir.
+std::string hints_hidden_marker() {
+    const char* config = std::getenv("XDG_CONFIG_HOME");
+    const char* home = std::getenv("HOME");
+    std::string dir = config && config[0] == '/' ? std::string(config)
+                      : home && home[0] == '/'   ? std::string(home) + "/.config"
+                                                 : std::string();
+    return dir.empty() ? std::string() : dir + "/zerotune/hide-key-bar";
+}
+} // namespace
+
 void Shell::build() {
     root_ = lv_obj_create(nullptr);
     lv_obj_remove_style_all(root_);
@@ -59,6 +75,7 @@ void Shell::build() {
 
     // Hint bar: key legend for the visible screen plus section dots.
     lv_obj_t* hint_bar = make_box(root_, 0, 170 - kHintH, kWidth, kHintH);
+    hint_bar_ = hint_bar;
     lv_obj_set_style_bg_color(hint_bar, lv_color_hex(colors::kHintBar), 0);
     lv_obj_set_style_bg_opa(hint_bar, LV_OPA_COVER, 0);
     hint_label_ = make_label(hint_bar, ctx_.fonts.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
@@ -83,6 +100,13 @@ void Shell::build() {
     toast_ = std::make_unique<view::widgets::Toast>(lv_layer_top(), ctx_.view_model, ctx_.assets,
                                                     toast_config);
     toast_->build();
+
+    {
+        const std::string marker = hints_hidden_marker();
+        std::error_code ec;
+        hints_hidden_ = !marker.empty() && std::filesystem::exists(marker, ec);
+        set_hidden(hint_bar_, hints_hidden_);
+    }
 
     overlay_ = make_pairing_screen(ctx_);
     overlay_->create(content_);
@@ -153,6 +177,26 @@ void Shell::pop() {
     if (stack_.empty()) return;
     stack_.pop_back();
     show_visible();
+}
+
+void Shell::pop_soon() {
+    lv_async_call([](void* user) { static_cast<Shell*>(user)->pop(); }, this);
+}
+
+
+void Shell::toggle_hints() {
+    hints_hidden_ = !hints_hidden_;
+    set_hidden(hint_bar_, hints_hidden_);
+    const std::string marker = hints_hidden_marker();
+    if (marker.empty()) return;
+    std::error_code ec;
+    if (hints_hidden_) {
+        std::filesystem::create_directories(std::filesystem::path(marker).parent_path(), ec);
+        std::FILE* f = std::fopen(marker.c_str(), "w");
+        if (f) std::fclose(f);
+    } else {
+        std::filesystem::remove(marker, ec);
+    }
 }
 
 void Shell::toast(const std::string& message, bool error, uint32_t duration_ms) {
@@ -345,6 +389,10 @@ bool Shell::handle_key(uint32_t key, bool long_pressed) {
 }
 
 bool Shell::route_key(uint32_t key, bool long_pressed) {
+    if (key == platform::kKeyToggleHints) {
+        if (!long_pressed) toggle_hints();
+        return true;
+    }
     if (key == platform::kKeyPrintScreen) {
         if (!long_pressed) {
             const auto result = platform::screenshot::capture_active_screen();
