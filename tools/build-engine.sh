@@ -70,12 +70,13 @@ if [[ "${MODE}" == "container" ]]; then
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends \
                 golang-go gcc libc6-dev pkg-config ca-certificates \
-                libasound2-dev libflac-dev libmpg123-dev >/dev/null
+                libasound2-dev libflac-dev libmpg123-dev libogg-dev libvorbis-dev >/dev/null
             ./.zerotune-build.sh
             chown -R "$HOST_UID:$HOST_GID" /src'
 else
     # On the Cardputer (Debian trixie arm64). Needs ~1 GB of RAM+swap:
-    #   sudo apt install golang-go pkg-config libasound2-dev libflac-dev libmpg123-dev
+    #   sudo apt install golang-go pkg-config libasound2-dev libflac-dev libmpg123-dev \
+    #       libogg-dev libvorbis-dev
     # go.mod asks for Go 1.25; GOTOOLCHAIN=auto downloads it when needed.
     command -v go >/dev/null || { echo "go is required: sudo apt install golang-go" >&2; exit 1; }
     log "Building natively (this takes a while on the CM0)"

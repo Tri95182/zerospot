@@ -148,7 +148,7 @@ set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16,
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()
-# Shared libraries of the bundled engine (ALSA, FLAC, mpg123), as detected
+# Shared libraries of the bundled engine (ALSA, FLAC, mpg123, Ogg/Vorbis), as detected
 # by tools/build-engine.sh inside Debian trixie.
 if(ZEROTUNE_ENGINE_DIR AND EXISTS "${ZEROTUNE_ENGINE_DIR}/DEPENDS")
     file(READ "${ZEROTUNE_ENGINE_DIR}/DEPENDS" ZEROTUNE_ENGINE_DEPENDS)
