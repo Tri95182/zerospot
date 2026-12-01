@@ -296,6 +296,12 @@ public:
     }
 
 protected:
+    void on_relayout(int, int extra) override {
+        for (lv_obj_t* box : {pair_box_, key_box_, wait_box_}) {
+            if (box) lv_obj_set_y(box, extra / 2);
+        }
+    }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
 

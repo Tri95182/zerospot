@@ -24,6 +24,11 @@ public:
     Screen& operator=(const Screen&) = delete;
 
     void create(lv_obj_t* parent);
+    // Content height: kContentH, or kContentH + kHintH with the key bar
+    // hidden. New screens are built at it; relayout() moves built ones.
+    static int content_height();
+    static void set_content_height(int h);
+    void relayout(int h);
     lv_obj_t* root() const { return root_; }
     void set_visible(bool visible);
 
@@ -40,6 +45,8 @@ public:
 
 protected:
     virtual void build(lv_obj_t* root) = 0;
+    // Called after the root was resized; `extra` is h - kContentH (0 or 14).
+    virtual void on_relayout(int /*h*/, int /*extra*/) {}
 
     UiContext& ctx_;
     lv_obj_t* root_{nullptr};

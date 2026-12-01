@@ -15,7 +15,7 @@ constexpr uint32_t kKeyHelp = kSpecialKeyBase | 19U;
 constexpr uint32_t kKeyMediaPrev = kSpecialKeyBase | 20U;
 constexpr uint32_t kKeyMediaNext = kSpecialKeyBase | 21U;
 constexpr uint32_t kKeyMediaMute = kSpecialKeyBase | 22U;
-// Shift, Ctrl or Alt + Tab: show or hide the key legend bar.
+// Alt + Tab: show or hide the key legend bar.
 constexpr uint32_t kKeyToggleHints = kSpecialKeyBase | 23U;
 
 using KeyReleaseListener = void (*)(uint32_t key, const char* key_name, void* user_data);

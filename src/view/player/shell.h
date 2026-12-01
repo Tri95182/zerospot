@@ -47,6 +47,7 @@ public:
     // from its own key handler.
     void pop_soon();
     void toggle_hints();
+    void apply_content_height();
     void open_playlist_add(); // 0 / + : add the song playing now to a playlist
     // Full-screen album cover (I on Now Playing; I or Esc close it).
     void show_cover(const std::string& image_src, uint32_t placeholder_color);

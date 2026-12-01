@@ -331,6 +331,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "empty name"})
                 PLAYLISTS.insert(0, (name, "me", 0, []))
                 return self.send_json(200, {"uri": "spotify:playlist:" + fake_id("p" + name)})
+            if p == "/library/playlists/remove_track":
+                plist = b.get("playlist_uri", "")
+                songs = ST.playlist_songs.get(plist, set())
+                if b.get("uri") not in songs:
+                    return self.send_json(404, {"error": "not in playlist"})
+                songs.discard(b.get("uri"))
+                return self.send_json(200, {})
             if p == "/library/playlists/add_tracks":
                 plist = b.get("playlist_uri", "")
                 match = [x for x in PLAYLISTS if "spotify:playlist:" + fake_id("p" + x[0]) == plist]

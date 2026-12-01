@@ -43,22 +43,29 @@ public:
 
     std::string hints() const override {
         if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Synced) {
-            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " +
-                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + "  " + key_hint("Enter", "Follow") + "  " +
-                   key_hint("Esc", "Back");
+            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + " " +
+                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("P", "Follow") + " " +
+                   key_hint("Enter", "Play") + " " + key_hint("Esc", "Back");
         }
         if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Plain) {
-            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("Esc", "Back");
+            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " +
+                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + "  " + key_hint("Enter", "Play") + "  " +
+                   key_hint("Esc", "Back");
         }
         if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Error) {
-            return key_hint("R", "Retry") + "  " + key_hint("Esc", "Back");
+            return key_hint("R", "Retry") + "  " + key_hint("Enter", "Play") + "  " + key_hint("Esc", "Back");
         }
-        return key_hint("Esc", "Back");
+        return key_hint("Enter", "Play") + "  " + key_hint("Esc", "Back");
     }
 
     bool handle_key(uint32_t key) override {
         if ((key == 'l' || key == 'L') && ctx_.shell) {
             ctx_.shell->pop_soon(); // L opens and closes Lyrics
+            return true;
+        }
+        // Enter: play / pause (Esc goes back, P follows the song).
+        if (is_enter_key(key)) {
+            if (ctx_.engine.status().has_track) ctx_.engine.play_pause();
             return true;
         }
         // Left/right: scrub 1 s (works for any lyrics, like on Now Playing).
@@ -87,8 +94,8 @@ public:
                 render_synced(view_);
                 return true;
             }
-            if (is_enter_key(key)) {
-                manual_ = false;
+            if (key == 'p' || key == 'P') {
+                manual_ = false; // follow the song again
                 shown_ = -2;
                 on_tick();
                 return true;
@@ -151,6 +158,17 @@ public:
     }
 
 protected:
+    void on_relayout(int, int extra) override {
+        extra_ = extra;
+        for (int i = 0; i < kPlainRows; ++i) {
+            place_baseline(plain_rows_[i], kTextX, 32 + extra / 2 + i * 19);
+        }
+        lv_obj_align(msg_icon_, LV_ALIGN_TOP_MID, 0, 26 + extra / 2);
+        lv_obj_align(msg_title_, LV_ALIGN_TOP_MID, 0, 64 + extra / 2);
+        lv_obj_align(msg_detail_, LV_ALIGN_TOP_MID, 0, 88 + extra / 2);
+        if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Synced) layout_synced();
+    }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
         header_ = make_label(root, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
@@ -284,7 +302,7 @@ private:
         const int row_step = 19;
         const int top = 18; // below the song name
         const int block = 2 * row_step + current_h + 2 * row_step;
-        const int y0 = top + std::max(0, (kContentH - top - block) / 2);
+        const int y0 = top + std::max(0, (kContentH + extra_ - top - block) / 2);
         const int ascent = font_ascent(small);
         place_baseline(sync_rows_[0], kTextX, y0 + ascent);
         place_baseline(sync_rows_[1], kTextX, y0 + row_step + ascent);
@@ -310,6 +328,7 @@ private:
     int view_{0};
     int offset_{0};
     bool manual_{false};
+    int extra_{0}; // key bar hidden: 14 more pixels
     time_t manual_until_{0};
 
     lv_obj_t* header_{nullptr};

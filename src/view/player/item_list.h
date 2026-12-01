@@ -26,6 +26,8 @@ public:
     const std::vector<spotify::ListItem>& items() const { return items_; }
     bool empty() const { return items_.empty(); }
     lv_obj_t* root() const { return root_; }
+    // Rebuild the rows for a new height (key bar shown or hidden).
+    void set_height(int h);
 
     // Message shown when the list is empty (loading, error, no results).
     void set_message(const std::string& text, bool error = false);
@@ -56,6 +58,7 @@ private:
 
     void refresh();
     void bind_row(Row& row, int index);
+    void build_rows();
 
     const Fonts& fonts_;
     lv_obj_t* root_{nullptr};
@@ -65,6 +68,7 @@ private:
     std::vector<spotify::ListItem> items_;
     std::string playing_uri_;
     int height_{0};
+    int width_{0};
     int row_h_{29};
     int selected_{0};
     int top_{0};

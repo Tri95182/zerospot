@@ -897,6 +897,14 @@ void EngineClient::add_to_playlist(const std::string& playlist_uri, const std::s
     post_command("/library/playlists/add_tracks", body.dump(), std::move(done));
 }
 
+void EngineClient::remove_from_playlist(const std::string& playlist_uri, const std::string& track_uri,
+                                        DoneCallback done) {
+    json::Value body = json::Value::make_object();
+    body.set("playlist_uri", json::Value::make_string(playlist_uri));
+    body.set("uri", json::Value::make_string(track_uri));
+    post_command("/library/playlists/remove_track", body.dump(), std::move(done));
+}
+
 void EngineClient::create_playlist(const std::string& name, CreatedCallback done) {
     json::Value body = json::Value::make_object();
     body.set("name", json::Value::make_string(name));

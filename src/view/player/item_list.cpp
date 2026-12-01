@@ -32,12 +32,32 @@ const char* icon_for_kind(ItemKind kind) {
 }
 
 ItemList::ItemList(lv_obj_t* parent, const Fonts& fonts, int x, int y, int w, int h, int row_h)
-    : fonts_(fonts), height_(h), row_h_(row_h) {
+    : fonts_(fonts), height_(h), width_(w), row_h_(row_h) {
     root_ = make_box(parent, x, y, w, h);
+    build_rows();
 
-    const int visible = std::max(1, h / row_h_);
-    // Spread leftover pixels so rows fill the area evenly.
-    const int pad_top = (h - visible * row_h_) / 2;
+    scrollbar_ = make_box(root_, w - 3, 0, 2, 10);
+    lv_obj_set_style_bg_color(scrollbar_, lv_color_hex(colors::kTextFaint), 0);
+    lv_obj_set_style_bg_opa(scrollbar_, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(scrollbar_, 1, 0);
+
+    message_ = make_label(root_, fonts_.body_regular, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(message_, w - 32);
+    lv_obj_set_style_text_align(message_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(message_, LV_ALIGN_CENTER, 0, 0);
+
+    refresh();
+}
+
+// Rows fill the height; leftover pixels are spread above and below.
+void ItemList::build_rows() {
+    for (auto& row : rows_) {
+        if (row.box) lv_obj_delete(row.box);
+    }
+    rows_.clear();
+    const int w = width_;
+    const int visible = std::max(1, height_ / row_h_);
+    const int pad_top = (height_ - visible * row_h_) / 2;
     rows_.resize(static_cast<size_t>(visible));
     for (int i = 0; i < visible; ++i) {
         Row& row = rows_[static_cast<size_t>(i)];
@@ -66,17 +86,17 @@ ItemList::ItemList(lv_obj_t* parent, const Fonts& fonts, int x, int y, int w, in
         lv_obj_set_width(row.subtitle, w - 10 - 28 - 46);
         place_baseline(row.subtitle, 28, row_h_ - 4);
     }
+    // Keep the scrollbar and message above the rows.
+    if (scrollbar_) lv_obj_move_foreground(scrollbar_);
+    if (message_) lv_obj_move_foreground(message_);
+}
 
-    scrollbar_ = make_box(root_, w - 3, 0, 2, 10);
-    lv_obj_set_style_bg_color(scrollbar_, lv_color_hex(colors::kTextFaint), 0);
-    lv_obj_set_style_bg_opa(scrollbar_, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(scrollbar_, 1, 0);
-
-    message_ = make_label(root_, fonts_.body_regular, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(message_, w - 32);
-    lv_obj_set_style_text_align(message_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(message_, LV_ALIGN_CENTER, 0, 0);
-
+void ItemList::set_height(int h) {
+    if (h == height_) return;
+    height_ = h;
+    lv_obj_set_height(root_, h);
+    build_rows();
+    if (message_) lv_obj_align(message_, LV_ALIGN_CENTER, 0, 0);
     refresh();
 }
 

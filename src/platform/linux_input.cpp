@@ -238,7 +238,7 @@ uint32_t map_letter(char letter) {
 }
 
 uint32_t map_evdev_key(uint16_t code) {
-    if (code == KEY_TAB && (shift_down || ctrl_down || alt_down)) return kKeyToggleHints;
+    if (code == KEY_TAB && alt_down) return kKeyToggleHints;
     // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn.
     switch (code) {
         case KEY_F: return (fn_down && text_entry_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);

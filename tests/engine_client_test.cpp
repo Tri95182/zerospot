@@ -34,6 +34,8 @@ int main(){
     bool in=true; got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(!in);
     int st=0; got=false; c.add_to_playlist(created,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==200);
     got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(in);
+    got=false; c.remove_from_playlist(created,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==200);
+    got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(!in);
     std::string not_mine; for(auto& it: pl.items) if(!it.editable){not_mine=it.uri;break;}
     got=false; c.add_to_playlist(not_mine,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==403);
     printf("playlist create/add/contains ok (%s)\n",created.c_str());

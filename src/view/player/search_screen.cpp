@@ -66,6 +66,8 @@ public:
     }
 
 protected:
+    void on_relayout(int h, int) override { list_->set_height(h - kInputH); }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
         input_box_ = make_box(root, 6, 3, kWidth - 12, kInputH - 4);
@@ -242,8 +244,8 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play now") + "  " + key_hint("R", "Refresh") + "  " +
-               key_hint("Esc", "Back");
+        return key_hint("Enter", "Play now") + "  " + key_hint("Q", "Queue next") + "  " +
+               key_hint("R", "Refresh") + "  " + key_hint("Esc", "Back");
     }
 
     bool handle_key(uint32_t key) override {
@@ -253,6 +255,20 @@ public:
             return true;
         }
         const ListItem* item = list_->selected_item();
+        // Q: put this song in the queue, so it plays after the current one
+        // (and after songs already queued).
+        if (item && (key == 'q' || key == 'Q')) {
+            if (list_->selected() == 0) {
+                ctx_.shell->toast("That's playing now");
+                return true;
+            }
+            const std::string title = item->title;
+            ctx_.engine.add_to_queue(item->uri, guarded(alive_, [this, title](const spotify::HttpResponse& r) {
+                ctx_.shell->toast(r.ok() ? "Queued next: " + title : "Couldn't queue " + title, !r.ok(), 1500);
+                reload();
+            }));
+            return true;
+        }
         if (item && is_enter_key(key)) {
             if (list_->selected() == 0) {
                 ctx_.shell->switch_tab(Tab::NowPlaying);
@@ -281,6 +297,8 @@ public:
     }
 
 protected:
+    void on_relayout(int h, int) override { list_->set_height(h - 2); }
+
     void build(lv_obj_t* root) override {
         list_ = std::make_unique<ItemList>(root, ctx_.fonts, 0, 2, kWidth, kContentH - 2, 29);
         list_->set_message("Loading\xE2\x80\xA6");

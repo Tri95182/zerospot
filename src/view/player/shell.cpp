@@ -109,6 +109,8 @@ void Shell::build() {
         std::error_code ec;
         hints_hidden_ = !marker.empty() && std::filesystem::exists(marker, ec);
         set_hidden(hint_bar_, hints_hidden_);
+        Screen::set_content_height(kContentH + (hints_hidden_ ? kHintH : 0));
+        lv_obj_set_height(content_, Screen::content_height());
     }
 
     overlay_ = make_pairing_screen(ctx_);
@@ -246,9 +248,21 @@ void Shell::pop_soon() {
 }
 
 
+void Shell::apply_content_height() {
+    const int h = kContentH + (hints_hidden_ ? kHintH : 0);
+    Screen::set_content_height(h);
+    lv_obj_set_height(content_, h);
+    for (auto& tab : tabs_) {
+        if (tab) tab->relayout(h);
+    }
+    for (auto& screen : stack_) screen->relayout(h);
+    if (overlay_) overlay_->relayout(h);
+}
+
 void Shell::toggle_hints() {
     hints_hidden_ = !hints_hidden_;
     set_hidden(hint_bar_, hints_hidden_);
+    apply_content_height();
     const std::string marker = hints_hidden_marker();
     if (marker.empty()) return;
     std::error_code ec;
@@ -405,12 +419,13 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(Tab::Queue);
         return true;
     }
-    if (key == '1' || key == '2' || key == '3') {
+    // 1 Now Playing, 2 Library, 0 Search (3 is "add to playlist").
+    if (key == '1' || key == '2' || key == '0') {
         switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
         return true;
     }
-    // 0 / + add the song playing now to a playlist (not on Search).
-    if ((key == '0' || key == '+') && !(tab_ == Tab::Search && stack_.empty()) &&
+    // 3 adds the song playing now to a playlist (not on Search).
+    if (key == '3' && !(tab_ == Tab::Search && stack_.empty()) &&
         !(screen && screen->captures_key(key))) {
         open_playlist_add();
         return true;
@@ -426,7 +441,8 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         if (Screen* visible = visible_screen()) visible->on_status();
         return true;
     }
-    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode()) {
+    // K (pair: API key / account) only from the Library page.
+    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Library && stack_.empty()) {
         open_setup();
         return true;
     }
@@ -440,7 +456,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         }
         return true;
     }
-    if (key == '-' || key == '=') {
+    if (key == '-' || key == '=' || key == '+') {
         const int steps = std::max(1, engine.status().volume_steps / 20); // 5%
         engine.set_volume(key == '-' ? -steps : steps, true);
         toast("Volume " + std::to_string(engine.status().volume_percent()) + "%", false, 900);

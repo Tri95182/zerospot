@@ -11,6 +11,7 @@
 #include "ui_const.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace player {
 namespace {
@@ -31,15 +32,11 @@ public:
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
-            std::string text = key_hint("2", "Library") + "  " + key_hint("3", "Search") + "  " +
-                               key_hint("Tab", "Sections");
-            if (ctx_.engine.soloist_mode()) text += "  " + key_hint("K", "Pair");
-            return text;
+            return key_hint("2", "Library") + "  " + key_hint("0", "Search") + "  " + key_hint("Tab", "Sections");
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("0", "Add") + " " + key_hint("L", "Lyrics");
-        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("3", "Add") + " " + key_hint("L", "Lyrics");
         return text;
     }
 
@@ -198,6 +195,21 @@ public:
     }
 
 protected:
+    // Key bar hidden: share the 14 px between the gaps, controls lowest.
+    void on_relayout(int h, int extra) override {
+        if (player_) lv_obj_set_height(player_, h);
+        if (base_y_.empty()) {
+            auto keep = [this](lv_obj_t* obj, int share) {
+                if (obj) base_y_.push_back({obj, static_cast<int>(lv_obj_get_y(obj)), share});
+            };
+            for (lv_obj_t* obj : {art_box_, context_, title_, artist_, album_, volume_bar_}) keep(obj, 1);
+            for (lv_obj_t* obj : {elapsed_, total_, progress_}) keep(obj, 2);
+            keep(controls_, 3);
+        }
+        for (const auto& item : base_y_) lv_obj_set_y(item.obj, item.y + extra * item.share / 3);
+        if (empty_) lv_obj_set_y(empty_, extra / 2);
+    }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
 
@@ -289,6 +301,7 @@ protected:
         // Controls row
         constexpr int row_y = 108;
         lv_obj_t* controls = make_box(player_, 0, row_y, kWidth, 26);
+        controls_ = controls;
 
         shuffle_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_SHUFFLE);
         lv_obj_align(shuffle_, LV_ALIGN_CENTER, -88, 0);
@@ -398,6 +411,13 @@ private:
     std::string art_url_;
     std::string art_src_;
     uint32_t art_color_{0x333333};
+    lv_obj_t* controls_{nullptr};
+    struct Placed {
+        lv_obj_t* obj;
+        int y;
+        int share; // thirds of the extra height this object moves down
+    };
+    std::vector<Placed> base_y_;
     bool liked_{false};
     bool like_known_{false};
 };

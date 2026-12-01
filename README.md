@@ -126,7 +126,7 @@ account's own API key (**K**).
 
 Press **L** on Now Playing. Timed lyrics follow the song, with the line being
 sung in green; **↑**/**↓** scroll (the page follows the song again after a
-few seconds, or press **Enter**). Lyrics come from [LRCLIB](https://lrclib.net),
+few seconds, or press **P**), **←**/**→** seek 1 s and **Enter** plays / pauses. Lyrics come from [LRCLIB](https://lrclib.net),
 a free, open lyrics database, so newer or rare songs may have none. Lyrics you
 have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
 `curl`; set `lyrics=no` under `[ui]` in `zerotune.conf` to turn it off.
@@ -134,7 +134,7 @@ have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
 ## Controls
 
 Sections: **1** Now Playing (press **1** again for Up Next) · **2** Library ·
-**3** Search · **Tab** cycles through all four. The bottom bar always shows the keys for the current
+**0** Search · **Tab** cycles through all four. The bottom bar always shows the keys for the current
 screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on them), no Fn
 needed; **; . , /** also work as up, down, left, right. In the Search box,
 hold **Fn** with Z, F, X or C to type those letters.
@@ -142,12 +142,12 @@ hold **Fn** with Z, F, X or C to type those letters.
 | Anywhere (not while typing) | |
 | --- | --- |
 | `Space` | Play / pause |
-| `-` / `=` | Volume down / up |
-| `0` / `+` | Add the song playing now to one of your playlists, or a new one (not on Search; `0` again closes) |
+| `-` / `=` `+` | Volume down / up |
+| `3` | Add the song playing now to one of your playlists, or a new one (not on Search; `3` again closes). If it's already there, **Enter** again removes it |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
-| `K` | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
-| `Shift`/`Ctrl`/`Alt` + `Tab` | Hide / show the key bar at the bottom (remembered) |
+| `K` (Library) | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
+| `Alt` + `Tab` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
 
@@ -160,6 +160,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `4` | Shuffle | `<` `>` | Page up / down |
 | `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
 | `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
+| | | `Q` (Up Next) | Queue that song next |
 | `L` | Lyrics (`L` again closes them) | | |
 | `I` | Full-screen album cover (`I` or `Esc` closes it) | | |
 | `A` / `O` | Open album / playing context | | |

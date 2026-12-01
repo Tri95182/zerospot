@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// "Add to playlist" (0 or + anywhere but Search): the song playing now goes
+// "Add to playlist" (3 anywhere but Search): the song playing now goes
 // into one of the user's own playlists, or into a new one named here.
 
 #include "engine_client.h"
@@ -36,22 +36,27 @@ public:
     }
 
     bool wants_text_input() const override { return naming_; }
-    // 0 / + close this screen again (they open it from everywhere else).
-    bool captures_key(uint32_t key) const override { return !naming_ && (key == '0' || key == '+'); }
+    // 3 closes this screen again (it opens it from everywhere else).
+    bool captures_key(uint32_t key) const override { return !naming_ && key == '3'; }
 
     bool handle_key(uint32_t key) override {
         if (busy_) return true;
         if (naming_) return handle_naming_key(key);
-        if (key == '0' || key == '+') {
+        if (key == '3') {
             ctx_.shell->pop_soon();
             return true;
         }
-        if (list_->handle_key(key)) return true;
+        if (list_->handle_key(key)) {
+            remove_armed_uri_.clear(); // moved to another playlist
+            return true;
+        }
         if (is_enter_key(key)) {
             const ListItem* item = list_->selected_item();
             if (!item) return true;
             if (item->kind == ItemKind::NewPlaylist) {
                 start_naming();
+            } else if (item->uri == remove_armed_uri_) {
+                remove_from(item->uri, item->title); // second Enter on "Already in"
             } else {
                 add_to(item->uri, item->title);
             }
@@ -61,6 +66,8 @@ public:
     }
 
 protected:
+    void on_relayout(int h, int) override { list_->set_height(h - kHeaderH); }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
         header_ = make_label(root, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
@@ -183,10 +190,29 @@ private:
                                       guarded(alive_, [this, playlist_uri, name](bool ok, bool contained) {
             if (ok && contained) {
                 busy_ = false;
-                ctx_.shell->toast("Already in \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 1800);
+                remove_armed_uri_ = playlist_uri;
+                ctx_.shell->toast("Already in \xE2\x80\x9C" + name +
+                                      "\xE2\x80\x9D.\nPress Enter again to remove it from the playlist.",
+                                  false, 3000);
                 return;
             }
             put_song(playlist_uri, name, false);
+        }));
+    }
+
+    void remove_from(const std::string& playlist_uri, const std::string& name) {
+        busy_ = true;
+        remove_armed_uri_.clear();
+        Shell* shell = ctx_.shell;
+        ctx_.engine.remove_from_playlist(playlist_uri, track_.uri,
+                                         guarded(alive_, [this, shell, name](const spotify::HttpResponse& r) {
+            busy_ = false;
+            if (!r.ok()) {
+                shell->toast("Couldn't remove the song", true, 2500);
+                return;
+            }
+            shell->toast("Removed from \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 2000);
+            shell->pop_soon();
         }));
     }
 
@@ -216,6 +242,7 @@ private:
     std::string name_;
     bool naming_{false};
     bool busy_{false};
+    std::string remove_armed_uri_; // "Already in": Enter again removes it
 };
 
 } // namespace

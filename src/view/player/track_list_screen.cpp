@@ -80,6 +80,8 @@ public:
     }
 
 protected:
+    void on_relayout(int h, int) override { list_->set_height(h - kHeaderH); }
+
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
         lv_obj_t* header = make_box(root, 0, 0, kWidth, kHeaderH);

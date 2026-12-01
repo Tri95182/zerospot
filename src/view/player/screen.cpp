@@ -20,12 +20,31 @@ Screen::~Screen() {
     root_ = nullptr;
 }
 
+namespace {
+int g_content_h = kContentH;
+}
+
+int Screen::content_height() {
+    return g_content_h;
+}
+
+void Screen::set_content_height(int h) {
+    g_content_h = h;
+}
+
+void Screen::relayout(int h) {
+    if (!root_) return;
+    lv_obj_set_height(root_, h);
+    on_relayout(h, h - kContentH);
+}
+
 void Screen::create(lv_obj_t* parent) {
     if (root_) return;
     root_ = make_box(parent, 0, 0, kWidth, kContentH);
     lv_obj_set_style_bg_color(root_, lv_color_hex(colors::kBackground), 0);
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
     build(root_);
+    if (g_content_h != kContentH) relayout(g_content_h);
 }
 
 void Screen::set_visible(bool visible) {

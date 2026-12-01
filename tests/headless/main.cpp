@@ -258,19 +258,24 @@ int main(int argc, char** argv) {
         press('l'); // L closes Lyrics again
         run_for(300);
         // 0: add the song to a playlist (first own playlist, then again -> "Already in").
-        press('0');
+        press('3');
         run_for(1200);
         shot("playlist_add_list");
         press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         run_for(900);
         shot("playlist_added_toast");
-        press('0');
+        press('3');
         run_for(1200);
         press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         run_for(900);
         shot("playlist_already_in");
+        press(LV_KEY_ENTER); // Enter again removes it
+        run_for(900);
+        shot("playlist_removed_toast");
+        press('3');
+        run_for(1200);
         // New playlist with a name.
         press(LV_KEY_UP);
         press(LV_KEY_ENTER);
@@ -297,6 +302,11 @@ int main(int argc, char** argv) {
         press(LV_KEY_NEXT);
         run_for(1200);
         shot("soloist_queue");
+        press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN);
+        press('q'); // queue this one next
+        run_for(800);
+        shot("queue_next_toast");
         press('2');
         press(LV_KEY_HOME);
         press('p'); // Liked Songs: opens the list under Soloist
@@ -311,7 +321,7 @@ int main(int argc, char** argv) {
         shot("digits_shuffle_from_list");
         press('6');
         // ...but type digits on the Search screen.
-        press('3');
+        press('0');
         run_for(300);
         press('4');
         press('5');
@@ -331,9 +341,18 @@ int main(int argc, char** argv) {
         press('k'); // K closes the pair menu
         run_for(600);
         shot("soloist_key_setup_closed");
-        press(platform::kKeyToggleHints); // Fn + Tab hides the key bar
+        press(platform::kKeyToggleHints); // Alt + Tab hides the key bar
         run_for(300);
         shot("key_bar_hidden");
+        press('1');
+        run_for(600);
+        shot("key_bar_hidden_now_playing");
+        press('l');
+        run_for(1200);
+        shot("key_bar_hidden_lyrics");
+        press('l');
+        press('2');
+        run_for(300);
         press(platform::kKeyToggleHints);
         run_for(300);
         // Pair menu: Tab to the account page, sign out (Enter twice).
@@ -426,7 +445,7 @@ int main(int argc, char** argv) {
         shot("session_restored");
         // Search with search disabled in the engine.
         mock_post(port, "/mock/search", "{\"enabled\": false}");
-        press('3');
+        press('0');
         type("abba");
         press(LV_KEY_ENTER);
         run_for(800);
@@ -475,7 +494,7 @@ int main(int argc, char** argv) {
         shot("now_playing_paused");
         press(' ');
 
-        press('3');
+        press('0');
         type("midnight");
         shot("search_typing");
         press(LV_KEY_ENTER);
