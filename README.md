@@ -51,6 +51,18 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
 
 ## Install
 
+Quickest: on the Cardputer (or over SSH, e.g. `ssh -t pi@<cardputer-ip> "…"`), run
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash
+```
+
+It installs the latest build from this repository's "latest" release and
+prints a health report (engine, sound card, pairing). Add `-s -- --check`
+after `bash` to print only the report.
+
+Or manually:
+
 1. Get a `ZeroTune_<version>_rev1_arm64.deb`:
    * from the **GitHub Actions** artifacts of this repository (the workflow in
      `.github/workflows/build.yml` builds the engine and the package), or
