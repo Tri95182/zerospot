@@ -146,7 +146,8 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `3` | Add the song playing now to one of your playlists, or a new one (not on Search; `3` again closes). If it's already there, **Enter** again removes it |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
-| `K` (Library) | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
+| `K` (Search, outside the search box: press `↓` first) | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
+| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroTune exits) |
 | `Alt` + `Tab` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
@@ -162,8 +163,8 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
 | | | `Q` (Up Next) | Queue that song next |
 | `L` | Lyrics (`L` again closes them) | | |
-| `I` | Full-screen album cover (`I` or `Esc` closes it) | | |
-| `A` / `O` | Open album / playing context | | |
+| `O` | Full-screen album cover (`O` or `Esc` closes it) | | |
+| `A` | Open the album | | |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
 Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`

@@ -36,7 +36,7 @@ public:
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("3", "Add") + " " + key_hint("L", "Lyrics");
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("3", "Add") + " " + key_hint("L", "Lyrics") + " " + key_hint("O", "Cover");
         return text;
     }
 
@@ -103,21 +103,12 @@ public:
             open_item(ctx_, album);
             return true;
         }
-        if ((key == 'i' || key == 'I') && ctx_.shell) {
+        if ((key == 'o' || key == 'O') && ctx_.shell) {
             ctx_.shell->show_cover(art_src_, art_color_); // full-screen cover
             return true;
         }
         if ((key == 'l' || key == 'L') && ctx_.lyrics && ctx_.shell) {
             ctx_.shell->push(make_lyrics_screen(ctx_));
-            return true;
-        }
-        // O opens the playlist/album playing now (C is the right arrow).
-        if ((key == 'o' || key == 'O') && !status.context_uri.empty()) {
-            spotify::ListItem context;
-            context.uri = status.context_uri;
-            context.kind = spotify::kind_from_uri(status.context_uri);
-            context.title = status.context_name.empty() ? "Playing from" : status.context_name;
-            open_item(ctx_, context);
             return true;
         }
         return false;

@@ -48,8 +48,9 @@ public:
     void pop_soon();
     void toggle_hints();
     void apply_content_height();
-    void open_playlist_add(); // 0 / + : add the song playing now to a playlist
-    // Full-screen album cover (I on Now Playing; I or Esc close it).
+    void open_playlist_add();
+    void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist
+    // Full-screen album cover (O on Now Playing; O or Esc close it).
     void show_cover(const std::string& image_src, uint32_t placeholder_color);
     void update_cover(const std::string& image_src, uint32_t placeholder_color, bool force = false);
     void hide_cover();
@@ -91,6 +92,8 @@ private:
     lv_obj_t* cover_image_{nullptr};
     lv_obj_t* cover_icon_{nullptr};
     std::string cover_src_;
+    int last_brightness_{0};
+    bool screen_turned_off_{false};
     lv_obj_t* tab_dots_{nullptr};
     std::array<lv_obj_t*, kTabCount> dots_{};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;

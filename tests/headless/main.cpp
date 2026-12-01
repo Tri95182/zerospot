@@ -191,6 +191,11 @@ int main(int argc, char** argv) {
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
     context.album_art = false;
     context.setup_port = setup_port;
+    // Fake backlight for U / I.
+    std::filesystem::create_directories(out_dir + "/backlight");
+    if (std::FILE* f = std::fopen((out_dir + "/backlight/max_brightness").c_str(), "w")) { std::fputs("100", f); std::fclose(f); }
+    if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "w")) { std::fputs("50", f); std::fclose(f); }
+    ::setenv("ZEROTUNE_BACKLIGHT_DIR", (out_dir + "/backlight").c_str(), 1);
     // Key-bar preference goes to the output dir, not the real ~/.config.
     ::setenv("XDG_CONFIG_HOME", (out_dir + "/config").c_str(), 1);
     // Lyrics from the mock LRCLIB in mock_engine.py (made-up lyrics).
@@ -286,10 +291,10 @@ int main(int argc, char** argv) {
         run_for(1200);
         shot("playlist_created_toast");
         // I: full-screen cover; I closes it.
-        press('i');
+        press('o');
         run_for(400);
         shot("cover_full_screen");
-        press('i');
+        press('o');
         run_for(400);
         shot("cover_closed");
         run_for(400);
@@ -329,10 +334,10 @@ int main(int argc, char** argv) {
         shot("digits_typed_in_search");
         press(LV_KEY_BACKSPACE);
         press(LV_KEY_BACKSPACE);
-        press(LV_KEY_NEXT); // leave the search box (Tab: next section)
-        press('2');
+        press(LV_KEY_DOWN); // out of the search box: K pairs from Search
         run_for(300);
-        press('k'); // change the API key from anywhere
+        shot("search_browsing_k_pair");
+        press('k');
         run_for(1200);
         shot("soloist_key_setup");
         press(LV_KEY_ENTER); // new code
@@ -344,6 +349,9 @@ int main(int argc, char** argv) {
         press(platform::kKeyToggleHints); // Alt + Tab hides the key bar
         run_for(300);
         shot("key_bar_hidden");
+        press('2');
+        run_for(300);
+        shot("key_bar_hidden_library");
         press('1');
         run_for(600);
         shot("key_bar_hidden_now_playing");
@@ -351,11 +359,30 @@ int main(int argc, char** argv) {
         run_for(1200);
         shot("key_bar_hidden_lyrics");
         press('l');
-        press('2');
         run_for(300);
         press(platform::kKeyToggleHints);
         run_for(300);
-        // Pair menu: Tab to the account page, sign out (Enter twice).
+        // U / I: brightness down to off and back up (fake backlight dir).
+        for (int i = 0; i < 12; ++i) press('u');
+        run_for(200);
+        int bl_value = -1;
+        if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "r")) {
+            if (std::fscanf(f, "%d", &bl_value) != 1) bl_value = -1;
+            std::fclose(f);
+        }
+        std::printf("brightness after 12x U: %d\n", bl_value);
+        press('i');
+        press('i');
+        run_for(200);
+        if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "r")) {
+            if (std::fscanf(f, "%d", &bl_value) != 1) bl_value = -1;
+            std::fclose(f);
+        }
+        std::printf("brightness after 2x I: %d\n", bl_value);
+        shot("brightness_toast");
+        // Pair menu from Search: Tab to the account page, sign out (Enter twice).
+        press('0');
+        press(LV_KEY_DOWN);
         press('k');
         run_for(600);
         press(LV_KEY_NEXT);

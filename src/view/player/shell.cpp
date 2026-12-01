@@ -9,6 +9,7 @@
 #include "art_cache.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "backlight.h"
 #include "lyrics.h"
 #include "ui_const.h"
 #include <cstdlib>
@@ -37,6 +38,8 @@ Shell::~Shell() {
         lv_timer_delete(timer_);
         timer_ = nullptr;
     }
+    // Never leave the launcher with a dark screen.
+    if (screen_turned_off_) platform::backlight::write(last_brightness_ > 0 ? last_brightness_ : 50);
     if (cover_ && lv_obj_is_valid(cover_)) lv_obj_delete(cover_); // on the top layer
     cover_ = nullptr;
     // Screens own LVGL objects under root_: destroy them before the root.
@@ -182,6 +185,36 @@ void Shell::pop() {
     if (stack_.empty()) return;
     stack_.pop_back();
     show_visible();
+}
+
+void Shell::change_brightness(int direction) {
+    int value = 0, max = 0;
+    if (!platform::backlight::read(value, max)) {
+        toast("Can't change the screen brightness here", true);
+        return;
+    }
+    // 10 steps; the lowest step is off.
+    const int step = std::max(1, max / 10);
+    int next = direction > 0 ? value + step : value - step;
+    if (direction > 0 && value == 0) next = step;
+    next = std::clamp(next, 0, max);
+    if (next < step) next = 0;
+    if (next == value) {
+        toast(next == 0 ? "Screen is off" : "Brightness 100%", false, 900);
+        return;
+    }
+    if (!platform::backlight::write(next)) {
+        toast("Can't change the screen brightness (no permission)", true);
+        return;
+    }
+    if (next > 0) last_brightness_ = next;
+    if (next == 0) {
+        screen_turned_off_ = true;
+        toast("Screen off. Press I to turn it on", false, 1200);
+    } else {
+        screen_turned_off_ = false;
+        toast("Brightness " + std::to_string((next * 100 + max / 2) / max) + "%", false, 900);
+    }
 }
 
 void Shell::open_playlist_add() {
@@ -441,8 +474,13 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         if (Screen* visible = visible_screen()) visible->on_status();
         return true;
     }
-    // K (pair: API key / account) only from the Library page.
-    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Library && stack_.empty()) {
+    // U / I: screen brightness down / up (down to off).
+    if (key == 'u' || key == 'U' || key == 'i' || key == 'I') {
+        change_brightness(key == 'i' || key == 'I' ? +1 : -1);
+        return true;
+    }
+    // K (pair: API key / account) only from the Search page (not while typing).
+    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Search && stack_.empty()) {
         open_setup();
         return true;
     }
@@ -473,13 +511,14 @@ bool Shell::handle_key(uint32_t key, bool long_pressed) {
 }
 
 bool Shell::route_key(uint32_t key, bool long_pressed) {
-    // Full-screen cover: I or Esc close it; playback keys still work.
+    // Full-screen cover: O or Esc close it; playback and brightness keys still work.
     if (cover_open()) {
-        if (key == 'i' || key == 'I' || key == LV_KEY_ESC) {
+        if (key == 'o' || key == 'O' || key == LV_KEY_ESC) {
             if (!long_pressed) hide_cover();
             return true;
         }
         const bool playback = (key >= '4' && key <= '9') || key == ' ' || key == '-' || key == '=' ||
+                              key == '+' || key == 'u' || key == 'U' || key == 'i' || key == 'I' ||
                               key == platform::kKeyMediaPrev || key == platform::kKeyMediaNext ||
                               key == platform::kKeyMediaMute;
         if (!playback || long_pressed) return true;

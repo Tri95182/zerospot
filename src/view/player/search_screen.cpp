@@ -29,11 +29,15 @@ public:
 
     std::string hints() const override {
         if (editing_) {
-            return key_hint("Enter", "Search") + "  " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
-                   "  " + key_hint(LV_SYMBOL_DOWN, "Results") + "  " + key_hint("Tab", "Next");
+            std::string text = key_hint("Enter", "Search") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
+                               " " + key_hint(LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Next");
+            if (ctx_.engine.soloist_mode()) text += " " + key_hint(LV_SYMBOL_DOWN " K", "Pair");
+            return text;
         }
-        return key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
-               " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
+        std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
+                           " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
+        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
+        return text;
     }
 
     bool wants_text_input() const override { return editing_; }
@@ -107,7 +111,7 @@ private:
             refresh_input();
             return true;
         }
-        if (key == LV_KEY_DOWN && !list_->empty()) {
+        if (key == LV_KEY_DOWN) { // to the results (K pairs from there)
             set_editing(false);
             return true;
         }
