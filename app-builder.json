@@ -1,0 +1,32 @@
+{
+  "app_name": "ZeroTune",
+  "package_name": "zerotune",
+  "version": "1.0.0",
+  "description": "Standalone Spotify player for CardputerZero",
+
+  "store": {
+    "summary": "Play Spotify on the CardputerZero itself: library, search, queue and Spotify Connect, no phone needed.",
+    "description": "ZeroTune turns the CardputerZero into a pocket Spotify player. Link your Spotify Premium account once by scanning a QR code (spotify.com/pair), then browse your playlists, albums, artists and Liked Songs, search the catalog, manage the queue and control playback from the keyboard, through the built-in speaker or the 3.5 mm jack. Audio is streamed and decoded on the device by the bundled open-source go-librespot engine, which keeps playing after the UI is closed and also shows up as a Spotify Connect speaker in your other Spotify apps. Requires Spotify Premium and Wi-Fi or Ethernet. Not affiliated with or endorsed by Spotify.",
+    "categories": ["TODO: pick 1-2 real categories from docs/APP_BUILDER_JSON.md (e.g. a Media/Audio category)"],
+    "screenshots": [
+      "screenshot/now_playing.png",
+      "screenshot/library.png",
+      "screenshot/search.png",
+      "screenshot/pairing.png"
+    ],
+    "icon": "assets/images/zerotune.png",
+    "license": "MIT",
+    "source_repo": "TODO: https://github.com/<you>/zerotune",
+    "author": { "github": "TODO-your-github-login", "display_name": "TODO: Your Name" },
+    "share_code": "TODO",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": true,
+      "external_display": false
+    }
+  }
+}

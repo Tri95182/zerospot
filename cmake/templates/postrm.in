@@ -1,0 +1,11 @@
+#!/bin/sh
+# @APP_DISPLAY_NAME@: on purge, forget the linked Spotify account and caches.
+set -e
+if [ "$1" = "purge" ]; then
+    rm -rf /var/lib/private/@PROJECT_NAME@ /var/lib/@PROJECT_NAME@ \
+           /var/cache/private/@PROJECT_NAME@ /var/cache/@PROJECT_NAME@
+fi
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+fi
+exit 0

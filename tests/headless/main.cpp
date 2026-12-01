@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: 2026 ZeroTune contributors
+// SPDX-License-Identifier: MIT
+//
+// Headless driver for the ZeroTune UI: off-screen display, scripted keys,
+// PNG frames. See CMakeLists.txt in this directory.
+
+#include "art_cache.h"
+#include "asset_manager.h"
+#include "base_viewmodel.h"
+#include "engine_client.h"
+#include "linux_input.h"
+#include "shell.h"
+#include "theme.h"
+#include "ui_context.h"
+
+#include "lvgl.h"
+
+#include <png.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+
+constexpr int kW = 320;
+constexpr int kH = 170;
+std::vector<uint32_t> framebuffer(kW * kH);
+std::vector<uint8_t> draw_buffer(kW * kH * 4);
+int frames_flushed = 0;
+
+uint32_t tick_cb() {
+    return static_cast<uint32_t>(spotify::monotonic_ms());
+}
+
+void flush_cb(lv_display_t* display, const lv_area_t* area, uint8_t* px_map) {
+    const int w = lv_area_get_width(area);
+    for (int y = area->y1; y <= area->y2; ++y) {
+        std::memcpy(&framebuffer[static_cast<size_t>(y * kW + area->x1)],
+                    px_map + static_cast<size_t>((y - area->y1) * w * 4), static_cast<size_t>(w * 4));
+    }
+    ++frames_flushed;
+    lv_display_flush_ready(display);
+}
+
+bool write_png(const std::string& path, int scale) {
+    FILE* file = std::fopen(path.c_str(), "wb");
+    if (!file) return false;
+    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+    png_infop info = png_create_info_struct(png);
+    if (setjmp(png_jmpbuf(png))) {
+        png_destroy_write_struct(&png, &info);
+        std::fclose(file);
+        return false;
+    }
+    png_init_io(png, file);
+    png_set_IHDR(png, info, kW * scale, kH * scale, 8, PNG_COLOR_TYPE_RGB, PNG_INTERLACE_NONE,
+                 PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    png_write_info(png, info);
+    std::vector<uint8_t> row(static_cast<size_t>(kW * scale * 3));
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            const uint32_t px = framebuffer[static_cast<size_t>(y * kW + x)];
+            for (int s = 0; s < scale; ++s) {
+                uint8_t* out = &row[static_cast<size_t>((x * scale + s) * 3)];
+                out[0] = static_cast<uint8_t>((px >> 16) & 0xFF);
+                out[1] = static_cast<uint8_t>((px >> 8) & 0xFF);
+                out[2] = static_cast<uint8_t>(px & 0xFF);
+            }
+        }
+        for (int s = 0; s < scale; ++s) png_write_row(png, row.data());
+    }
+    png_write_end(png, nullptr);
+    png_destroy_write_struct(&png, &info);
+    std::fclose(file);
+    return true;
+}
+
+// Scripted keypad: feeds keys through a real LVGL keypad indev with the
+// template's key router attached, so routing behaves like on the device.
+std::deque<std::pair<uint32_t, bool>> pending_keys;
+uint32_t last_key = 0;
+
+void keypad_read_cb(lv_indev_t*, lv_indev_data_t* data) {
+    if (!pending_keys.empty()) {
+        auto [key, pressed] = pending_keys.front();
+        pending_keys.pop_front();
+        last_key = key;
+        data->key = key;
+        data->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        data->continue_reading = !pending_keys.empty();
+        return;
+    }
+    data->key = last_key;
+    data->state = LV_INDEV_STATE_RELEASED;
+}
+
+lv_indev_t* keypad = nullptr;
+
+void run_for(int ms) {
+    const uint64_t end = spotify::monotonic_ms() + static_cast<uint64_t>(ms);
+    while (spotify::monotonic_ms() < end) {
+        lv_timer_handler();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+}
+
+void press(uint32_t key, int hold_ms = 0) {
+    pending_keys.emplace_back(key, true);
+    lv_indev_read(keypad);
+    if (hold_ms > 0) run_for(hold_ms);
+    pending_keys.emplace_back(key, false);
+    lv_indev_read(keypad);
+    run_for(60);
+}
+
+void type(const std::string& text) {
+    for (const char c : text) press(static_cast<uint32_t>(static_cast<unsigned char>(c)));
+}
+
+std::string out_dir = "frames";
+int shot_index = 0;
+void shot(const std::string& name) {
+    run_for(250);
+    char file[256];
+    std::snprintf(file, sizeof(file), "%s/%02d_%s.png", out_dir.c_str(), ++shot_index, name.c_str());
+    write_png(file, 2);
+    std::printf("  frame %s\n", file);
+}
+
+void mock_post(int port, const char* path, const char* body) {
+    spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(port));
+    http.post(path, body);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    int port = 3999;
+    std::string scenario = "tour";
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
+        else if (!std::strcmp(argv[i], "--scenario") && i + 1 < argc) scenario = argv[++i];
+    }
+    std::filesystem::create_directories(out_dir);
+
+    lv_init();
+    lv_tick_set_cb(tick_cb);
+    lv_display_t* display = lv_display_create(kW, kH);
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_XRGB8888);
+    lv_display_set_buffers(display, draw_buffer.data(), nullptr, static_cast<uint32_t>(draw_buffer.size()),
+                           LV_DISPLAY_RENDER_MODE_FULL);
+    lv_display_set_flush_cb(display, flush_cb);
+
+    keypad = lv_indev_create();
+    lv_indev_set_type(keypad, LV_INDEV_TYPE_KEYPAD);
+    lv_indev_set_read_cb(keypad, keypad_read_cb);
+    lv_indev_set_mode(keypad, LV_INDEV_MODE_EVENT);
+    platform::attach_key_router(keypad);
+
+    app::AssetManager assets;
+    viewmodel::BaseViewModel view_model;
+    view_model.set_dark_mode(true);
+    auto* standard_font = assets.load_standard_font(14);
+    view::apply_lvgl_theme(display, true, standard_font ? standard_font : LV_FONT_DEFAULT);
+    std::printf("device fonts: %s\n", standard_font ? "Noto Sans CJK (FreeType)" : "Montserrat fallback");
+
+    spotify::EngineClient engine("127.0.0.1", static_cast<uint16_t>(port));
+    engine.start();
+    spotify::ArtCache art(out_dir + "/art");
+    player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
+    context.album_art = false;
+    player::Shell shell(context);
+    shell.build();
+
+    struct Router {
+        static bool on_key(uint32_t key, const char*, bool long_pressed, void* user) {
+            return static_cast<player::Shell*>(user)->handle_key(key, long_pressed);
+        }
+        static void on_release(uint32_t key, const char*, void* user) {
+            static_cast<player::Shell*>(user)->handle_key_release(key);
+        }
+    };
+    platform::set_global_key_listener(Router::on_key, &shell);
+    platform::set_key_release_listener(Router::on_release, &shell);
+
+    bool quit = false;
+    lv_subject_add_observer(view_model.quit_requested_subject(),
+                            [](lv_observer_t* observer, lv_subject_t* subject) {
+                                *static_cast<bool*>(lv_observer_get_user_data(observer)) =
+                                    lv_subject_get_int(subject) != 0;
+                            },
+                            &quit);
+
+    const uint64_t started = spotify::monotonic_ms();
+    std::printf("scenario: %s\n", scenario.c_str());
+
+    if (scenario == "edge") {
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1800);
+        // Open/close track lists faster than they load (callbacks must be dropped safely).
+        for (int i = 0; i < 6; ++i) {
+            press(LV_KEY_DOWN);
+            press(LV_KEY_ENTER);
+            press(LV_KEY_ESC);
+        }
+        // Spam section switches and play/pause with nothing playing.
+        for (int i = 0; i < 12; ++i) press(LV_KEY_NEXT);
+        press(' ');
+        press('2');
+        press(LV_KEY_HOME);
+        press(LV_KEY_ENTER); // Liked Songs
+        run_for(1500);
+        press('>'); press('>'); press('>');
+        shot("liked_songs_paged");
+        press(LV_KEY_END);
+        press(LV_KEY_DOWN); // wraps to the top
+        shot("liked_songs_wrapped");
+        press(LV_KEY_ENTER); // "Play"
+        run_for(800);
+        // Session drops while a track list is open, then comes back.
+        mock_post(port, "/mock/state", "{\"state\": \"logging_in\"}");
+        run_for(1800);
+        shot("session_lost_connecting");
+        mock_post(port, "/mock/state", "{\"state\": \"ready\"}");
+        run_for(1800);
+        shot("session_restored");
+        // Search with search disabled in the engine.
+        mock_post(port, "/mock/search", "{\"enabled\": false}");
+        press('3');
+        type("abba");
+        press(LV_KEY_ENTER);
+        run_for(800);
+        shot("search_disabled");
+        // Unicode in a query (desktop delivers UTF-8 packed in the key code).
+        press(LV_KEY_ESC);
+        press(LV_KEY_ESC);
+        press(0xA9C3); // U+00E9 'é' as packed UTF-8 bytes C3 A9
+        press(LV_KEY_BACKSPACE);
+        press(LV_KEY_BACKSPACE);
+        shot("search_after_edit");
+    } else if (scenario == "offline") {
+        run_for(900);
+        shot("engine_unreachable");
+    } else {
+        run_for(900);
+        shot("pairing");
+
+        mock_post(port, "/mock/approve", "{}");
+        run_for(2200);
+        shot("library_playlists");
+
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        shot("library_selection");
+
+        press(LV_KEY_ENTER);
+        run_for(1800);
+        shot("track_list");
+
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(900);
+        shot("track_list_playing");
+
+        press('1');
+        run_for(2600);
+        shot("now_playing");
+
+        press('l'); press('s'); press('r');
+        press(LV_KEY_UP); press(LV_KEY_UP);
+        run_for(1500);
+        shot("now_playing_liked_shuffle_repeat");
+
+        press(' ');
+        run_for(1200);
+        shot("now_playing_paused");
+        press(' ');
+
+        press('3');
+        type("midnight");
+        shot("search_typing");
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        shot("search_results");
+
+        press(LV_KEY_DOWN);
+        press('q');
+        run_for(500);
+        shot("search_queued_toast");
+
+        press(LV_KEY_RIGHT);
+        run_for(1500);
+        shot("search_albums");
+
+        press('4');
+        run_for(1500);
+        shot("queue");
+
+        press('2');
+        press(LV_KEY_RIGHT);
+        run_for(1500);
+        shot("library_albums");
+
+        press('1');
+        press(LV_KEY_ESC);
+        run_for(200);
+        press(LV_KEY_ESC, 300); // short hold: toast while held
+        run_for(100);
+        pending_keys.emplace_back(LV_KEY_ESC, true);
+        lv_indev_read(keypad);
+        run_for(350);
+        shot("hold_esc_to_exit");
+        run_for(600); // reaches the 700 ms long press
+        pending_keys.emplace_back(LV_KEY_ESC, false);
+        lv_indev_read(keypad);
+        run_for(100);
+        std::printf("long-press Esc requested quit: %s\n", quit ? "yes" : "no");
+    }
+
+    std::printf("frames flushed: %d in %.1fs\n", frames_flushed,
+                static_cast<double>(spotify::monotonic_ms() - started) / 1000.0);
+    platform::clear_global_key_listener(Router::on_key, &shell);
+    platform::clear_key_release_listener(Router::on_release, &shell);
+    engine.stop();
+    return 0;
+}

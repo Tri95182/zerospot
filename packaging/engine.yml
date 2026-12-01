@@ -1,0 +1,63 @@
+# ZeroTune engine configuration (go-librespot).
+#
+# Installed as /etc/zerotune/engine.yml. On every start the engine service
+# copies it into its private state directory (/var/lib/zerotune), resolving
+# `audio_device: auto`. Edit here, then: sudo systemctl restart zerotune-engine
+#
+# Full option list: https://github.com/devgianlu/go-librespot (config_schema.json)
+
+# Name and icon this Cardputer shows in the Spotify apps' device picker.
+device_name: Cardputer Zero
+device_type: speaker
+
+log_level: info
+log_disable_timestamp: true
+
+# Sign in once with a short code at spotify.com/pair (ZeroTune shows it as a
+# QR code). Credentials are then stored in /var/lib/zerotune/state.json.
+credentials:
+  type: device_auth
+zeroconf_enabled: false
+
+# Local control API used by the ZeroTune UI. Keep it on localhost.
+server:
+  enabled: true
+  address: 127.0.0.1
+  port: 3678
+  image_size: default
+
+# Track lists for the Library / playlists, and the "Up next" queue.
+metadata:
+  enabled: true
+  context_sweep: false
+  max_tracks: 800
+
+# Catalog search. go-librespot marks it experimental: Spotify occasionally
+# changes the internal query it relies on until go-librespot is updated.
+search:
+  enabled: true
+
+# Audio. `auto` picks the Cardputer's ES8389 codec (speaker / 3.5 mm jack),
+# or `default` when /etc/asound.conf exists. Any ALSA PCM name also works,
+# e.g. plughw:CARD=sndrpihifiberry or bluealsa.
+audio_backend: alsa
+audio_device: auto
+audio_buffer_time: 500000
+audio_period_count: 4
+
+# 96, 160 or 320 kbps. 160 is easy on Wi-Fi and the CM0's CPU.
+bitrate: 160
+volume_steps: 100
+initial_volume: 60
+normalisation_disabled: false
+
+# Data saver: songs you have played are kept on the SD card (still
+# encrypted) so replays don't download them again. Playback still needs an
+# internet connection: Spotify checks each play. Least recently played songs
+# are removed when the cache is full (160 kbps is about 1.2 MB per minute,
+# so 2GB holds roughly 25 hours of music). Stored in
+# /var/cache/zerotune/go-librespot. Clear it with:
+#   sudo systemctl stop zerotune-engine && sudo rm -rf /var/cache/private/zerotune/* && sudo systemctl start zerotune-engine
+cache:
+  enabled: true
+  size_limit: 2GB

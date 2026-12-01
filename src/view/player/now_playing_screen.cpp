@@ -1,0 +1,371 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "art_cache.h"
+#include "engine_client.h"
+#include "screens.h"
+#include "shell.h"
+#include "ui_const.h"
+
+#include <algorithm>
+
+namespace player {
+namespace {
+
+using spotify::PlayerStatus;
+
+constexpr int kArt = 84;
+constexpr int kTextX = 8 + kArt + 10; // 102
+constexpr int kTextW = kWidth - kTextX - 8;
+
+class NowPlayingScreen final : public Screen {
+public:
+    explicit NowPlayingScreen(UiContext& ctx) : Screen(ctx) {}
+
+    std::string title() const override { return "Now Playing"; }
+
+    std::string hints() const override {
+        if (!ctx_.engine.status().has_track) {
+            return key_hint("2", "Library") + "  " + key_hint("3", "Search") + "  " +
+                   key_hint("Tab", "Sections");
+        }
+        return key_hint("Spc", "Play") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Skip") + " " +
+               key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint("[ ]", "Seek") + " " +
+               key_hint("S", "Shuf") + " " + key_hint("R", "Rep") + " " + key_hint("L", "Like");
+    }
+
+    bool handle_key(uint32_t key) override {
+        auto& engine = ctx_.engine;
+        const PlayerStatus& status = engine.status();
+        if (!status.has_track) {
+            return false;
+        }
+        if (is_enter_key(key)) {
+            engine.play_pause();
+            on_status();
+            return true;
+        }
+        if (is_left_key(key)) {
+            engine.prev();
+            return true;
+        }
+        if (is_right_key(key)) {
+            engine.next();
+            return true;
+        }
+        if (is_up_key(key) || is_down_key(key)) {
+            const int steps = std::max(1, status.volume_steps / 20);
+            engine.set_volume(is_up_key(key) ? steps : -steps, true);
+            on_status();
+            return true;
+        }
+        if (key == '[' || key == ']') {
+            engine.seek(key == '[' ? -10000 : 10000, true);
+            on_tick();
+            return true;
+        }
+        if (key == 's' || key == 'S') {
+            engine.set_shuffle(!status.shuffle);
+            ctx_.shell->toast(status.shuffle ? "Shuffle on" : "Shuffle off", false, 900);
+            on_status();
+            return true;
+        }
+        if (key == 'r' || key == 'R') {
+            // off -> repeat context -> repeat track -> off
+            if (!status.repeat_context && !status.repeat_track) {
+                engine.set_repeat(true, false);
+                ctx_.shell->toast("Repeat all", false, 900);
+            } else if (status.repeat_context && !status.repeat_track) {
+                engine.set_repeat(true, true);
+                ctx_.shell->toast("Repeat one", false, 900);
+            } else {
+                engine.set_repeat(false, false);
+                ctx_.shell->toast("Repeat off", false, 900);
+            }
+            on_status();
+            return true;
+        }
+        if (key == 'l' || key == 'L') {
+            toggle_like();
+            return true;
+        }
+        if ((key == 'a' || key == 'A') && !status.track.album_uri.empty()) {
+            spotify::ListItem album;
+            album.kind = spotify::ItemKind::Album;
+            album.uri = status.track.album_uri;
+            album.title = status.track.album;
+            open_item(ctx_, album);
+            return true;
+        }
+        if ((key == 'c' || key == 'C') && !status.context_uri.empty()) {
+            spotify::ListItem context;
+            context.uri = status.context_uri;
+            context.kind = spotify::kind_from_uri(status.context_uri);
+            context.title = status.context_name.empty() ? "Playing from" : status.context_name;
+            open_item(ctx_, context);
+            return true;
+        }
+        return false;
+    }
+
+    void on_status() override {
+        const PlayerStatus& status = ctx_.engine.status();
+        set_hidden(empty_, status.has_track);
+        set_hidden(player_, !status.has_track);
+        if (!status.has_track) {
+            return;
+        }
+
+        const auto& track = status.track;
+        if (track.uri != shown_uri_) {
+            shown_uri_ = track.uri;
+            lv_label_set_text(title_, track.name.c_str());
+            lv_label_set_text(artist_, track.artists.c_str());
+            lv_label_set_text(album_, track.album.c_str());
+            liked_ = false;
+            like_known_ = false;
+            ctx_.engine.is_liked(track.uri, guarded(alive_, [this, uri = track.uri](bool ok, bool liked) {
+                if (ok && uri == shown_uri_) {
+                    liked_ = liked;
+                    like_known_ = true;
+                    refresh_like();
+                }
+            }));
+            refresh_like();
+            update_art(track);
+        }
+
+        std::string context = status.context_name;
+        if (context.empty() && !status.context_uri.empty()) {
+            switch (spotify::kind_from_uri(status.context_uri)) {
+                case spotify::ItemKind::Album: context = "Album"; break;
+                case spotify::ItemKind::Artist: context = "Artist"; break;
+                case spotify::ItemKind::Liked: context = "Liked Songs"; break;
+                default: context = "Playlist"; break;
+            }
+        }
+        if (context.empty()) context = status.device_name.empty() ? "Spotify" : status.device_name;
+        std::string context_text = status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM";
+        context_text += "  ";
+        context_text += context;
+        lv_label_set_text(context_, context_text.c_str());
+
+        lv_label_set_text(play_icon_, status.paused || status.stopped ? view::ICON_PLAY : view::ICON_PAUSE);
+        lv_obj_set_style_text_color(shuffle_, lv_color_hex(status.shuffle ? colors::kAccent : colors::kTextDim), 0);
+        lv_label_set_text(repeat_, status.repeat_track ? view::ICON_REPEAT_ONCE : view::ICON_REPEAT);
+        lv_obj_set_style_text_color(
+            repeat_, lv_color_hex(status.repeat_context || status.repeat_track ? colors::kAccent : colors::kTextDim), 0);
+
+        const int volume = status.volume_percent();
+        lv_label_set_text(volume_icon_, volume == 0 ? view::ICON_SPEAKER_X
+                                        : volume < 50 ? view::ICON_SPEAKER_LOW
+                                                      : view::ICON_SPEAKER_HIGH);
+        lv_label_set_text_fmt(volume_label_, "%d%%", volume);
+
+        on_tick();
+    }
+
+    void on_tick() override {
+        const PlayerStatus& status = ctx_.engine.status();
+        if (!status.has_track) return;
+        const int64_t position = ctx_.engine.estimated_position_ms();
+        const int64_t duration = std::max<int64_t>(status.track.duration_ms, 1);
+        lv_label_set_text(elapsed_, spotify::format_duration(position).c_str());
+        lv_label_set_text(total_, spotify::format_duration(status.track.duration_ms).c_str());
+        const int32_t value = static_cast<int32_t>(std::clamp<int64_t>(position * 1000 / duration, 0, 1000));
+        lv_bar_set_value(progress_, value, LV_ANIM_OFF);
+    }
+
+protected:
+    void build(lv_obj_t* root) override {
+        const Fonts& f = ctx_.fonts;
+
+        // --- Empty state --------------------------------------------------
+        empty_ = make_box(root, 0, 0, kWidth, kContentH);
+        lv_obj_t* empty_icon = make_label(empty_, f.icon_huge, colors::kTextFaint, view::ICON_MUSIC_NOTES);
+        lv_obj_align(empty_icon, LV_ALIGN_TOP_MID, 0, 18);
+        lv_obj_t* empty_title = make_label(empty_, f.title, colors::kText, "Nothing playing");
+        lv_obj_align(empty_title, LV_ALIGN_TOP_MID, 0, 66);
+        lv_obj_t* empty_hint = make_label(empty_, f.small, colors::kTextDim,
+                                          "Pick something from your Library or Search.\n"
+                                          "This Cardputer is a Spotify Connect speaker too.",
+                                          LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(empty_hint, kWidth - 30);
+        lv_obj_set_style_text_align(empty_hint, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(empty_hint, LV_ALIGN_TOP_MID, 0, 92);
+
+        // --- Player ----------------------------------------------------------
+        player_ = make_box(root, 0, 0, kWidth, kContentH);
+
+        art_box_ = make_box(player_, 8, 6, kArt, kArt);
+        lv_obj_set_style_radius(art_box_, 6, 0);
+        lv_obj_set_style_clip_corner(art_box_, true, 0);
+        lv_obj_set_style_bg_opa(art_box_, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(art_box_, lv_color_hex(0x333333), 0);
+        lv_obj_set_style_bg_grad_dir(art_box_, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_grad_color(art_box_, lv_color_hex(0x181818), 0);
+        art_icon_ = make_label(art_box_, f.icon_huge, 0xffffff, view::ICON_MUSIC_NOTES);
+        lv_obj_set_style_text_opa(art_icon_, LV_OPA_70, 0);
+        lv_obj_center(art_icon_);
+        art_image_ = lv_image_create(art_box_);
+        lv_obj_set_size(art_image_, kArt, kArt);
+        lv_image_set_inner_align(art_image_, LV_IMAGE_ALIGN_STRETCH);
+        lv_obj_center(art_image_);
+        set_hidden(art_image_, true);
+
+        context_ = make_label(player_, f.tiny, colors::kAccent, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(context_, kTextW);
+        lv_obj_set_pos(context_, kTextX, 8);
+
+        title_ = make_label(player_, f.title, colors::kText, "", LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_obj_set_width(title_, kTextW);
+        lv_obj_set_pos(title_, kTextX, 24);
+
+        artist_ = make_label(player_, f.body_regular, colors::kTextDim, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(artist_, kTextW);
+        lv_obj_set_pos(artist_, kTextX, 50);
+
+        album_ = make_label(player_, f.small, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_width(album_, kTextW - 22);
+        lv_obj_set_pos(album_, kTextX, 70);
+
+        like_ = make_label(player_, f.icon, colors::kTextFaint, view::ICON_HEART);
+        lv_obj_set_pos(like_, kWidth - 8 - 18, 68);
+
+        // Progress
+        elapsed_ = make_label(player_, f.tiny, colors::kTextDim, "0:00", LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(elapsed_, 34);
+        lv_obj_set_pos(elapsed_, 8, 95);
+        total_ = make_label(player_, f.tiny, colors::kTextDim, "0:00", LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(total_, 34);
+        lv_obj_set_style_text_align(total_, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_pos(total_, kWidth - 8 - 34, 95);
+
+        progress_ = lv_bar_create(player_);
+        lv_obj_remove_style_all(progress_);
+        lv_obj_set_size(progress_, kWidth - 2 * 46, 4);
+        lv_obj_set_pos(progress_, 46, 100);
+        lv_bar_set_range(progress_, 0, 1000);
+        lv_obj_set_style_bg_opa(progress_, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(progress_, lv_color_hex(0x4d4d4d), LV_PART_MAIN);
+        lv_obj_set_style_radius(progress_, 2, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(progress_, LV_OPA_COVER, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(progress_, lv_color_hex(colors::kText), LV_PART_INDICATOR);
+        lv_obj_set_style_radius(progress_, 2, LV_PART_INDICATOR);
+
+        // Controls row
+        constexpr int row_y = 108;
+        lv_obj_t* controls = make_box(player_, 0, row_y, kWidth, 26);
+
+        shuffle_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_SHUFFLE);
+        lv_obj_align(shuffle_, LV_ALIGN_CENTER, -88, 0);
+        lv_obj_t* prev = make_label(controls, f.icon, colors::kText, view::ICON_SKIP_BACK);
+        lv_obj_align(prev, LV_ALIGN_CENTER, -44, 0);
+
+        lv_obj_t* play_button = make_box(controls, 0, 0, 26, 26);
+        lv_obj_set_style_radius(play_button, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(play_button, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(play_button, lv_color_hex(colors::kText), 0);
+        lv_obj_align(play_button, LV_ALIGN_CENTER, 0, 0);
+        play_icon_ = make_label(play_button, f.icon_small, 0x000000, view::ICON_PLAY);
+        lv_obj_center(play_icon_);
+
+        lv_obj_t* next = make_label(controls, f.icon, colors::kText, view::ICON_SKIP_FORWARD);
+        lv_obj_align(next, LV_ALIGN_CENTER, 44, 0);
+        repeat_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_REPEAT);
+        lv_obj_align(repeat_, LV_ALIGN_CENTER, 88, 0);
+
+        volume_icon_ = make_label(controls, f.icon_small, colors::kTextDim, view::ICON_SPEAKER_HIGH);
+        lv_obj_align(volume_icon_, LV_ALIGN_RIGHT_MID, -36, 0);
+        volume_label_ = make_label(controls, f.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(volume_label_, 30);
+        lv_obj_set_style_text_align(volume_label_, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(volume_label_, LV_ALIGN_RIGHT_MID, -6, 0);
+
+        on_status();
+    }
+
+private:
+    void refresh_like() {
+        lv_obj_set_style_text_color(like_, lv_color_hex(liked_ ? colors::kAccent : colors::kTextFaint), 0);
+        lv_obj_set_style_text_opa(like_, like_known_ ? LV_OPA_COVER : LV_OPA_50, 0);
+    }
+
+    void toggle_like() {
+        const std::string uri = shown_uri_;
+        if (uri.empty() || spotify::kind_from_uri(uri) != spotify::ItemKind::Track) {
+            ctx_.shell->toast("Only songs can be liked");
+            return;
+        }
+        const bool target = !liked_;
+        liked_ = target;
+        like_known_ = true;
+        refresh_like();
+        Shell* shell = ctx_.shell;
+        ctx_.engine.set_liked(uri, target, guarded(alive_, [this, shell, uri](bool ok, bool value) {
+            if (!ok) {
+                if (uri == shown_uri_) {
+                    liked_ = !value;
+                    refresh_like();
+                }
+                shell->toast("Could not update Liked Songs", true);
+                return;
+            }
+            shell->toast(value ? "Added to Liked Songs" : "Removed from Liked Songs", false, 1200);
+        }));
+    }
+
+    void update_art(const spotify::Track& track) {
+        // Placeholder colour from the album name; real cover if it downloads.
+        const uint32_t base = color_from_text(track.album.empty() ? track.name : track.album);
+        lv_obj_set_style_bg_color(art_box_, lv_color_hex(base), 0);
+        set_hidden(art_image_, true);
+        set_hidden(art_icon_, false);
+        art_url_ = track.cover_url;
+        if (!ctx_.album_art || art_url_.empty() || !ctx_.art.available()) {
+            return;
+        }
+        ctx_.art.fetch(art_url_, guarded(alive_, [this, url = art_url_](const std::string& path) {
+            if (url != art_url_) return;
+            art_src_ = "A:" + path;
+            lv_image_set_src(art_image_, art_src_.c_str());
+            set_hidden(art_image_, false);
+            set_hidden(art_icon_, true);
+        }));
+    }
+
+    lv_obj_t* empty_{nullptr};
+    lv_obj_t* player_{nullptr};
+    lv_obj_t* art_box_{nullptr};
+    lv_obj_t* art_icon_{nullptr};
+    lv_obj_t* art_image_{nullptr};
+    lv_obj_t* context_{nullptr};
+    lv_obj_t* title_{nullptr};
+    lv_obj_t* artist_{nullptr};
+    lv_obj_t* album_{nullptr};
+    lv_obj_t* like_{nullptr};
+    lv_obj_t* elapsed_{nullptr};
+    lv_obj_t* total_{nullptr};
+    lv_obj_t* progress_{nullptr};
+    lv_obj_t* shuffle_{nullptr};
+    lv_obj_t* repeat_{nullptr};
+    lv_obj_t* play_icon_{nullptr};
+    lv_obj_t* volume_icon_{nullptr};
+    lv_obj_t* volume_label_{nullptr};
+    std::string shown_uri_;
+    std::string art_url_;
+    std::string art_src_;
+    bool liked_{false};
+    bool like_known_{false};
+};
+
+} // namespace
+
+std::unique_ptr<Screen> make_now_playing_screen(UiContext& ctx) {
+    return std::make_unique<NowPlayingScreen>(ctx);
+}
+
+} // namespace player

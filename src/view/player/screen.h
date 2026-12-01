@@ -1,0 +1,50 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#include "ui_context.h"
+
+#include <string>
+
+namespace player {
+
+// One page of the UI (a section tab, a pushed track list or the pairing
+// overlay). Screens are created lazily, live inside the shell's content area
+// (320x134) and receive keys, status changes and a 4 Hz tick while visible.
+class Screen {
+public:
+    explicit Screen(UiContext& ctx) : ctx_(ctx) {}
+    virtual ~Screen();
+
+    Screen(const Screen&) = delete;
+    Screen& operator=(const Screen&) = delete;
+
+    void create(lv_obj_t* parent);
+    lv_obj_t* root() const { return root_; }
+    void set_visible(bool visible);
+
+    virtual std::string title() const = 0;
+    // Hint bar markup; keys use LVGL recolor syntax: "#1ed760 Enter# Play".
+    virtual std::string hints() const = 0;
+    virtual bool handle_key(uint32_t key) = 0;
+    virtual void on_status() {}
+    virtual void on_tick() {}
+    virtual void on_show() {}
+    virtual bool wants_text_input() const { return false; }
+
+protected:
+    virtual void build(lv_obj_t* root) = 0;
+
+    UiContext& ctx_;
+    lv_obj_t* root_{nullptr};
+    AliveToken alive_{std::make_shared<int>(0)};
+};
+
+// Hint helper: key("Enter") -> "#1ed760 Enter#".
+std::string key_hint(const char* key, const char* action);
+
+} // namespace player

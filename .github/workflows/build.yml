@@ -1,0 +1,56 @@
+# Builds the arm64 go-librespot engine and the ZeroTune Debian package.
+# Download the .deb from the run's "Artifacts" section.
+name: Build ZeroTune
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine client tests (against the mock engine)
+        run: |
+          python3 tools/mock_engine.py --port 3999 &
+          sleep 1
+          g++ -std=c++17 -Wall -Wextra -O1 -Isrc/spotify tests/engine_client_test.cpp src/spotify/*.cpp -lpthread -o engine_client_test
+          ./engine_client_test
+
+  package:
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y crossbuild-essential-arm64 ninja-build file
+          cmake --version
+
+      - name: Cache go-librespot engine
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: third_party/go-librespot
+          key: go-librespot-arm64-${{ hashFiles('tools/build-engine.sh') }}
+
+      - name: Build go-librespot engine (Docker cross build)
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: tools/build-engine.sh
+
+      - name: Build and package ZeroTune
+        run: |
+          cmake --preset cp0-cross -DZEROTUNE_REQUIRE_ENGINE=ON
+          cmake --build --preset cp0-cross-rel
+          cpack --preset cp0-cross-deb
+          dpkg-deb -I dist/*.deb
+          dpkg-deb -c dist/*.deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerotune-deb
+          path: dist/*.deb

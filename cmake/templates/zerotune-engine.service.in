@@ -1,0 +1,34 @@
+[Unit]
+Description=@APP_DISPLAY_NAME@ Spotify engine (go-librespot)
+Documentation=https://github.com/devgianlu/go-librespot
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-engine-launch
+Restart=always
+RestartSec=3
+
+# Runs as a throwaway system user with access to the sound card only.
+# Credentials and state live in /var/lib/@PROJECT_NAME@ (-> /var/lib/private).
+DynamicUser=yes
+SupplementaryGroups=audio
+StateDirectory=@PROJECT_NAME@
+StateDirectoryMode=0700
+CacheDirectory=@PROJECT_NAME@
+Environment=XDG_CACHE_HOME=/var/cache/@PROJECT_NAME@
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+MemoryHigh=192M
+
+[Install]
+WantedBy=multi-user.target

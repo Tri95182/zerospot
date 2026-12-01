@@ -1,0 +1,326 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#include "shell.h"
+
+#include "art_cache.h"
+#include "base_viewmodel.h"
+#include "engine_client.h"
+#include "linux_input.h"
+#include "logger.h"
+#include "screens.h"
+#include "screenshot_service.h"
+#include "titlebar.h"
+#include "toast.h"
+
+#include <algorithm>
+
+namespace player {
+
+using view::widgets::ToastTone;
+
+Shell::Shell(UiContext& ctx) : ctx_(ctx) {
+    ctx_.shell = this;
+}
+
+Shell::~Shell() {
+    if (timer_) {
+        lv_timer_delete(timer_);
+        timer_ = nullptr;
+    }
+    // Screens own LVGL objects under root_: destroy them before the root.
+    overlay_.reset();
+    stack_.clear();
+    for (auto& tab : tabs_) tab.reset();
+    toast_.reset();
+    title_bar_.reset();
+    if (root_ && lv_obj_is_valid(root_)) {
+        lv_obj_delete(root_);
+    }
+    ctx_.shell = nullptr;
+}
+
+void Shell::build() {
+    root_ = lv_obj_create(nullptr);
+    lv_obj_remove_style_all(root_);
+    lv_obj_clear_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(root_, kWidth, 170);
+    lv_obj_set_style_bg_color(root_, lv_color_hex(colors::kBackground), 0);
+    lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
+
+    title_bar_ = std::make_unique<view::widgets::TitleBar>(root_, ctx_.view_model, ctx_.assets);
+    title_bar_->build();
+
+    content_ = make_box(root_, 0, kContentY, kWidth, kContentH);
+
+    // Hint bar: key legend for the visible screen plus section dots.
+    lv_obj_t* hint_bar = make_box(root_, 0, 170 - kHintH, kWidth, kHintH);
+    lv_obj_set_style_bg_color(hint_bar, lv_color_hex(colors::kHintBar), 0);
+    lv_obj_set_style_bg_opa(hint_bar, LV_OPA_COVER, 0);
+    hint_label_ = make_label(hint_bar, ctx_.fonts.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
+    lv_label_set_recolor(hint_label_, true);
+    lv_obj_set_width(hint_label_, kWidth - 40);
+    lv_obj_align(hint_label_, LV_ALIGN_LEFT_MID, 5, 0);
+
+    tab_dots_ = make_box(hint_bar, kWidth - 34, 0, 30, kHintH);
+    for (int i = 0; i < kTabCount; ++i) {
+        lv_obj_t* dot = make_box(tab_dots_, i * 8, (kHintH - 4) / 2, 4, 4);
+        lv_obj_set_style_radius(dot, 2, 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        dots_[static_cast<size_t>(i)] = dot;
+    }
+
+    view::widgets::ToastConfig toast_config;
+    toast_config.bottom_offset = kHintH + 4;
+    toast_config.min_height = 26;
+    toast_config.vertical_padding = 5;
+    toast_ = std::make_unique<view::widgets::Toast>(lv_layer_top(), ctx_.view_model, ctx_.assets,
+                                                    toast_config);
+    toast_->build();
+
+    overlay_ = make_pairing_screen(ctx_);
+    overlay_->create(content_);
+
+    lv_screen_load(root_);
+    update_overlay();
+    refresh_chrome();
+
+    timer_ = lv_timer_create(timer_cb, 100, this);
+}
+
+Screen& Shell::tab_screen(Tab tab) {
+    auto& slot = tabs_[static_cast<size_t>(tab)];
+    if (!slot) {
+        switch (tab) {
+            case Tab::NowPlaying: slot = make_now_playing_screen(ctx_); break;
+            case Tab::Library: slot = make_library_screen(ctx_); break;
+            case Tab::Search: slot = make_search_screen(ctx_); break;
+            case Tab::Queue: slot = make_queue_screen(ctx_); break;
+        }
+        slot->create(content_);
+        slot->set_visible(false);
+    }
+    return *slot;
+}
+
+Screen* Shell::visible_screen() const {
+    if (!stack_.empty()) return stack_.back().get();
+    return tabs_[static_cast<size_t>(tab_)].get();
+}
+
+void Shell::show_visible() {
+    if (overlay_active_) {
+        for (auto& tab : tabs_) if (tab) tab->set_visible(false);
+        for (auto& screen : stack_) screen->set_visible(false);
+        overlay_->set_visible(true);
+        refresh_chrome();
+        return;
+    }
+    overlay_->set_visible(false);
+    Screen* target = stack_.empty() ? &tab_screen(tab_) : stack_.back().get();
+    for (auto& tab : tabs_) {
+        if (tab && tab.get() != target) tab->set_visible(false);
+    }
+    for (auto& screen : stack_) {
+        if (screen.get() != target) screen->set_visible(false);
+    }
+    target->set_visible(true);
+    target->on_show();
+    target->on_status();
+    refresh_chrome();
+}
+
+void Shell::switch_tab(Tab tab) {
+    stack_.clear();
+    tab_ = tab;
+    show_visible();
+}
+
+void Shell::push(std::unique_ptr<Screen> screen) {
+    if (!screen) return;
+    screen->create(content_);
+    stack_.push_back(std::move(screen));
+    show_visible();
+}
+
+void Shell::pop() {
+    if (stack_.empty()) return;
+    stack_.pop_back();
+    show_visible();
+}
+
+void Shell::toast(const std::string& message, bool error, uint32_t duration_ms) {
+    if (!toast_) return;
+    toast_->show(message, error ? ToastTone::Error : ToastTone::Default, duration_ms);
+}
+
+void Shell::refresh_chrome() {
+    Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
+    if (!screen) return;
+    const std::string title = screen->title();
+    if (title != last_title_) {
+        last_title_ = title;
+        ctx_.view_model.set_title(title.c_str());
+    }
+    const std::string hints = screen->hints();
+    if (hints != last_hints_) {
+        last_hints_ = hints;
+        lv_label_set_text(hint_label_, hints.c_str());
+    }
+    set_hidden(tab_dots_, overlay_active_);
+    for (int i = 0; i < kTabCount; ++i) {
+        const bool active = i == static_cast<int>(tab_);
+        lv_obj_set_style_bg_color(dots_[static_cast<size_t>(i)],
+                                  lv_color_hex(active ? colors::kAccent : colors::kTextFaint), 0);
+    }
+}
+
+void Shell::update_overlay() {
+    const bool ready = ctx_.engine.state() == spotify::EngineState::Ready;
+    const bool want_overlay = !ready;
+    if (want_overlay != overlay_active_) {
+        overlay_active_ = want_overlay;
+        if (ready && !was_ready_) {
+            const auto& status = ctx_.engine.status();
+            if (!status.username.empty()) {
+                toast("Signed in as " + status.username, false, 2200);
+            }
+            // Nothing playing yet: start in the library rather than an empty player.
+            if (!status.has_track) {
+                stack_.clear();
+                tab_ = Tab::Library;
+            }
+        }
+        show_visible();
+    }
+    if (ready) was_ready_ = true;
+}
+
+void Shell::on_timer() {
+    ctx_.engine.pump();
+    ctx_.art.pump();
+
+    const uint64_t generation = ctx_.engine.status_generation();
+    const bool status_changed = generation != seen_generation_;
+    seen_generation_ = generation;
+    if (status_changed) {
+        update_overlay();
+        if (overlay_active_) {
+            overlay_->on_status();
+        } else if (Screen* screen = visible_screen()) {
+            screen->on_status();
+        }
+        refresh_chrome();
+    }
+
+    if (++tick_count_ % 2 == 0) {
+        Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
+        if (screen) screen->on_tick();
+    }
+}
+
+void Shell::timer_cb(lv_timer_t* timer) {
+    auto* shell = static_cast<Shell*>(lv_timer_get_user_data(timer));
+    if (shell) shell->on_timer();
+}
+
+bool Shell::handle_global_key(uint32_t key, Screen* screen) {
+    const bool typing = screen && screen->wants_text_input();
+    if (key == LV_KEY_NEXT || key == '\t') {
+        switch_tab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount));
+        return true;
+    }
+    if (typing) {
+        return false;
+    }
+    if (key >= '1' && key <= '0' + kTabCount) {
+        switch_tab(static_cast<Tab>(key - '1'));
+        return true;
+    }
+    auto& engine = ctx_.engine;
+    if (key == ' ') {
+        if (!engine.status().has_track) {
+            toast("Nothing to play yet");
+        } else {
+            engine.play_pause();
+            if (Screen* visible = visible_screen()) visible->on_status();
+        }
+        return true;
+    }
+    if (key == '-' || key == '=' || key == '+') {
+        const int steps = std::max(1, engine.status().volume_steps / 20); // 5%
+        engine.set_volume(key == '-' ? -steps : steps, true);
+        toast("Volume " + std::to_string(engine.status().volume_percent()) + "%", false, 900);
+        if (Screen* visible = visible_screen()) visible->on_status();
+        return true;
+    }
+    return false;
+}
+
+bool Shell::handle_key(uint32_t key, bool long_pressed) {
+    if (key == platform::kKeyPrintScreen) {
+        if (!long_pressed) {
+            const auto result = platform::screenshot::capture_active_screen();
+            if (result.success) {
+                toast("Saved " + result.path, false, 3000);
+            } else {
+                toast("Screenshot failed: " + result.error, true);
+            }
+        }
+        return true;
+    }
+
+    if (long_pressed) {
+        if (key == LV_KEY_ESC && exit_armed_) {
+            toast_->hide();
+            ctx_.view_model.request_quit();
+        }
+        return true;
+    }
+
+    if (overlay_active_) {
+        if (overlay_->handle_key(key)) return true;
+        if (key == LV_KEY_ESC) {
+            exit_armed_ = true;
+            toast_->show_persistent_highlighted("Hold ", "Esc", " to exit", ToastTone::Warning);
+            return true;
+        }
+        return false;
+    }
+
+    Screen* screen = visible_screen();
+    if (handle_global_key(key, screen)) {
+        return true;
+    }
+    if (screen && screen->handle_key(key)) {
+        refresh_chrome();
+        return true;
+    }
+    if (key == LV_KEY_ESC) {
+        if (!stack_.empty()) {
+            pop();
+            return true;
+        }
+        if (tab_ != Tab::NowPlaying) {
+            switch_tab(Tab::NowPlaying);
+            return true;
+        }
+        exit_armed_ = true;
+        toast_->show_persistent_highlighted("Hold ", "Esc", " to exit (music keeps playing)",
+                                            ToastTone::Warning);
+        return true;
+    }
+    return false;
+}
+
+void Shell::handle_key_release(uint32_t key) {
+    if (key == LV_KEY_ESC && exit_armed_) {
+        exit_armed_ = false;
+        toast_->hide();
+    }
+}
+
+} // namespace player

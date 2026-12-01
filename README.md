@@ -1,0 +1,239 @@
+<p align="center">
+  <img src="./screenshot/now_playing.png" alt="ZeroTune now playing screen" width="480" />
+</p>
+
+<div align="center">
+  <h1>ZeroTune</h1>
+  <p>A native, standalone Spotify player for the M5Stack CardputerZero.<br/>
+  No phone, no computer: it streams and plays on the Cardputer itself.</p>
+</div>
+
+ZeroTune is an LVGL app built on the CardputerZero application template. It pairs
+with your Spotify account once, then lets you browse your library, search the
+catalog, manage the queue and control playback from the Cardputer's keyboard,
+through the built-in speaker or the 3.5 mm jack.
+
+| Pairing | Library | Search | Now playing |
+| --- | --- | --- | --- |
+| ![](screenshot/pairing.png) | ![](screenshot/library.png) | ![](screenshot/search.png) | ![](screenshot/now_playing.png) |
+
+**Requirements:** Spotify **Premium** (free accounts cannot stream through
+Spotify Connect clients) and Wi-Fi or Ethernet.
+
+> ZeroTune is an independent project and is not affiliated with or endorsed by
+> Spotify. Playback uses [go-librespot](https://github.com/devgianlu/go-librespot),
+> an open-source Spotify Connect client. Spotify does not officially support
+> third-party playback clients; use it with your own account, for personal use.
+
+## How it works
+
+```text
+ ┌──────────────────────── CardputerZero (Raspberry Pi CM0) ────────────────────────┐
+ │                                                                                   │
+ │  zerotune (this app, C++/LVGL)          zerotune-engine.service (go-librespot)    │
+ │  ┌──────────────────────────┐   HTTP    ┌──────────────────────────────────────┐  │
+ │  │ Pairing / Now Playing /  │ ───────▶  │ Spotify session, decoding (Vorbis),  │  │
+ │  │ Library / Search / Queue │ 127.0.0.1 │ ALSA output ─▶ ES8389 ─▶ speaker/jack│  │
+ │  │ keyboard + 320x170 LCD   │   :3678   │ library, search, queue, Connect      │  │
+ │  └──────────────────────────┘           └──────────────────────────────────────┘  │
+ └───────────────────────────────────────────────────────────────────────────────────┘
+```
+
+* The **engine** is go-librespot running as a sandboxed systemd service. It
+  logs in to Spotify, streams and decodes audio and plays it through ALSA. Music
+  keeps playing when you close the UI, and the Cardputer also appears as a
+  Spotify Connect speaker in your other Spotify apps.
+* The **UI** talks to the engine's local HTTP API (`127.0.0.1:3678`) from two
+  background threads, so the screen never blocks on the network.
+* Library, search and track lists come from go-librespot's internal-API
+  endpoints, so **no Spotify developer app / client ID is needed** (the Web API's
+  2026 Development Mode limits don't apply).
+
+## Install
+
+1. Get a `ZeroTune_<version>_rev1_arm64.deb`:
+   * from the **GitHub Actions** artifacts of this repository (the workflow in
+     `.github/workflows/build.yml` builds the engine and the package), or
+   * build it yourself (see [Building](#building)).
+2. Copy it to the Cardputer and install:
+
+   ```shell
+   REMOTE_USER=pi REMOTE_HOST=<cardputer-ip> ./deploy.sh   # builds + copies
+   # on the Cardputer:
+   sudo apt install --no-install-recommends ./ZeroTune_1.0.0_rev1_arm64.deb
+   sudo apt install curl fonts-noto-cjk   # optional: album art, CJK titles
+   ```
+
+   Installing enables and starts `zerotune-engine.service`.
+3. Open **ZeroTune** from the launcher.
+
+## First run: link your Spotify account
+
+ZeroTune shows a QR code and a short code. On any phone or computer, scan the
+code (or open **spotify.com/pair**), sign in and approve. The Cardputer
+picks it up within a second or two and stores the credentials; you only do this
+once. After that the Cardputer needs no other device.
+
+To sign out / link a different account:
+
+```shell
+sudo systemctl stop zerotune-engine
+sudo rm -rf /var/lib/private/zerotune
+sudo systemctl start zerotune-engine
+```
+
+## Controls
+
+Sections: **1** Now Playing · **2** Library · **3** Search · **4** Up Next ·
+**Tab** cycles them. The bottom bar always shows the keys for the current
+screen. Lists accept the arrow keys and the Cardputer arrow legends
+**; . , /** (up, down, left, right).
+
+| Anywhere (not while typing) | |
+| --- | --- |
+| `Space` | Play / pause |
+| `-` / `=` | Volume down / up |
+| `Esc` | Back; on Now Playing **hold** to exit (music keeps playing) |
+| `PrtSc` | Screenshot |
+
+| Now Playing | | Lists (Library, playlists, search) | |
+| --- | --- | --- | --- |
+| `Enter` | Play / pause | `↑` `↓` | Move |
+| `←` `→` | Previous / next track | `Enter` | Open / play |
+| `↑` `↓` | Volume | `P` | Play the item now |
+| `[` `]` | Seek −10 s / +10 s | `Q` | Add song to queue |
+| `S` | Shuffle | `<` `>` | Page up / down |
+| `R` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
+| `L` | Like / unlike (Liked Songs) | `F` | Refresh (Library, Up Next) |
+| `A` / `C` | Open album / playing context | | |
+
+In **Search**, type your query and press `Enter`; `←`/`→` switch between
+Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`
+returns to the text box.
+
+## Configuration
+
+| File | Purpose |
+| --- | --- |
+| `/etc/zerotune/engine.yml` | Engine: device name, audio device, bitrate, search, data-saver cache. Restart with `sudo systemctl restart zerotune-engine`. |
+| `/etc/zerotune/zerotune.conf` | UI: engine address and port, album art. Per-user overrides: `~/.config/zerotune/zerotune.conf`. |
+
+Audio output defaults to `audio_device: auto`. On start, the engine
+launcher picks the CardputerZero's ES8389 codec (built-in speaker, or the
+3.5 mm jack when headphones are plugged in). If `/etc/asound.conf` exists, it
+uses the ALSA `default` device instead. Set any ALSA PCM there to override,
+e.g. `plughw:CARD=ES8389` or `bluealsa` for Bluetooth headphones.
+
+### Data saver (audio cache)
+
+Songs you play are cached on the SD card, so replaying them does not download
+them again. The cache is limited to 2 GB (about 25 hours at 160 kbps); the
+least recently played songs are dropped first. Album covers are cached in
+`~/.cache/zerotune/art`. Change the limit with `cache.size_limit` in
+`engine.yml`, or turn the cache off with `cache.enabled: false`.
+
+This is **not offline mode**: cached songs stay encrypted, and Spotify must
+approve every play, so ZeroTune still needs Wi-Fi or Ethernet. Spotify allows
+true offline downloads only in its official apps.
+
+To free the space:
+
+```shell
+sudo systemctl stop zerotune-engine
+sudo rm -rf /var/cache/private/zerotune/*
+sudo systemctl start zerotune-engine
+```
+
+## Troubleshooting
+
+* **"Starting the Spotify engine…" stays on screen:**
+  `systemctl status zerotune-engine` and `journalctl -u zerotune-engine -e`.
+  "go-librespot binary not found" means the package was built without the
+  engine (see [Building the engine](#building-the-engine)).
+* **No sound:** check the launcher's log line `audio device …` in the journal,
+  `aplay -l` for the card name, and set `audio_device` in `engine.yml`.
+* **Search says it is turned off / fails:** search is experimental in
+  go-librespot. It depends on an internal Spotify query that Spotify changes
+  from time to time. Updating the engine (`ENGINE_COMMIT=` in
+  `tools/build-engine.sh`) usually fixes it. The Library keeps working
+  meanwhile.
+* **Library "not available in this engine build":** the engine is older than
+  the pinned commit (for example the v0.9.1 release). Rebuild it with
+  `tools/build-engine.sh`.
+
+## Building
+
+### Building the engine
+
+ZeroTune needs go-librespot's library/search/track-list API, which is newer than
+its last release (v0.9.1), so `tools/build-engine.sh` builds a pinned commit:
+
+```shell
+tools/build-engine.sh            # Docker cross build for arm64 (x86_64 Linux / WSL2)
+tools/build-engine.sh --native   # or directly on the Cardputer (slow, needs swap)
+```
+
+It writes `third_party/go-librespot/go-librespot`. CMake bundles it into the
+package as `/usr/lib/zerotune/go-librespot`. Configure with
+`-DZEROTUNE_REQUIRE_ENGINE=ON` to make packaging fail if it is missing.
+
+### Building the package
+
+Same toolchain as the template (Debian/Ubuntu host, CMake ≥ 3.31,
+`crossbuild-essential-arm64`):
+
+```shell
+cmake --workflow --preset cp0-cross-package   # -> dist/ZeroTune_1.0.0_rev1_arm64.deb
+```
+
+Set `APP_MAINTAINER` in `cmake/cm0-package.cmake` (and the `TODO` fields in
+`app-builder.json`) before publishing to the app store.
+
+### Desktop simulator
+
+The template's SDL simulator works as before
+(`cmake --preset linux-x86-64 && cmake --build --preset linux-x86-64-dbg`).
+Run a mock engine next to it so you need neither a Cardputer nor a Spotify
+account:
+
+```shell
+python3 tools/mock_engine.py --port 3678 &         # starts in the pairing state
+curl -X POST localhost:3678/mock/approve           # "approve" the pairing
+./build/linux-x86-64/Debug/zerotune
+```
+
+### Tests
+
+```shell
+# Engine client against the mock engine
+python3 tools/mock_engine.py --port 3999 &
+g++ -std=c++17 -Isrc/spotify tests/engine_client_test.cpp src/spotify/*.cpp -lpthread -o /tmp/t && /tmp/t
+
+# Headless UI tour: real UI code + device LVGL config, scripted keys, PNG frames
+cmake -S tests/headless -B build/headless -G Ninja && cmake --build build/headless
+./build/headless/zerotune_headless --port 3999 --out build/frames
+```
+
+(The headless harness expects LVGL v9.5.0 and fmt 10.1.1 checked out under
+`.cache/lvgl` and `.cache/fmt`.)
+
+## Project layout (additions to the template)
+
+```text
+src/spotify/            engine client: HTTP over POSIX sockets, JSON, models, album-art cache
+src/view/player/        UI: shell (title/hint bars, tabs, key routing), screens, virtual list
+packaging/              engine.yml, engine launcher (audio card detection)
+cmake/templates/        systemd units, Debian maintainer scripts
+tools/build-engine.sh   pinned go-librespot cross build
+tools/mock_engine.py    fake go-librespot API for development and tests
+tests/                  engine client test, headless UI harness
+```
+
+## License
+
+ZeroTune: MIT (see `LICENSE`). Based on the CardputerZero application template
+by M5Stack (MIT). The bundled go-librespot engine is a separate program under
+its own license (GPL-3.0), shipped as `/usr/share/doc/zerotune/go-librespot-LICENSE`;
+its corresponding source is the commit recorded in `go-librespot-VERSION`
+(pinned in `tools/build-engine.sh`) at https://github.com/devgianlu/go-librespot.
+Icon font: Phosphor (MIT), see `assets/fonts/LICENSE.txt`.

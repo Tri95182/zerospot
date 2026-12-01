@@ -1,0 +1,86 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#include "screen.h"
+#include "ui_context.h"
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace view::widgets {
+class TitleBar;
+class Toast;
+enum class ToastTone;
+} // namespace view::widgets
+
+namespace player {
+
+enum class Tab { NowPlaying = 0, Library = 1, Search = 2, Queue = 3 };
+constexpr int kTabCount = 4;
+
+// The root of the UI: title bar, content area, hint bar and toasts. Owns the
+// four section tabs, a stack of pushed screens (track lists) and the pairing
+// overlay that covers everything until the engine is signed in.
+class Shell {
+public:
+    explicit Shell(UiContext& ctx);
+    ~Shell();
+
+    Shell(const Shell&) = delete;
+    Shell& operator=(const Shell&) = delete;
+
+    void build();
+    lv_obj_t* root() const { return root_; }
+
+    void switch_tab(Tab tab);
+    Tab current_tab() const { return tab_; }
+    void push(std::unique_ptr<Screen> screen);
+    void pop();
+    bool has_pushed() const { return !stack_.empty(); }
+
+    void toast(const std::string& message, bool error = false, uint32_t duration_ms = 1800);
+    void refresh_chrome();
+
+    // Key entry point (from the platform key router). Returns true if used.
+    bool handle_key(uint32_t key, bool long_pressed);
+    void handle_key_release(uint32_t key);
+
+private:
+    Screen* visible_screen() const;
+    Screen& tab_screen(Tab tab);
+    void show_visible();
+    void update_overlay();
+    void on_timer();
+    bool handle_global_key(uint32_t key, Screen* screen);
+    static void timer_cb(lv_timer_t* timer);
+
+    UiContext& ctx_;
+    lv_obj_t* root_{nullptr};
+    lv_obj_t* content_{nullptr};
+    lv_obj_t* hint_label_{nullptr};
+    lv_obj_t* tab_dots_{nullptr};
+    std::array<lv_obj_t*, kTabCount> dots_{};
+    std::unique_ptr<view::widgets::TitleBar> title_bar_;
+    std::unique_ptr<view::widgets::Toast> toast_;
+    std::array<std::unique_ptr<Screen>, kTabCount> tabs_;
+    std::vector<std::unique_ptr<Screen>> stack_;
+    std::unique_ptr<Screen> overlay_;
+    Tab tab_{Tab::NowPlaying};
+    lv_timer_t* timer_{nullptr};
+    uint64_t seen_generation_{0};
+    uint32_t tick_count_{0};
+    bool overlay_active_{true};
+    bool was_ready_{false};
+    bool exit_armed_{false};
+    std::string last_title_;
+    std::string last_hints_;
+};
+
+} // namespace player

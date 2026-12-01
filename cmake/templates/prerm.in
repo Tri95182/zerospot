@@ -1,0 +1,7 @@
+#!/bin/sh
+# @APP_DISPLAY_NAME@: stop the Spotify engine before removal.
+set -e
+if [ "$1" = "remove" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl disable --now zerotune-engine.service >/dev/null 2>&1 || true
+fi
+exit 0

@@ -1,0 +1,134 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#include "http_client.h"
+#include "json.h"
+#include "models.h"
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+
+namespace spotify {
+
+uint64_t monotonic_ms();
+
+// Asynchronous client for the go-librespot daemon API.
+//
+// Two background threads do all network I/O:
+//  * the poller keeps EngineState / PlayerStatus / PairingInfo fresh, and
+//  * the command worker runs user actions and list fetches in order.
+// Completion callbacks are queued and executed on the UI thread by pump(),
+// so callers never touch LVGL from a worker thread.
+class EngineClient {
+public:
+    using PageCallback = std::function<void(const Page&)>;
+    using DoneCallback = std::function<void(const HttpResponse&)>;
+    using BoolCallback = std::function<void(bool ok, bool value)>;
+
+    EngineClient(std::string host, uint16_t port);
+    ~EngineClient();
+
+    EngineClient(const EngineClient&) = delete;
+    EngineClient& operator=(const EngineClient&) = delete;
+
+    void start();
+    void stop();
+
+    // UI thread: run completed callbacks. Call from an LVGL timer.
+    void pump();
+
+    // UI-thread snapshots, updated by pump().
+    EngineState state() const { return state_; }
+    const PlayerStatus& status() const { return status_; }
+    const PairingInfo& pairing() const { return pairing_; }
+    const std::string& last_error() const { return last_error_; }
+    uint64_t status_generation() const { return status_generation_; }
+
+    // Estimated playback position, interpolated between status polls.
+    int64_t estimated_position_ms() const;
+
+    // Ask the poller to refresh soon (after a command).
+    void poke();
+
+    // --- Browsing -----------------------------------------------------------
+    void library_playlists(int offset, int limit, PageCallback done);
+    void library_albums(int offset, int limit, PageCallback done);
+    void library_artists(int offset, int limit, PageCallback done);
+    void context_tracks(const std::string& uri, PageCallback done);
+    void search(SearchType type, const std::string& query, int offset, int limit, PageCallback done);
+    void queue(PageCallback done);
+
+    // --- Playback -----------------------------------------------------------
+    void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});
+    void play_pause();
+    void next(const std::string& uri = "");
+    void prev();
+    void seek(int64_t position_ms, bool relative);
+    void set_volume(int volume, bool relative);
+    void set_shuffle(bool enabled);
+    void set_repeat(bool context, bool track);
+    void add_to_queue(const std::string& uri, DoneCallback done = {});
+
+    // --- Library edits --------------------------------------------------------
+    void is_liked(const std::string& track_uri, BoolCallback done);
+    void set_liked(const std::string& track_uri, bool liked, BoolCallback done);
+
+    // Optimistic local updates so the UI reacts before the next poll.
+    void apply_local_paused(bool paused);
+    void apply_local_volume(int volume);
+
+    // Parsers exposed for tests.
+    static PlayerStatus parse_status(const json::Value& root);
+    static Track parse_track(const json::Value& value);
+    static Page parse_list(const HttpResponse& response, ItemKind default_kind);
+    static Page parse_context_tracks(const HttpResponse& response);
+    static Page parse_queue(const HttpResponse& response);
+
+private:
+    using Job = std::function<void()>;
+
+    void poller_loop();
+    void worker_loop();
+    void enqueue_job(Job job);
+    void post(std::function<void()> callback);
+    void post_command(const std::string& path, const std::string& body, DoneCallback done = {});
+    void fetch_page(const std::string& path, ItemKind kind, PageCallback done);
+    void mark_local_change();
+
+    HttpClient http_;
+
+    std::thread poller_;
+    std::thread worker_;
+    std::atomic<bool> running_{false};
+
+    std::mutex poll_mutex_;
+    std::condition_variable poll_cv_;
+    bool poke_requested_{false};
+
+    std::mutex job_mutex_;
+    std::condition_variable job_cv_;
+    std::deque<Job> jobs_;
+
+    std::mutex done_mutex_;
+    std::deque<std::function<void()>> completed_;
+
+    // UI-thread state
+    EngineState state_{EngineState::Unreachable};
+    PlayerStatus status_;
+    PairingInfo pairing_;
+    std::string last_error_;
+    uint64_t status_generation_{0};
+    uint64_t last_local_change_ms_{0};
+};
+
+} // namespace spotify
