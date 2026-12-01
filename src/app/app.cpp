@@ -11,6 +11,7 @@
 #include "asset_manager.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "soloist_client.h"
 #include "linux_input.h"
 #include "logger.h"
 #include "shell.h"
@@ -195,6 +196,12 @@ int Application::run() {
     // The Spotify engine (go-librespot) runs as its own service; music keeps
     // playing after this UI exits.
     spotify::EngineClient engine(config.engine_host, static_cast<uint16_t>(config.engine_port));
+    spotify::SoloistClient soloist("127.0.0.1", static_cast<uint16_t>(config.soloist_port));
+    if (config.playback == "soloist") {
+        engine.use_soloist(&soloist);
+        soloist.start();
+        LOG_INFO("playback through Spotify Soloist on port {}", config.soloist_port);
+    }
     engine.start();
     spotify::ArtCache art;
     if (config.album_art) {
@@ -232,6 +239,7 @@ int Application::run() {
         lv_observer_remove(quit_observer);
     }
     engine.stop();
+    soloist.stop();
     art.stop();
     return 0;
 }

@@ -6,9 +6,11 @@
 #
 # Full option list: https://github.com/devgianlu/go-librespot (config_schema.json)
 
-# Name and icon this Cardputer shows in the Spotify apps' device picker.
-device_name: Cardputer Zero
-device_type: speaker
+# go-librespot provides sign-in, library and search. With playback through
+# Spotify Soloist (the default), Soloist is the speaker you pick in Spotify
+# ("Cardputer Zero"); this one shows up separately, so give it a clear name.
+device_name: Cardputer Zero (library)
+device_type: computer
 
 log_level: info
 log_disable_timestamp: true

@@ -56,6 +56,8 @@ public:
         switch (ctx_.engine.state()) {
             case EngineState::NeedsPairing: return "Link Spotify";
             case EngineState::LoggingIn: return "Connecting";
+            case EngineState::PlaybackOffline: return "Playback setup";
+            case EngineState::PlaybackNeedsConnect: return "Connect Soloist";
             default: return "ZeroTune";
         }
     }
@@ -90,7 +92,20 @@ public:
             return;
         }
 
-        if (state == EngineState::Unreachable) {
+        if (state == EngineState::PlaybackOffline) {
+            lv_label_set_text(wait_icon_, view::ICON_WARNING);
+            lv_label_set_text(wait_title_, "Starting Spotify Soloist\xE2\x80\xA6");
+            lv_label_set_text(wait_detail_,
+                              "First time? Add your Soloist API key:\n"
+                              "sudo zerotune-soloist set-key");
+        } else if (state == EngineState::PlaybackNeedsConnect) {
+            lv_label_set_text(wait_icon_, view::ICON_LINK);
+            lv_label_set_text(wait_title_, "Pick this Cardputer in Spotify");
+            lv_label_set_text(wait_detail_,
+                              "Open Spotify on a phone on this Wi-Fi,\n"
+                              "tap the devices icon, pick \"Cardputer Zero\".\n"
+                              "Only needed once.");
+        } else if (state == EngineState::Unreachable) {
             lv_label_set_text(wait_icon_, view::ICON_WARNING);
             lv_label_set_text(wait_title_, "Starting the Spotify engine\xE2\x80\xA6");
             lv_label_set_text(wait_detail_,
@@ -174,23 +189,23 @@ protected:
         wait_box_ = make_box(root, 0, 0, kWidth, kContentH);
         // Spinner ring with the state icon in the middle.
         lv_obj_t* spinner = lv_spinner_create(wait_box_);
-        lv_obj_set_size(spinner, 50, 50);
+        lv_obj_set_size(spinner, 44, 44);
         lv_spinner_set_anim_params(spinner, 1400, 240);
         lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
         lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
         lv_obj_set_style_arc_color(spinner, lv_color_hex(colors::kElevated), LV_PART_MAIN);
         lv_obj_set_style_arc_color(spinner, lv_color_hex(colors::kAccent), LV_PART_INDICATOR);
-        lv_obj_align(spinner, LV_ALIGN_TOP_MID, 0, 8);
-        wait_icon_ = make_label(wait_box_, f.icon_large, colors::kAccent, view::ICON_LINK, LV_LABEL_LONG_CLIP);
+        lv_obj_align(spinner, LV_ALIGN_TOP_MID, 0, 4);
+        wait_icon_ = make_label(wait_box_, f.icon, colors::kAccent, view::ICON_LINK, LV_LABEL_LONG_CLIP);
         lv_obj_align_to(wait_icon_, spinner, LV_ALIGN_CENTER, 0, 0);
         wait_title_ = make_label(wait_box_, f.body, colors::kText, "", LV_LABEL_LONG_CLIP);
         lv_obj_set_width(wait_title_, kWidth - 20);
         lv_obj_set_style_text_align(wait_title_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(wait_title_, LV_ALIGN_TOP_MID, 0, 66);
+        lv_obj_align(wait_title_, LV_ALIGN_TOP_MID, 0, 54);
         wait_detail_ = make_label(wait_box_, f.small, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
         lv_obj_set_width(wait_detail_, kWidth - 30);
         lv_obj_set_style_text_align(wait_detail_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(wait_detail_, LV_ALIGN_TOP_MID, 0, 88);
+        lv_obj_align(wait_detail_, LV_ALIGN_TOP_MID, 0, 76);
 
         on_status();
     }

@@ -16,6 +16,11 @@ struct ApplicationConfig {
     // [engine] where the go-librespot daemon API listens.
     std::string engine_host = "127.0.0.1";
     int engine_port = 3678;
+    // Who plays the audio: "soloist" (Spotify Soloist, official) or
+    // "librespot" (go-librespot plays too). go-librespot always provides
+    // login, library and search.
+    std::string playback = "soloist";
+    int soloist_port = 9878;
 
     // [ui]
     bool album_art = true; // download covers with the system curl binary

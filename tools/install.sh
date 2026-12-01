@@ -67,6 +67,42 @@ systemctl is-enabled zerotune-engine.service
 journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
     sudo journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min"
 
+section "Spotify Soloist (playback)"
+if command -v zerotune-soloist >/dev/null 2>&1; then
+    sudo zerotune-soloist status 2>/dev/null || zerotune-soloist status
+fi
+journalctl -u zerotune-soloist.service -n 20 --no-pager --since "-3min" 2>/dev/null ||
+    sudo journalctl -u zerotune-soloist.service -n 20 --no-pager --since "-3min"
+python3 - <<'PY' 2>/dev/null || echo "Soloist API: not reachable"
+import base64, json, os, socket
+s = socket.create_connection(("127.0.0.1", 9878), timeout=3)
+key = base64.b64encode(os.urandom(16))
+s.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1:9878\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+          b"Sec-WebSocket-Key: " + key + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")
+buf = b""
+while b"\r\n\r\n" not in buf:
+    buf += s.recv(1)
+def frame():
+    h = s.recv(2)
+    n = h[1] & 0x7F
+    if n == 126:
+        n = int.from_bytes(s.recv(2), "big")
+    elif n == 127:
+        n = int.from_bytes(s.recv(8), "big")
+    data = b""
+    while len(data) < n:
+        data += s.recv(n - len(data))
+    return json.loads(data)
+auth = frame()
+print("Soloist API: logged_in=%s active=%s device=%r" % (auth.get("logged_in"), auth.get("is_active"), auth.get("device_name")))
+if auth.get("logged_in"):
+    st = frame()
+    item = (st.get("item") or {}).get("decorations", {}).get("identity", {}).get("name")
+    print("Soloist playback: %s, volume %s, track %r" % (st.get("status"), st.get("volume"), item))
+else:
+    print(">>> Link it: open Spotify on your phone (same Wi-Fi), tap the devices icon, pick %r." % auth.get("device_name"))
+PY
+
 section "Sound cards"
 cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"
 ls /etc/asound.conf 2>/dev/null && echo "(system ALSA config present)"

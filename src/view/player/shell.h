@@ -80,6 +80,7 @@ private:
     bool was_ready_{false};
     bool exit_armed_{false};
     int volume_before_mute_{-1};
+    uint64_t seen_soloist_errors_{0};
     std::string last_title_;
     std::string last_hints_;
 };

@@ -39,10 +39,18 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
  └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-* The **engine** is go-librespot running as a sandboxed systemd service. It
-  logs in to Spotify, streams and decodes audio and plays it through ALSA. Music
-  keeps playing when you close the UI, and the Cardputer also appears as a
-  Spotify Connect speaker in your other Spotify apps.
+* **Playback** is [Spotify Soloist](https://developer.spotify.com/documentation/soloist),
+  Spotify's official Linux client (`zerotune-soloist.service`). It plays through
+  the MIT-licensed Pulse-to-ALSA shim from
+  [alsa_soloist_connect](https://github.com/foonerd/alsa_soloist_connect)
+  straight into the ES8389 codec, so no PulseAudio/PipeWire is needed. Music
+  keeps playing when you close the UI, and "Cardputer Zero" is a Spotify
+  Connect speaker in your other Spotify apps. Soloist may not be redistributed,
+  so the device downloads it from Spotify and a timer keeps it current
+  (builds expire after 90 days).
+* **Sign-in, library and search** come from go-librespot (`zerotune-engine.service`),
+  which shows up in Spotify as "Cardputer Zero (library)". Set
+  `playback=librespot` in `zerotune.conf` to let go-librespot play as well.
 * The **UI** talks to the engine's local HTTP API (`127.0.0.1:3678`) from two
   background threads, so the screen never blocks on the network.
 * Library, search and track lists come from go-librespot's internal-API
@@ -78,14 +86,26 @@ Or manually:
    ```
 
    Installing enables and starts `zerotune-engine.service`.
-3. Open **ZeroTune** from the launcher.
+3. Create a **Spotify Soloist API key** (Premium account) at
+   https://developer.spotify.com/dashboard/soloist and store it on the device:
+
+   ```shell
+   sudo zerotune-soloist set-key      # asks for the key; it is not echoed
+   ```
+
+   This also downloads Soloist from Spotify if it isn't there yet.
+4. Open **ZeroTune** from the launcher.
 
 ## First run: link your Spotify account
 
-ZeroTune shows a QR code and a short code. On any phone or computer, scan the
-code (or open **spotify.com/pair**), sign in and approve. The Cardputer
-picks it up within a second or two and stores the credentials; you only do this
-once. After that the Cardputer needs no other device.
+Two one-time steps, both shown on screen:
+
+1. **Library sign-in:** ZeroTune shows a QR code and a short code. On any
+   phone or computer, scan it (or open **spotify.com/pair**), sign in and approve.
+2. **Playback:** open Spotify on a phone on the same Wi-Fi, tap the devices icon
+   and pick **"Cardputer Zero"**. That links Soloist to your account.
+
+Both are remembered; after that the Cardputer needs no other device.
 
 To sign out / link a different account:
 
@@ -159,6 +179,11 @@ sudo systemctl start zerotune-engine
 ```
 
 ## Troubleshooting
+
+* **"Starting Spotify Soloist…" stays on screen:** `zerotune-soloist status`
+  (with `sudo` to check the key), `journalctl -u zerotune-soloist -e`. Set the
+  key with `sudo zerotune-soloist set-key`; fetch a new build with
+  `sudo zerotune-soloist update`.
 
 * **"Starting the Spotify engine…" stays on screen:**
   `systemctl status zerotune-engine` and `journalctl -u zerotune-engine -e`.
@@ -250,4 +275,7 @@ by M5Stack (MIT). The bundled go-librespot engine is a separate program under
 its own license (GPL-3.0), shipped as `/usr/share/doc/zerotune/go-librespot-LICENSE`;
 its corresponding source is the commit recorded in `go-librespot-VERSION`
 (pinned in `tools/build-engine.sh`) at https://github.com/devgianlu/go-librespot.
+Spotify Soloist is not included: it is downloaded from Spotify on the device
+and is subject to Spotify's terms. The Soloist Pulse-to-ALSA shim is MIT
+(`/usr/share/doc/zerotune/soloist-shim-LICENSE`).
 Icon font: Phosphor (MIT), see `assets/fonts/LICENSE.txt`.

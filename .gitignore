@@ -157,4 +157,5 @@ TODO
 /third_party/go-librespot/LICENSE
 /third_party/go-librespot/VERSION
 /third_party/go-librespot/DEPENDS
+/third_party/soloist-shim/
 __pycache__/

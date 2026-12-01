@@ -216,6 +216,16 @@ void Shell::on_timer() {
         refresh_chrome();
     }
 
+    // Surface errors Spotify Soloist reports for our commands.
+    if (const spotify::SoloistState* soloist = ctx_.engine.soloist_state()) {
+        if (soloist->error_count != seen_soloist_errors_) {
+            if (soloist->error_count > seen_soloist_errors_ && !soloist->last_error.empty()) {
+                toast("Soloist: " + soloist->last_error, true, 2500);
+            }
+            seen_soloist_errors_ = soloist->error_count;
+        }
+    }
+
     if (++tick_count_ % 2 == 0) {
         Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
         if (screen) screen->on_tick();

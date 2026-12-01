@@ -27,6 +27,8 @@ enum class EngineState {
     Unreachable,  // the engine service is not answering on localhost
     NeedsPairing, // waiting for the user to approve the device code
     LoggingIn,    // credentials exist (or zeroconf), session not up yet
+    PlaybackOffline,      // Soloist mode: the Soloist service is not running
+    PlaybackNeedsConnect, // Soloist mode: Soloist is not linked to the account yet
     Ready,        // logged in to Spotify
 };
 

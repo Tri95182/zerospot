@@ -109,6 +109,20 @@ bool load_application_config(const std::string& path,
                 return false;
             }
             config.engine_port = port;
+        } else if (section == "engine" && key == "playback") {
+            const std::string mode = lowercase(value);
+            if (mode != "soloist" && mode != "librespot") {
+                error = "playback must be soloist or librespot at line " + std::to_string(line_number);
+                return false;
+            }
+            config.playback = mode;
+        } else if (section == "engine" && key == "soloist_port") {
+            const int port = std::atoi(value.c_str());
+            if (port <= 0 || port > 65535) {
+                error = "invalid soloist_port at line " + std::to_string(line_number);
+                return false;
+            }
+            config.soloist_port = port;
         } else if (section == "ui" && key == "album_art") {
             if (!parse_bool(value, config.album_art)) {
                 error = "invalid album_art value at line " + std::to_string(line_number);

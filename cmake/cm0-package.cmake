@@ -80,6 +80,47 @@ elseif(NOT USE_DESKTOP)
     message(WARNING "go-librespot engine not found at ${ZEROTUNE_ENGINE_BINARY}: the package will not "
                     "play music until go-librespot is installed (tools/build-engine.sh).")
 endif()
+# Spotify Soloist (official playback client): downloaded on the device by
+# zerotune-soloist (not redistributable); we ship the launcher, the manager,
+# the systemd units and the MIT Pulse-to-ALSA shim it plays through.
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist-launch.sh"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
+    RENAME "zerotune-soloist-launch"
+)
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist.sh"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    RENAME "zerotune-soloist"
+)
+set(ZEROTUNE_SOLOIST_SHIM "${CMAKE_CURRENT_SOURCE_DIR}/third_party/soloist-shim/libpulse.so.0"
+    CACHE FILEPATH "Pulse-to-ALSA shim (libpulse.so.0) for Spotify Soloist")
+if(EXISTS "${ZEROTUNE_SOLOIST_SHIM}")
+    message(STATUS "Bundling Soloist ALSA shim: ${ZEROTUNE_SOLOIST_SHIM}")
+    install(FILES "${ZEROTUNE_SOLOIST_SHIM}"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}/soloist-shim"
+    )
+    get_filename_component(ZEROTUNE_SHIM_DIR "${ZEROTUNE_SOLOIST_SHIM}" DIRECTORY)
+    foreach(shim_note IN ITEMS LICENSE VERSION)
+        if(EXISTS "${ZEROTUNE_SHIM_DIR}/${shim_note}")
+            install(FILES "${ZEROTUNE_SHIM_DIR}/${shim_note}"
+                DESTINATION "${CMAKE_INSTALL_DOCDIR}"
+                RENAME "soloist-shim-${shim_note}"
+            )
+        endif()
+    endforeach()
+elseif(ZEROTUNE_REQUIRE_ENGINE)
+    message(FATAL_ERROR "Soloist shim not found at ${ZEROTUNE_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
+endif()
+foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer)
+    configure_file(
+        "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
+        "${APP_GENERATED_DIR}/${soloist_unit}"
+        @ONLY
+    )
+    install(FILES "${APP_GENERATED_DIR}/${soloist_unit}"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
+    )
+endforeach()
+
 configure_file(
     "${CMAKE_CURRENT_LIST_DIR}/templates/zerotune-engine.service.in"
     "${APP_GENERATED_DIR}/zerotune-engine.service"

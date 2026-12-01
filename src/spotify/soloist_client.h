@@ -1,0 +1,106 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#include "json.h"
+#include "models.h"
+#include "ws_client.h"
+
+#include <atomic>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace spotify {
+
+// State of the Spotify Soloist daemon, built from its WebSocket events.
+struct SoloistState {
+    bool connected{false};   // the WebSocket is up (daemon running)
+    bool logged_in{false};
+    bool is_active{false};   // Soloist is the account's active Connect device
+    std::string device_name;
+    std::string status{"idle"}; // idle | playing | paused | buffering
+    bool has_item{false};
+    Track item;
+    std::string context_uri;
+    std::string context_name;
+    int64_t anchor_position_ms{0};
+    int64_t anchor_timestamp_ms{0}; // Unix epoch ms
+    double speed{0.0};
+    int volume{0};               // 0..100
+    bool shuffle{false};
+    std::string repeat{"off"};   // off | context | track
+    std::vector<ListItem> upcoming;
+    bool queue_known{false};
+    std::string last_error;
+    uint64_t error_count{0};  // increments on every `error` event
+    uint64_t generation{0};
+};
+
+// Client for the Spotify Soloist local WebSocket API
+// (developer.spotify.com/documentation/soloist/reference/websocket-api).
+// A background thread keeps the connection alive and reconnects; state
+// snapshots are published to the UI thread through pump().
+class SoloistClient {
+public:
+    SoloistClient(std::string host, uint16_t port);
+    ~SoloistClient();
+
+    SoloistClient(const SoloistClient&) = delete;
+    SoloistClient& operator=(const SoloistClient&) = delete;
+
+    void start();
+    void stop();
+
+    // UI thread: copies the latest state if it changed. Returns true then.
+    bool pump();
+    const SoloistState& state() const { return state_; }
+    int64_t position_ms() const;
+
+    // Commands (any thread). They return false if not connected.
+    bool play(const std::string& uri = "");
+    bool pause();
+    bool skip_next();
+    bool skip_prev();
+    bool seek(int64_t position_ms);
+    bool set_volume(int volume);
+    bool set_shuffle(bool enabled);
+    bool set_repeat(const std::string& mode); // off | context | track
+    bool add_to_queue(const std::string& track_uri);
+    bool activate();
+    bool request_queue(int limit = 50);
+
+    // Optimistic local updates for snappy UI.
+    void apply_local_status(const std::string& status);
+    void apply_local_volume(int volume);
+    void apply_local_position(int64_t position_ms);
+
+    // Exposed for tests.
+    static Track parse_entity(const json::Value& entity);
+    static void apply_event(SoloistState& state, const json::Value& event);
+
+private:
+    void loop();
+    bool send_command(json::Value command);
+
+    std::string host_;
+    uint16_t port_;
+    WsClient ws_;
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+
+    std::mutex mutex_;
+    SoloistState shared_;      // written by the reader thread
+    SoloistState state_;       // UI-thread copy
+    uint64_t seen_generation_{~0ULL};
+};
+
+int64_t unix_time_ms();
+
+} // namespace spotify

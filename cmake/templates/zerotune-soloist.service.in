@@ -1,0 +1,35 @@
+[Unit]
+Description=@APP_DISPLAY_NAME@ playback (Spotify Soloist)
+Documentation=https://developer.spotify.com/documentation/soloist
+Wants=network-online.target
+After=network-online.target sound.target
+# A failure (e.g. an expired build, exit code 10) triggers a Soloist update.
+OnFailure=zerotune-soloist-update.service
+
+[Service]
+Type=simple
+# API key and settings, written by `sudo zerotune-soloist set-key` (root only).
+EnvironmentFile=-/etc/zerotune/soloist.env
+# Skipped (not failed) until Soloist is downloaded and a key is set.
+ExecCondition=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch --check
+ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=10
+
+DynamicUser=yes
+SupplementaryGroups=audio
+StateDirectory=zerotune-soloist
+StateDirectoryMode=0700
+CacheDirectory=zerotune-soloist
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryHigh=200M
+
+[Install]
+WantedBy=multi-user.target

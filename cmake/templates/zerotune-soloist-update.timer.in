@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep Spotify Soloist current (builds expire after 90 days)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=3d
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

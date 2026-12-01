@@ -1,8 +1,10 @@
 # ZeroTune — notes for Claude Code
 
 ZeroTune is a native Spotify player for the M5Stack CardputerZero: a C++17/LVGL
-UI (`src/view/player`, `src/spotify`) driving a bundled go-librespot engine
-over its localhost HTTP API (`127.0.0.1:3678`). Read `README.md` for the
+UI (`src/view/player`, `src/spotify`). Playback goes through Spotify Soloist
+(official client, WebSocket API on `127.0.0.1:9878`, `zerotune-soloist.service`,
+plays via the bundled Pulse-to-ALSA shim). Sign-in, library and search come
+from a bundled go-librespot (HTTP API on `127.0.0.1:3678`, `zerotune-engine.service`). Read `README.md` for the
 architecture, controls and configuration.
 
 ## The test device
@@ -14,7 +16,8 @@ architecture, controls and configuration.
 | RAM | ~352 MB total, ~100–140 MB available: watch memory use |
 | Sound | card 0 `vc4hdmi` (HDMI, not used), card 1 `ES8389Audio` (speaker / 3.5 mm jack). The launcher picks `plughw:CARD=ES8389Audio` |
 | Keyboard | evdev device `tca8418c`. Arrow legends on F/Z/X/C, media keys on Q/W/E/A/S/D (Fn layer), OK = Enter, DEL = Backspace, side TAB button |
-| Engine service | `zerotune-engine.service` (systemd DynamicUser), state in `/var/lib/private/zerotune`, cache in `/var/cache/private/zerotune` |
+| Engine service | `zerotune-engine.service` (go-librespot, DynamicUser), state in `/var/lib/private/zerotune`, cache in `/var/cache/private/zerotune` |
+| Soloist | `zerotune-soloist.service` (DynamicUser), binary `/opt/zerotune/soloist/soloist` (downloaded by `zerotune-soloist update`, timer `zerotune-soloist-update.timer`), key in `/etc/zerotune/soloist.env` (root, 0600), state `/var/lib/private/zerotune-soloist` |
 
 The development PC is Windows (PowerShell). Use `ssh -o BatchMode=yes` so a
 missing key fails instead of waiting for a password prompt.
@@ -37,6 +40,9 @@ missing key fails instead of waiting for a password prompt.
    - `journalctl -u zerotune-engine -n 50 --no-pager`
    - `systemctl status zerotune-engine --no-pager`
    - `curl -s localhost:3678/status`, `curl -s localhost:3678/auth/code`
+   - `sudo zerotune-soloist status`, `journalctl -u zerotune-soloist -n 50 --no-pager`
+   - Soloist's own CLI: `/opt/zerotune/soloist/soloist ctl status` may need its
+     data dir; the health report (`zerotune-update --check`) probes the WebSocket.
    - `cat /var/lib/private/zerotune/config.yml` (needs sudo)
    - `free -m`, `aplay -l`
    - Run the UI from a shell only if the launcher is not using the screen;
@@ -51,12 +57,18 @@ missing key fails instead of waiting for a password prompt.
   $XDG_CONFIG_HOME nor $HOME are defined" (DynamicUser has no HOME).
 - Bug fixed in build ci7 (`82f3118`): rebuilt packages kept the same version,
   so apt didn't install them; now `--reinstall` and unique CI revisions.
-- NOT yet verified on device: engine running with the HOME fix, Spotify
+- go-librespot: sign-in and library work on the device, but Spotify refuses
+  its audio, so playback moved to Spotify Soloist (WebSocket client in
+  `src/spotify/soloist_client.*`, mocked by `tools/mock_engine.py --soloist-port`).
+- NOT yet verified on device: Soloist download/start with the shim, Soloist
+  linking via the phone's device picker, memory with both daemons running, engine running with the HOME fix, Spotify
   pairing, audio output, the UI on the LCD, key mapping (arrows, media keys),
   album art (JPEG decode), memory headroom.
 
 ## Rules
 
+- Never type, print or store passwords or the Soloist API key (the user runs
+  `sudo zerotune-soloist set-key` themselves).
 - Never type or store passwords. The user approves the Spotify pairing
   (`/auth/code` URL / spotify.com/pair) on their phone; ask them to.
 - Ask the user before changing anything on the device outside ZeroTune

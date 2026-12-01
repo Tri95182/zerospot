@@ -63,6 +63,11 @@ void open_item(UiContext& ctx, const spotify::ListItem& item) {
 
 void play_item(UiContext& ctx, const spotify::ListItem& item) {
     if (item.uri.empty()) return;
+    if (item.kind == spotify::ItemKind::Liked && ctx.engine.soloist_mode()) {
+        // Soloist plays Liked Songs from the song list (see TrackListScreen).
+        open_item(ctx, item);
+        return;
+    }
     std::string uri = item.uri;
     if (item.kind == spotify::ItemKind::Liked) {
         const std::string user = ctx.engine.status().username;

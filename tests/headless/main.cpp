@@ -8,6 +8,7 @@
 #include "asset_manager.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
+#include "soloist_client.h"
 #include "linux_input.h"
 #include "shell.h"
 #include "theme.h"
@@ -143,11 +144,13 @@ void mock_post(int port, const char* path, const char* body) {
 
 int main(int argc, char** argv) {
     int port = 3999;
+    int soloist_port = 0;
     std::string scenario = "tour";
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
         else if (!std::strcmp(argv[i], "--scenario") && i + 1 < argc) scenario = argv[++i];
+        else if (!std::strcmp(argv[i], "--soloist-port") && i + 1 < argc) soloist_port = std::atoi(argv[++i]);
     }
     std::filesystem::create_directories(out_dir);
 
@@ -173,6 +176,11 @@ int main(int argc, char** argv) {
     std::printf("device fonts: %s\n", standard_font ? "Noto Sans CJK (FreeType)" : "Montserrat fallback");
 
     spotify::EngineClient engine("127.0.0.1", static_cast<uint16_t>(port));
+    spotify::SoloistClient soloist("127.0.0.1", static_cast<uint16_t>(soloist_port));
+    if (soloist_port) {
+        engine.use_soloist(&soloist);
+        soloist.start();
+    }
     engine.start();
     spotify::ArtCache art(out_dir + "/art");
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
@@ -202,7 +210,36 @@ int main(int argc, char** argv) {
     const uint64_t started = spotify::monotonic_ms();
     std::printf("scenario: %s\n", scenario.c_str());
 
-    if (scenario == "edge") {
+    if (scenario == "soloist") {
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        shot("soloist_needs_connect");
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        shot("soloist_library");
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1800);
+        for (int i = 0; i < 4; ++i) press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1200);
+        shot("soloist_track_list_playing");
+        press('1');
+        run_for(2200);
+        shot("soloist_now_playing");
+        press(' ');
+        run_for(800);
+        shot("soloist_paused");
+        press(' ');
+        press('4');
+        run_for(1200);
+        shot("soloist_queue");
+        press('2');
+        press(LV_KEY_HOME);
+        press('p'); // Liked Songs: opens the list under Soloist
+        run_for(1500);
+        shot("soloist_liked_list");
+    } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);
         // Open/close track lists faster than they load (callbacks must be dropped safely).
@@ -329,5 +366,6 @@ int main(int argc, char** argv) {
     platform::clear_global_key_listener(Router::on_key, &shell);
     platform::clear_key_release_listener(Router::on_release, &shell);
     engine.stop();
+    soloist.stop();
     return 0;
 }

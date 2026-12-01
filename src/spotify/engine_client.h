@@ -9,6 +9,7 @@
 #include "http_client.h"
 #include "json.h"
 #include "models.h"
+#include "soloist_client.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -47,8 +48,14 @@ public:
     // UI thread: run completed callbacks. Call from an LVGL timer.
     void pump();
 
+    // Use Spotify Soloist for playback (go-librespot keeps login, library,
+    // search, likes and track listings). Call before start(); not owned.
+    void use_soloist(SoloistClient* soloist) { soloist_ = soloist; }
+    bool soloist_mode() const { return soloist_ != nullptr; }
+    const SoloistState* soloist_state() const { return soloist_ ? &soloist_->state() : nullptr; }
+
     // UI-thread snapshots, updated by pump().
-    EngineState state() const { return state_; }
+    EngineState state() const;
     const PlayerStatus& status() const { return status_; }
     const PairingInfo& pairing() const { return pairing_; }
     const std::string& last_error() const { return last_error_; }
@@ -78,6 +85,15 @@ public:
     void set_shuffle(bool enabled);
     void set_repeat(bool context, bool track);
     void add_to_queue(const std::string& uri, DoneCallback done = {});
+    // Plays uris[index] within context_uri, continuing with the following
+    // entries. With Soloist (which cannot start a context at a given track,
+    // nor play Liked Songs as a context) this plays the track and queues the
+    // next few.
+    void play_from_list(const std::string& context_uri,
+                        const std::vector<std::string>& uris,
+                        size_t index,
+                        DoneCallback done = {},
+                        const std::string& context_name = "");
 
     // --- Library edits --------------------------------------------------------
     void is_liked(const std::string& track_uri, BoolCallback done);
@@ -104,6 +120,9 @@ private:
     void post_command(const std::string& path, const std::string& body, DoneCallback done = {});
     void fetch_page(const std::string& path, ItemKind kind, PageCallback done);
     void mark_local_change();
+    void merge_soloist();
+    void post_result(DoneCallback done, bool sent);
+    bool soloist_ready() const;
 
     HttpClient http_;
 
@@ -129,6 +148,11 @@ private:
     std::string last_error_;
     uint64_t status_generation_{0};
     uint64_t last_local_change_ms_{0};
+    SoloistClient* soloist_{nullptr};
+    // Soloist mode: the list a "track + queue" play came from, shown as the
+    // context while one of its songs plays (Soloist reports none).
+    std::string list_context_name_;
+    std::vector<std::string> list_context_uris_;
 };
 
 } // namespace spotify

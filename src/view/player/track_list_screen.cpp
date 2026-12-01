@@ -10,6 +10,10 @@
 #include "shell.h"
 #include "ui_const.h"
 
+#include <algorithm>
+#include <random>
+#include <vector>
+
 namespace player {
 namespace {
 
@@ -69,8 +73,10 @@ public:
 
     void on_status() override {
         const auto& status = ctx_.engine.status();
-        list_->set_playing_uri(status.has_track && status.context_uri == play_uri_ ? status.track.uri
-                                                                                    : std::string());
+        // Soloist plays a list as "track + queued followers", without a
+        // context, so mark any song of this list that is playing.
+        const bool from_here = status.context_uri == play_uri_ || ctx_.engine.soloist_mode();
+        list_->set_playing_uri(status.has_track && from_here ? status.track.uri : std::string());
     }
 
 protected:
@@ -163,13 +169,34 @@ private:
         auto& engine = ctx_.engine;
         Shell* shell = ctx_.shell;
         auto report = [shell](const spotify::HttpResponse& response) {
-            if (!response.ok()) shell->toast("Playback failed (HTTP " + std::to_string(response.status) + ")", true);
+            if (!response.ok()) {
+                shell->toast(response.status == 0 ? "Playback engine not connected"
+                                                  : "Playback failed (HTTP " + std::to_string(response.status) + ")",
+                             true);
+            }
         };
+        // Song URIs in list order (without the Play / Shuffle rows).
+        std::vector<std::string> uris;
+        size_t selected_index = 0;
+        for (const auto& row : list_->items()) {
+            if (row.kind != ItemKind::Track && row.kind != ItemKind::Episode) continue;
+            if (row.uri == item.uri) selected_index = uris.size();
+            uris.push_back(row.uri);
+        }
         if (item.kind == ItemKind::PlayAll || item.kind == ItemKind::Shuffle) {
             const bool shuffle = item.kind == ItemKind::Shuffle;
             // Shuffle must be set before play so the context starts on a random track.
             engine.set_shuffle(shuffle);
-            engine.play(play_uri_, "", report);
+            if (shuffle && engine.soloist_mode() && kind_ == ItemKind::Liked && !uris.empty()) {
+                // Soloist can't play Liked Songs as a context: queue a shuffled run.
+                std::vector<std::string> shuffled = uris;
+                std::shuffle(shuffled.begin(), shuffled.end(), std::mt19937(std::random_device{}()));
+                engine.play_from_list(play_uri_, shuffled, 0, report, name_);
+            } else if (shuffle) {
+                engine.play(play_uri_, "", report);
+            } else {
+                engine.play_from_list(play_uri_, uris, 0, report, name_);
+            }
             shell->toast(shuffle ? "Shuffling " + name_ : "Playing " + name_);
             return;
         }
@@ -177,7 +204,7 @@ private:
             shell->toast("Still loading this song");
             return;
         }
-        engine.play(play_uri_, item.uri, report);
+        engine.play_from_list(play_uri_, uris, selected_index, report, name_);
         shell->toast("Playing " + item.title, false, 1200);
     }
 

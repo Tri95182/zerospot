@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Spotify Soloist for @APP_DISPLAY_NAME@
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/zerotune-soloist update

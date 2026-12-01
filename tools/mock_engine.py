@@ -12,6 +12,10 @@ Extra endpoints for tests:
     POST /mock/approve       finish the device pairing flow
     POST /mock/state         {"state": "pairing"|"ready"|"logging_in"}
     POST /mock/search        {"enabled": false} to answer /search with 404
+    POST /mock/soloist       {"logged_in": true} link the mock Soloist
+
+With --soloist-port N it also runs a mock Spotify Soloist WebSocket API
+(developer.spotify.com/documentation/soloist/reference/websocket-api).
 """
 import argparse
 import json
@@ -296,6 +300,13 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/mock/state":
                 ST.mode = b.get("state", "ready")
                 return self.send_json(200, {})
+            if p == "/mock/soloist":
+                with SOLOIST.lock:
+                    SOLOIST.logged_in = bool(b.get("logged_in", True))
+                    SOLOIST.broadcast(SOLOIST.auth())
+                    if SOLOIST.logged_in:
+                        SOLOIST.broadcast(SOLOIST.snapshot())
+                return self.send_json(200, {})
             if p == "/mock/search":
                 ARGS.search_disabled = not b.get("enabled", True)
                 return self.send_json(200, {})
@@ -383,6 +394,258 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404)
 
 
+# ---------------------------------------------------------------------------
+# Mock Spotify Soloist (WebSocket API)
+# ---------------------------------------------------------------------------
+import base64
+import hashlib
+import socket
+import struct
+
+
+def find_track(uri):
+    t = SEARCHED.get(uri)
+    if t:
+        return t
+    for ts in CONTEXTS.values():
+        for t in ts:
+            if t["uri"] == uri:
+                return t
+    return None
+
+
+def entity(t, kind="track"):
+    if not t:
+        return {"uri": "", "entity_type": "unknown", "decorations": {}}
+    return {"uri": t["uri"], "entity_type": kind, "decorations": {
+        "identity": {"name": t["name"]},
+        "creators": [{"uri": "spotify:artist:x", "entity_type": "artist",
+                      "decorations": {"identity": {"name": a}}} for a in t["artist_names"]],
+        "parent": {"entity": {"uri": t["album_uri"], "entity_type": "album",
+                              "decorations": {"identity": {"name": t["album_name"]}}}},
+        "visual_identity": {"cover": []},
+        "playback": {"duration_ms": t["duration"]}}}
+
+
+class Soloist:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.clients = []
+        self.logged_in = False
+        self.active = False
+        self.status = "idle"
+        self.order = []
+        self.index = 0
+        self.queue = []
+        self.context_uri = ""
+        self.context_name = ""
+        self.position = 0
+        self.started = None
+        self.volume = 50
+        self.shuffle = False
+        self.repeat = "off"
+
+    def pos(self):
+        if self.status == "playing" and self.started is not None:
+            return self.position + int((time.time() - self.started) * 1000)
+        return self.position
+
+    def cur(self):
+        return self.order[self.index] if self.order else None
+
+    def snapshot(self):
+        return {"type": "playback_state", "status": self.status,
+                "item": entity(self.cur()),
+                "context": {"uri": self.context_uri, "entity_type": "playlist",
+                            "decorations": {"identity": {"name": self.context_name}}},
+                "position": self.position_obj(), "volume": self.volume, "is_active": self.active,
+                "options": {"shuffle": self.shuffle, "repeat": self.repeat, "playback_speed": 1.0, "modes": {}},
+                "available_actions": {}}
+
+    def position_obj(self):
+        return {"position_ms": self.pos(), "timestamp_ms": int(time.time() * 1000),
+                "speed": 1.0 if self.status == "playing" else 0.0}
+
+    def queue_event(self, limit=10):
+        up = [{"uid": t["uri"], "source": "queue", "item": entity(t)} for t in self.queue]
+        up += [{"uid": t["uri"], "source": "context", "item": entity(t)} for t in self.order[self.index + 1:]]
+        if limit:
+            up = up[:limit]
+        return {"type": "queue_changed", "previous": [], "upcoming": up}
+
+    def auth(self):
+        return {"type": "auth_state", "logged_in": self.logged_in, "is_active": self.active,
+                "device_name": "Cardputer Zero"}
+
+    def broadcast(self, *events):
+        for c in list(self.clients):
+            for e in events:
+                try:
+                    ws_send(c, e)
+                except OSError:
+                    self.clients.remove(c)
+
+    def command(self, conn, msg):
+        cmd = msg.get("command")
+        reply = lambda e: ws_send(conn, e)
+        with self.lock:
+            if cmd == "get_auth_state":
+                return reply(self.auth())
+            if not self.logged_in:
+                return reply({"type": "error", "message": "command requires authentication"})
+            if cmd == "get_state":
+                return reply(self.snapshot())
+            if cmd == "get_queue":
+                return reply(self.queue_event(msg.get("limit") or 0))
+            if cmd == "activate":
+                self.active = True
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast({"type": "device_changed", "is_active": True, "device_name": "Cardputer Zero"})
+            if cmd == "play":
+                uri = msg.get("uri")
+                if uri:
+                    if not self.active:
+                        # Real Soloist: accepted, but plays on the active device.
+                        return reply({"type": "command_result", "command": cmd})
+                    if ":collection" in uri:
+                        return reply({"type": "error", "message": "unsupported uri"})
+                    if ":track:" in uri:
+                        t = find_track(uri) or make_track(77)
+                        self.order, self.index, self.context_uri, self.context_name = [t], 0, "", ""
+                    else:
+                        tracks = context_for(uri)
+                        if self.shuffle:
+                            tracks = random.sample(tracks, len(tracks))
+                        self.order, self.index, self.context_uri = tracks, 0, uri
+                        self.context_name = next((n for n, o, l, f in PLAYLISTS if fake_id("p" + n) in uri), "Album")
+                    self.position = 0
+                if not self.order:
+                    return reply({"type": "error", "message": "nothing to play"})
+                self.status, self.started = "playing", time.time()
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast(self.snapshot(), self.queue_event())
+            if cmd == "pause":
+                self.position, self.status = self.pos(), "paused"
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast({"type": "playback_changed", "status": "paused"},
+                                      {"type": "position_sync", "position": self.position_obj()})
+            if cmd in ("skip_next", "skip_prev"):
+                if cmd == "skip_next" and self.queue:
+                    self.order.insert(self.index + 1, self.queue.pop(0))
+                self.index = max(0, min(len(self.order) - 1, self.index + (1 if cmd == "skip_next" else -1)))
+                self.position, self.started = 0, time.time()
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast({"type": "track_changed", "item": entity(self.cur())},
+                                      {"type": "position_sync", "position": self.position_obj()}, self.queue_event())
+            if cmd == "seek":
+                self.position, self.started = int(msg.get("position_ms", 0)), time.time()
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast({"type": "position_sync", "position": self.position_obj()})
+            if cmd == "set_volume":
+                self.volume = max(0, min(100, int(msg.get("volume", 0))))
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast({"type": "volume_changed", "volume": self.volume})
+            if cmd == "set_shuffle":
+                self.shuffle = bool(msg.get("enabled"))
+            elif cmd == "set_repeat_context":
+                self.repeat = "context" if msg.get("enabled") else ("track" if self.repeat == "track" else "off")
+            elif cmd == "set_repeat_track":
+                self.repeat = "track" if msg.get("enabled") else ("context" if self.repeat == "context" else "off")
+            elif cmd == "add_to_queue":
+                t = find_track(msg.get("uri", ""))
+                if not t:
+                    return reply({"type": "error", "message": "unknown track"})
+                self.queue.append(t)
+                reply({"type": "command_result", "command": cmd})
+                return self.broadcast(self.queue_event())
+            elif cmd != "deactivate":
+                return reply({"type": "error", "message": "unknown command " + str(cmd)})
+            reply({"type": "command_result", "command": cmd})
+            self.broadcast({"type": "options_changed",
+                            "options": {"shuffle": self.shuffle, "repeat": self.repeat, "playback_speed": 1.0, "modes": {}}})
+
+
+SOLOIST = Soloist()
+
+
+def ws_send(conn, obj):
+    data = json.dumps(obj).encode()
+    header = bytes([0x81])
+    n = len(data)
+    if n < 126:
+        header += bytes([n])
+    elif n < 65536:
+        header += bytes([126]) + struct.pack(">H", n)
+    else:
+        header += bytes([127]) + struct.pack(">Q", n)
+    conn.sendall(header + data)
+
+
+def ws_recv(conn):
+    def exact(n):
+        buf = b""
+        while len(buf) < n:
+            chunk = conn.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError
+            buf += chunk
+        return buf
+    b1, b2 = exact(2)
+    op, n = b1 & 0x0F, b2 & 0x7F
+    if n == 126:
+        n = struct.unpack(">H", exact(2))[0]
+    elif n == 127:
+        n = struct.unpack(">Q", exact(8))[0]
+    mask = exact(4) if b2 & 0x80 else b"\0\0\0\0"
+    payload = bytes(c ^ mask[i % 4] for i, c in enumerate(exact(n)))
+    return op, payload
+
+
+def soloist_client(conn):
+    try:
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += conn.recv(1024)
+        key = [l.split(b":", 1)[1].strip() for l in req.split(b"\r\n") if l.lower().startswith(b"sec-websocket-key")][0]
+        accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+        with SOLOIST.lock:
+            SOLOIST.clients.append(conn)
+            ws_send(conn, SOLOIST.auth())
+            if SOLOIST.logged_in:
+                ws_send(conn, SOLOIST.snapshot())
+        while True:
+            op, payload = ws_recv(conn)
+            if op == 8:
+                break
+            if op == 9:
+                continue
+            try:
+                msg = json.loads(payload)
+            except ValueError:
+                ws_send(conn, {"type": "error", "message": "malformed JSON"})
+                continue
+            SOLOIST.command(conn, msg)
+    except (OSError, ConnectionError, IndexError):
+        pass
+    finally:
+        with SOLOIST.lock:
+            if conn in SOLOIST.clients:
+                SOLOIST.clients.remove(conn)
+        conn.close()
+
+
+def soloist_server(port):
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", port))
+    srv.listen(8)
+    while True:
+        conn, _ = srv.accept()
+        threading.Thread(target=soloist_client, args=(conn,), daemon=True).start()
+
+
 def main():
     global ST, ARGS
     ap = argparse.ArgumentParser()
@@ -390,8 +653,12 @@ def main():
     ap.add_argument("--start-state", default="pairing", choices=["pairing", "logging_in", "ready"])
     ap.add_argument("--search-disabled", action="store_true")
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--soloist-port", type=int, default=0)
     ARGS = ap.parse_args()
     ST = State(ARGS.start_state)
+    if ARGS.soloist_port:
+        threading.Thread(target=soloist_server, args=(ARGS.soloist_port,), daemon=True).start()
+        print("mock Soloist WebSocket on 127.0.0.1:%d" % ARGS.soloist_port, flush=True)
     srv = ThreadingHTTPServer(("127.0.0.1", ARGS.port), Handler)
     print("mock go-librespot on 127.0.0.1:%d (state=%s)" % (ARGS.port, ARGS.start_state), flush=True)
     srv.serve_forever()

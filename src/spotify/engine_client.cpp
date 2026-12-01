@@ -170,9 +170,63 @@ void EngineClient::pump() {
     for (auto& callback : ready) {
         callback();
     }
+    if (soloist_ && soloist_->pump()) {
+        merge_soloist();
+        ++status_generation_;
+    }
+}
+
+EngineState EngineClient::state() const {
+    if (state_ != EngineState::Ready || !soloist_) {
+        return state_;
+    }
+    const SoloistState& s = soloist_->state();
+    if (!s.connected) return EngineState::PlaybackOffline;
+    if (!s.logged_in) return EngineState::PlaybackNeedsConnect;
+    return EngineState::Ready;
+}
+
+bool EngineClient::soloist_ready() const {
+    return soloist_ && soloist_->state().connected && soloist_->state().logged_in;
+}
+
+void EngineClient::merge_soloist() {
+    if (!soloist_) return;
+    const SoloistState& s = soloist_->state();
+    status_.has_track = s.has_item;
+    status_.track = s.item;
+    status_.track.position_ms = soloist_->position_ms();
+    status_.received_at_ms = monotonic_ms();
+    status_.buffering = s.status == "buffering";
+    status_.paused = !(s.status == "playing" || s.status == "buffering");
+    status_.stopped = !s.has_item || s.status == "idle";
+    status_.volume = s.volume;
+    status_.volume_steps = 100;
+    status_.shuffle = s.shuffle;
+    status_.repeat_context = s.repeat == "context";
+    status_.repeat_track = s.repeat == "track";
+    status_.context_uri = s.context_uri;
+    status_.context_name = s.context_name;
+    if (s.context_uri.empty() && s.has_item && !list_context_name_.empty() &&
+        std::find(list_context_uris_.begin(), list_context_uris_.end(), s.item.uri) != list_context_uris_.end()) {
+        status_.context_name = list_context_name_;
+    }
+    if (!s.device_name.empty()) status_.device_name = s.device_name;
+    status_.has_next = !s.upcoming.empty();
+}
+
+void EngineClient::post_result(DoneCallback done, bool sent) {
+    if (!done) return;
+    HttpResponse response;
+    response.status = sent ? 200 : 0;
+    if (!sent) response.error = "Soloist is not connected";
+    post([done, response]() { done(response); });
 }
 
 int64_t EngineClient::estimated_position_ms() const {
+    if (soloist_) {
+        return soloist_->position_ms();
+    }
     if (!status_.has_track) {
         return 0;
     }
@@ -263,7 +317,7 @@ void EngineClient::poller_loop() {
             error = "engine answered HTTP " + std::to_string(response.status);
         }
 
-        const bool playing = state == EngineState::Ready && status.has_track && !status.paused;
+        const bool playing = !soloist_ && state == EngineState::Ready && status.has_track && !status.paused;
         post([this, state, status, pairing, error, request_started_ms]() mutable {
             // A snapshot taken before the user's last command would undo the
             // optimistic update (e.g. flash "paused" again); the poke after
@@ -278,6 +332,9 @@ void EngineClient::poller_loop() {
             } else {
                 status_ = PlayerStatus{};
             }
+            // In Soloist mode go-librespot only provides the account; the
+            // playback fields come from Soloist.
+            merge_soloist();
             pairing_ = std::move(pairing);
             last_error_ = error;
             ++status_generation_;
@@ -537,6 +594,31 @@ void EngineClient::context_tracks(const std::string& uri, PageCallback done) {
 }
 
 void EngineClient::queue(PageCallback done) {
+    if (soloist_) {
+        // Current entry + Soloist's upcoming list (asks for a fresh one too).
+        soloist_->request_queue(50);
+        Page page;
+        page.http_status = soloist_ready() ? 200 : 0;
+        if (!soloist_ready()) {
+            page.error = "Spotify Soloist is not connected";
+        } else {
+            const SoloistState& st = soloist_->state();
+            if (st.has_item) {
+                ListItem current;
+                current.uri = st.item.uri;
+                current.title = st.item.name;
+                current.subtitle = "Now playing \xC2\xB7 " + st.item.artists;
+                current.duration_ms = st.item.duration_ms;
+                page.items.push_back(current);
+            }
+            page.items.insert(page.items.end(), st.upcoming.begin(), st.upcoming.end());
+            page.total = static_cast<int>(page.items.size());
+        }
+        post([done, page]() {
+            if (done) done(page);
+        });
+        return;
+    }
     enqueue_job([this, done = std::move(done)]() {
         const HttpResponse response = http_.get("/player/queue");
         Page page = parse_queue(response);
@@ -557,6 +639,15 @@ void EngineClient::post_command(const std::string& path, const std::string& body
 }
 
 void EngineClient::play(const std::string& uri, const std::string& skip_to_uri, DoneCallback done) {
+    if (soloist_) {
+        // A play sent while another device holds the session is accepted but
+        // never plays here: take over first.
+        if (!soloist_->state().is_active) soloist_->activate();
+        const bool sent = soloist_->play(skip_to_uri.empty() ? uri : skip_to_uri);
+        if (sent) soloist_->apply_local_status("buffering");
+        post_result(std::move(done), sent);
+        return;
+    }
     json::Value body = json::Value::make_object();
     body.set("uri", json::Value::make_string(uri));
     if (!skip_to_uri.empty()) {
@@ -566,6 +657,21 @@ void EngineClient::play(const std::string& uri, const std::string& skip_to_uri, 
 }
 
 void EngineClient::play_pause() {
+    if (soloist_) {
+        const bool playing = soloist_->state().status == "playing" || soloist_->state().status == "buffering";
+        if (playing) {
+            soloist_->pause();
+            soloist_->apply_local_status("paused");
+        } else {
+            if (!soloist_->state().is_active) soloist_->activate();
+            soloist_->play();
+            soloist_->apply_local_status("playing");
+        }
+        mark_local_change();
+        merge_soloist();
+        ++status_generation_;
+        return;
+    }
     if (state_ == EngineState::Ready && status_.has_track) {
         apply_local_paused(!status_.paused);
     }
@@ -573,6 +679,21 @@ void EngineClient::play_pause() {
 }
 
 void EngineClient::next(const std::string& uri) {
+    if (soloist_) {
+        // Soloist cannot jump to a queue entry; skip forward to it.
+        int skips = 1;
+        if (!uri.empty()) {
+            const auto& upcoming = soloist_->state().upcoming;
+            for (size_t i = 0; i < upcoming.size(); ++i) {
+                if (upcoming[i].uri == uri) {
+                    skips = static_cast<int>(i) + 1;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < std::min(skips, 30); ++i) soloist_->skip_next();
+        return;
+    }
     std::string body;
     if (!uri.empty()) {
         json::Value value = json::Value::make_object();
@@ -583,10 +704,25 @@ void EngineClient::next(const std::string& uri) {
 }
 
 void EngineClient::prev() {
+    if (soloist_) {
+        soloist_->skip_prev();
+        return;
+    }
     post_command("/player/prev", "");
 }
 
 void EngineClient::seek(int64_t position_ms, bool relative) {
+    if (soloist_) {
+        int64_t target = relative ? soloist_->position_ms() + position_ms : position_ms;
+        if (status_.track.duration_ms > 0) target = std::min(target, status_.track.duration_ms - 500);
+        target = std::max<int64_t>(target, 0);
+        soloist_->seek(target);
+        soloist_->apply_local_position(target);
+        mark_local_change();
+        merge_soloist();
+        ++status_generation_;
+        return;
+    }
     json::Value body = json::Value::make_object();
     body.set("position", json::Value::make_number(static_cast<double>(position_ms)));
     body.set("relative", json::Value::make_bool(relative));
@@ -600,6 +736,15 @@ void EngineClient::seek(int64_t position_ms, bool relative) {
 }
 
 void EngineClient::set_volume(int volume, bool relative) {
+    if (soloist_) {
+        const int target = std::clamp(relative ? soloist_->state().volume + volume : volume, 0, 100);
+        soloist_->set_volume(target);
+        soloist_->apply_local_volume(target);
+        mark_local_change();
+        merge_soloist();
+        ++status_generation_;
+        return;
+    }
     json::Value body = json::Value::make_object();
     body.set("volume", json::Value::make_number(volume));
     body.set("relative", json::Value::make_bool(relative));
@@ -608,6 +753,12 @@ void EngineClient::set_volume(int volume, bool relative) {
 }
 
 void EngineClient::set_shuffle(bool enabled) {
+    if (soloist_) {
+        soloist_->set_shuffle(enabled);
+        status_.shuffle = enabled;
+        mark_local_change();
+        return;
+    }
     json::Value body = json::Value::make_object();
     body.set("shuffle_context", json::Value::make_bool(enabled));
     status_.shuffle = enabled;
@@ -616,6 +767,13 @@ void EngineClient::set_shuffle(bool enabled) {
 }
 
 void EngineClient::set_repeat(bool context, bool track) {
+    if (soloist_) {
+        soloist_->set_repeat(track ? "track" : context ? "context" : "off");
+        status_.repeat_context = context && !track;
+        status_.repeat_track = track;
+        mark_local_change();
+        return;
+    }
     json::Value context_body = json::Value::make_object();
     context_body.set("repeat_context", json::Value::make_bool(context));
     json::Value track_body = json::Value::make_object();
@@ -628,9 +786,44 @@ void EngineClient::set_repeat(bool context, bool track) {
 }
 
 void EngineClient::add_to_queue(const std::string& uri, DoneCallback done) {
+    if (soloist_) {
+        const bool sent = soloist_->add_to_queue(uri);
+        if (sent) soloist_->request_queue(50);
+        post_result(std::move(done), sent);
+        return;
+    }
     json::Value body = json::Value::make_object();
     body.set("uri", json::Value::make_string(uri));
     post_command("/player/add_to_queue", body.dump(), std::move(done));
+}
+
+void EngineClient::play_from_list(const std::string& context_uri,
+                                  const std::vector<std::string>& uris,
+                                  size_t index,
+                                  DoneCallback done,
+                                  const std::string& context_name) {
+    if (uris.empty() || index >= uris.size()) {
+        play(context_uri, "", std::move(done));
+        return;
+    }
+    if (!soloist_) {
+        play(context_uri, uris[index], std::move(done));
+        return;
+    }
+    const bool liked = kind_from_uri(context_uri) == ItemKind::Liked;
+    if (index == 0 && !liked) {
+        play(context_uri, "", std::move(done)); // the whole context, in order
+        return;
+    }
+    // Soloist: play the chosen track, then queue what follows it.
+    constexpr size_t kQueueAhead = 15;
+    play(uris[index], "", std::move(done));
+    list_context_name_ = context_name;
+    list_context_uris_.assign(uris.begin() + static_cast<long>(index),
+                              uris.begin() + static_cast<long>(std::min(uris.size(), index + kQueueAhead + 1)));
+    for (size_t i = index + 1; i < uris.size() && i <= index + kQueueAhead; ++i) {
+        soloist_->add_to_queue(uris[i]);
+    }
 }
 
 void EngineClient::is_liked(const std::string& track_uri, BoolCallback done) {

@@ -1,0 +1,117 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-License-Identifier: MIT
+#
+# zerotune-soloist: manage Spotify Soloist for ZeroTune.
+#   sudo zerotune-soloist set-key   store your Soloist API key (asked for, not echoed)
+#   sudo zerotune-soloist update    download the newest Soloist build from Spotify
+#   zerotune-soloist status         show what is installed and running
+#
+# Soloist is downloaded from Spotify on this device (its license does not
+# allow redistributing it). Builds expire after 90 days; a timer updates it.
+set -eu
+
+ENV_FILE="${ZEROTUNE_SOLOIST_ENV:-/etc/zerotune/soloist.env}"
+DIR="${ZEROTUNE_SOLOIST_DIR:-/opt/zerotune/soloist}"
+BIN="$DIR/soloist"
+CDN="${SOLOIST_CDN:-https://soloist-builds.spotifycdn.com}"
+
+need_root() {
+    if [ "$(id -u)" != 0 ]; then
+        echo "Run with sudo: sudo zerotune-soloist $1" >&2
+        exit 1
+    fi
+}
+
+set_env() { # set_env KEY VALUE: replace or add KEY=VALUE in ENV_FILE
+    tmp=$(mktemp "${ENV_FILE}.XXXXXX")
+    chmod 600 "$tmp"
+    if [ -f "$ENV_FILE" ]; then grep -v "^$1=" "$ENV_FILE" > "$tmp" || true; fi
+    printf '%s=%s\n' "$1" "$2" >> "$tmp"
+    mv "$tmp" "$ENV_FILE"
+}
+
+case "${1:-status}" in
+set-key)
+    need_root set-key
+    mkdir -p /etc/zerotune
+    key="${2:-}"
+    if [ -z "$key" ]; then
+        echo "Paste your Spotify Soloist API key (developer.spotify.com/dashboard/soloist)."
+        printf 'API key: '
+        stty -echo 2>/dev/null || true
+        read -r key
+        stty echo 2>/dev/null || true
+        echo
+    fi
+    key=$(printf '%s' "$key" | tr -d '[:space:]')
+    case "$key" in
+        ''|*[!A-Za-z0-9._~+/=-]*) echo "That doesn't look like an API key." >&2; exit 1 ;;
+    esac
+    [ -f "$ENV_FILE" ] || { umask 077; printf '# Spotify Soloist settings for ZeroTune (root only)\nDEVICE_NAME=Cardputer Zero\nPLAYBACK_DEVICE=auto\nINITIAL_VOLUME=60\nCACHE_SIZE=512\n' > "$ENV_FILE"; }
+    set_env API_KEY "$key"
+    chmod 600 "$ENV_FILE"
+    echo "Saved to $ENV_FILE."
+    [ -x "$BIN" ] || "$0" update
+    systemctl reset-failed zerotune-soloist.service 2>/dev/null || true
+    systemctl restart zerotune-soloist.service
+    echo "Soloist restarted. Now open Spotify on a phone on the same Wi-Fi, tap the"
+    echo "devices icon and pick \"$(sed -n 's/^DEVICE_NAME=//p' "$ENV_FILE" | head -n 1)\" once to link your account."
+    ;;
+update)
+    need_root update
+    case "$(dpkg --print-architecture)" in
+        arm64) arch=arm64 ;; armhf) arch=arm32 ;; amd64) arch=x86_64 ;;
+        *) echo "unsupported architecture" >&2; exit 1 ;;
+    esac
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    url="$CDN/soloist_release_${arch}.tar.gz"
+    # -z: only download when Spotify has a build newer than ours.
+    if [ -x "$BIN" ]; then
+        curl -fsSL --retry 3 -R -z "$BIN" -o "$tmp/soloist.tar.gz" "$url"
+    else
+        curl -fsSL --retry 3 -R -o "$tmp/soloist.tar.gz" "$url"
+    fi
+    if [ ! -s "$tmp/soloist.tar.gz" ]; then
+        echo "Soloist is up to date ($("$BIN" --version 2>/dev/null | head -n 1))."
+        exit 0
+    fi
+    mkdir -p "$tmp/x"
+    tar -xzf "$tmp/soloist.tar.gz" -C "$tmp/x"
+    new=$(find "$tmp/x" -type f -name soloist | head -n 1)
+    [ -n "$new" ] || { echo "No soloist binary in the download" >&2; exit 1; }
+    chmod 755 "$new"
+    if ! version=$(timeout 20 "$new" --version 2>&1 | head -n 1); then
+        echo "Downloaded Soloist does not run here: $version" >&2
+        exit 1
+    fi
+    mkdir -p "$DIR"
+    install -m 755 "$new" "$BIN.new"
+    touch -r "$tmp/soloist.tar.gz" "$BIN.new"
+    mv "$BIN.new" "$BIN"
+    echo "Installed $version"
+    if systemctl is-enabled --quiet zerotune-soloist.service 2>/dev/null; then
+        systemctl reset-failed zerotune-soloist.service 2>/dev/null || true
+        systemctl restart zerotune-soloist.service || true
+    fi
+    ;;
+status)
+    if [ -x "$BIN" ]; then
+        echo "soloist:  $("$BIN" --version 2>/dev/null | head -n 1) ($(date -r "$BIN" '+built %Y-%m-%d'))"
+    else
+        echo "soloist:  not downloaded (sudo zerotune-soloist update)"
+    fi
+    if [ "$(id -u)" = 0 ]; then
+        if grep -q '^API_KEY=.' "$ENV_FILE" 2>/dev/null; then echo "api key:  set"; else echo "api key:  missing (sudo zerotune-soloist set-key)"; fi
+    else
+        if [ -f "$ENV_FILE" ]; then echo "api key:  settings file present (run with sudo to check the key)"; else echo "api key:  missing (sudo zerotune-soloist set-key)"; fi
+    fi
+    echo "service:  $(systemctl is-active zerotune-soloist.service 2>/dev/null || true)"
+    echo "updates:  $(systemctl is-active zerotune-soloist-update.timer 2>/dev/null || true)"
+    ;;
+*)
+    sed -n '4,8p' "$0"
+    exit 1
+    ;;
+esac
