@@ -30,7 +30,8 @@ if [[ "${1:-}" != "--check" ]]; then
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
     echo "Downloading ${DEB_URL}"
-    if ! curl -fL --retry 3 -o "$tmp/zerotune_arm64.deb" "$DEB_URL"; then
+    # --retry-all-errors: also retry a 404 while a new build is being published.
+    if ! curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/zerotune_arm64.deb" "$DEB_URL"; then
         echo "Download failed. Is the Cardputer online, and has a GitHub build finished?" >&2
         exit 1
     fi

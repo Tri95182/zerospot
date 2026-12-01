@@ -104,10 +104,16 @@ jobs:
       - name: Publish "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           cp dist/*.deb zerotune_arm64.deb
-          gh release delete latest --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create latest zerotune_arm64.deb dist/*.deb \
-            --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
-            --title "Latest build" \
-            --notes "Automatic build of ${{ github.sha }}. Install on the Cardputer with: curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/tools/install.sh | bash"
+          notes="Automatic build of ${{ github.sha }} ($(basename dist/*.deb)). Install on the Cardputer with: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/tools/install.sh | bash"
+          # Replace the asset in place: deleting and recreating the release
+          # left a window where downloads returned 404.
+          if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload latest zerotune_arm64.deb --repo "$REPO" --clobber
+            gh release edit latest --repo "$REPO" --notes "$notes"
+          else
+            gh release create latest zerotune_arm64.deb --repo "$REPO" --target "${{ github.sha }}" \
+              --prerelease --title "Latest build" --notes "$notes"
+          fi
