@@ -169,7 +169,7 @@ ZeroTune needs go-librespot's library/search/track-list API, which is newer than
 its last release (v0.9.1), so `tools/build-engine.sh` builds a pinned commit:
 
 ```shell
-tools/build-engine.sh            # Docker cross build for arm64 (x86_64 Linux / WSL2)
+tools/build-engine.sh            # Docker, Debian trixie arm64 container (on x86_64 enable arm64 emulation first, see the script)
 tools/build-engine.sh --native   # or directly on the Cardputer (slow, needs swap)
 ```
 

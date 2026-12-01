@@ -19,28 +19,52 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -O1 -Isrc/spotify tests/engine_client_test.cpp src/spotify/*.cpp -lpthread -o engine_client_test
           ./engine_client_test
 
-  package:
-    runs-on: ubuntu-24.04
-    needs: test
+  engine:
+    # Native arm64 runner: the engine is built in a debian:trixie container,
+    # the same OS as the CardputerZero, without emulation.
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install cross toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y crossbuild-essential-arm64 ninja-build file
-          cmake --version
 
       - name: Cache go-librespot engine
         id: engine-cache
         uses: actions/cache@v4
         with:
           path: third_party/go-librespot
-          key: go-librespot-arm64-${{ hashFiles('tools/build-engine.sh') }}
+          key: go-librespot-trixie-arm64-${{ hashFiles('tools/build-engine.sh') }}
 
-      - name: Build go-librespot engine (Docker cross build)
+      - name: Build go-librespot engine
         if: steps.engine-cache.outputs.cache-hit != 'true'
         run: tools/build-engine.sh
+
+      - name: Check engine
+        run: |
+          file third_party/go-librespot/go-librespot
+          cat third_party/go-librespot/VERSION third_party/go-librespot/DEPENDS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-librespot-arm64
+          path: third_party/go-librespot/
+          include-hidden-files: true
+
+  package:
+    runs-on: ubuntu-24.04
+    needs: [test, engine]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: go-librespot-arm64
+          path: third_party/go-librespot/
+
+      - name: Install cross toolchain
+        run: |
+          chmod +x third_party/go-librespot/go-librespot
+          sudo apt-get update
+          sudo apt-get install -y crossbuild-essential-arm64 ninja-build file
+          cmake --version
 
       - name: Build and package ZeroTune
         run: |

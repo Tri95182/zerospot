@@ -60,7 +60,7 @@ if(EXISTS "${ZEROTUNE_ENGINE_BINARY}")
         RENAME "go-librespot"
     )
     get_filename_component(ZEROTUNE_ENGINE_DIR "${ZEROTUNE_ENGINE_BINARY}" DIRECTORY)
-    foreach(engine_note IN ITEMS LICENSE VERSION)
+    foreach(engine_note IN ITEMS LICENSE VERSION DEPENDS)
         if(EXISTS "${ZEROTUNE_ENGINE_DIR}/${engine_note}")
             install(FILES "${ZEROTUNE_ENGINE_DIR}/${engine_note}"
                 DESTINATION "${CMAKE_INSTALL_DOCDIR}"
@@ -147,6 +147,16 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, systemd")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
+endif()
+# Shared libraries of the bundled engine (ALSA, FLAC, mpg123), as detected
+# by tools/build-engine.sh inside Debian trixie.
+if(ZEROTUNE_ENGINE_DIR AND EXISTS "${ZEROTUNE_ENGINE_DIR}/DEPENDS")
+    file(READ "${ZEROTUNE_ENGINE_DIR}/DEPENDS" ZEROTUNE_ENGINE_DEPENDS)
+    string(STRIP "${ZEROTUNE_ENGINE_DEPENDS}" ZEROTUNE_ENGINE_DEPENDS)
+    if(ZEROTUNE_ENGINE_DEPENDS)
+        string(APPEND APP_DEBIAN_DEPENDS ", ${ZEROTUNE_ENGINE_DEPENDS}")
+        message(STATUS "Engine runtime packages: ${ZEROTUNE_ENGINE_DEPENDS}")
+    endif()
 endif()
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "${APP_DEBIAN_DEPENDS}")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
