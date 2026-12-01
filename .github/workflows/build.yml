@@ -40,7 +40,7 @@ jobs:
           path: |
             third_party/go-librespot
             third_party/soloist-shim
-          key: engine-shim-trixie-arm64-${{ hashFiles('tools/build-engine.sh') }}
+          key: engine-shim-trixie-arm64-${{ hashFiles('tools/build-engine.sh', 'packaging/engine-patches/**') }}
 
       - name: Build go-librespot engine
         if: steps.engine-cache.outputs.cache-hit != 'true'

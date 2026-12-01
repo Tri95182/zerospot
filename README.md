@@ -105,6 +105,9 @@ shown on the Cardputer screen:
    **"Cardputer Zero"**. That links Soloist to your account.
 
 All three are remembered; after that the Cardputer needs no other device.
+Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
+helper (go-librespot) signs in too but stays hidden from the device list,
+via a small ZeroTune patch in `packaging/engine-patches/`.
 To change the API key later, press **K** in ZeroTune.
 
 The setup page (`zerotune-setup.service`, port 8088) only accepts a key while

@@ -85,6 +85,9 @@ if [ "$playback" = "soloist" ]; then
     grep -q '^[[:space:]]*audio_backend:' "$tmp" || printf 'audio_backend: pipe\n' >> "$tmp"
     printf 'audio_output_pipe: /dev/null\n' >> "$tmp"
     audio_device="none (Soloist plays; go-librespot -> /dev/null)"
+    # Don't list go-librespot as a Spotify Connect device: Soloist is the
+    # one "Cardputer Zero" (packaging/engine-patches/0001-hide-connect-device.patch).
+    export ZEROTUNE_HIDE_CONNECT_DEVICE=1
 fi
 mv "$tmp" "$STATE_DIR/config.yml"
 

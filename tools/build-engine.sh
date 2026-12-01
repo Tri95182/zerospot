@@ -47,6 +47,13 @@ if [[ ! -d "${SRC}/.git" ]]; then
 fi
 git -C "${SRC}" fetch -q --depth 1 origin "${ENGINE_COMMIT}"
 git -C "${SRC}" checkout -q --force FETCH_HEAD
+# ZeroTune's small changes to go-librespot (GPL-3.0; the patches are in this
+# repository): packaging/engine-patches/*.patch, applied in order.
+for patch in "${ROOT}"/packaging/engine-patches/*.patch; do
+    [[ -e "$patch" ]] || continue
+    log "Applying $(basename "$patch")"
+    git -C "${SRC}" apply --whitespace=nowarn "$patch"
+done
 
 log "Fetching Soloist ALSA shim ${SHIM_COMMIT:0:12}"
 if [[ ! -d "${SHIM_SRC}/.git" ]]; then
@@ -120,7 +127,8 @@ BIN="${SRC}/go-librespot"
 mkdir -p "${OUT}"
 install -m 0755 "${BIN}" "${OUT}/go-librespot"
 install -m 0644 "${SRC}/LICENSE" "${OUT}/LICENSE"
-printf 'go-librespot %s (%s)\n' "${ENGINE_COMMIT}" "${ENGINE_REPO}" > "${OUT}/VERSION"
+printf 'go-librespot %s (%s), ZeroTune patches: %s\n' "${ENGINE_COMMIT}" "${ENGINE_REPO}" \
+    "$(cd "${ROOT}/packaging/engine-patches" 2>/dev/null && ls *.patch 2>/dev/null | paste -sd' ' - || echo none)" > "${OUT}/VERSION"
 install -m 0644 "${DEPENDS_FILE}" "${OUT}/DEPENDS"
 
 if [[ -f "${SRC}/shim-out/libpulse.so.0" ]]; then
