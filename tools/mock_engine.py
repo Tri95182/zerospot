@@ -97,6 +97,7 @@ def context_for(uri):
 class State:
     def __init__(self, start):
         self.lock = threading.Lock()
+        self.playlist_songs = {}  # playlist uri -> set of track uris (add_tracks mock)
         self.mode = start  # pairing | logging_in | ready
         self.paused = True
         self.stopped = True
@@ -243,6 +244,11 @@ class Handler(BaseHTTPRequestHandler):
                     "volume": ST.volume, "volume_steps": 100,
                     "repeat_context": ST.repeat_context, "repeat_track": ST.repeat_track,
                     "shuffle_context": ST.shuffle, "track": track, "next_track": nxt})
+            if p == "/library/playlists/contains":
+                plist = (q.get("playlist_uri") or [""])[0]
+                uris = ",".join(q.get("uris") or []).split(",")
+                held = ST.playlist_songs.get(plist, set())
+                return self.send_json(200, {"items": [{"uri": u, "contained": u in held} for u in uris if u]})
             if p == "/library/playlists":
                 items = [{"uri": "spotify:playlist:" + fake_id("p" + n), "name": n, "description": "",
                           "owner_username": o, "length": l, "image_url": None, "collaborative": False,
@@ -319,6 +325,21 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         b = self.body()
         with ST.lock:
+            if p == "/library/playlists/create":
+                name = (b.get("name") or "").strip()
+                if not name:
+                    return self.send_json(400, {"error": "empty name"})
+                PLAYLISTS.insert(0, (name, "me", 0, []))
+                return self.send_json(200, {"uri": "spotify:playlist:" + fake_id("p" + name)})
+            if p == "/library/playlists/add_tracks":
+                plist = b.get("playlist_uri", "")
+                match = [x for x in PLAYLISTS if "spotify:playlist:" + fake_id("p" + x[0]) == plist]
+                if not match:
+                    return self.send_json(404, {"error": "no such playlist"})
+                if match[0][1] != "me":
+                    return self.send_json(403, {"error": "not editable"})
+                ST.playlist_songs.setdefault(plist, set()).update(b.get("uris") or [])
+                return self.send_json(200, {})
             if p == "/mock/approve":
                 ST.mode = "ready"
                 return self.send_json(200, {})

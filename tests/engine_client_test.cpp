@@ -26,6 +26,18 @@ int main(){
   assert(s.ok()&&!s.items.empty()); printf("search[0]=%s\n",s.items[0].title.c_str());
   Page q; got=false; c.add_to_queue(s.items[0].uri); c.queue([&](const Page& p){q=p;got=true;}); while(!got) spin(c,20);
   assert(q.ok() && q.items.size()>2); printf("queue[0]=%s | queue[1]=%s\n",q.items[0].subtitle.c_str(),q.items[1].subtitle.c_str());
+  { // playlists: editable flag, create, add, contains
+    int editable=0; for(auto& it: pl.items) if(it.editable) ++editable;
+    assert(editable>0 && editable<(int)pl.items.size()); printf("editable playlists %d of %zu\n",editable,pl.items.size());
+    const std::string song=ct.items[0].uri; std::string created; got=false;
+    c.create_playlist("ZeroTune Test",[&](bool ok,const std::string& uri){assert(ok);created=uri;got=true;}); while(!got) spin(c,20);
+    bool in=true; got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(!in);
+    int st=0; got=false; c.add_to_playlist(created,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==200);
+    got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(in);
+    std::string not_mine; for(auto& it: pl.items) if(!it.editable){not_mine=it.uri;break;}
+    got=false; c.add_to_playlist(not_mine,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==403);
+    printf("playlist create/add/contains ok (%s)\n",created.c_str());
+  }
   bool liked=false; got=false; c.set_liked(c.status().track.uri,true,[&](bool ok,bool v){assert(ok);liked=v;got=true;}); while(!got) spin(c,20);
   got=false; c.is_liked(c.status().track.uri,[&](bool ok,bool v){assert(ok);liked=v;got=true;}); while(!got) spin(c,20); assert(liked);
   c.stop(); puts("ENGINE CLIENT OK");
