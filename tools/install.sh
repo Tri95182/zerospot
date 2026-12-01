@@ -12,6 +12,7 @@
 #   ssh -t pi@<cardputer-ip> "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash"
 #
 # Report only, without installing:  ... | bash -s -- --check
+# Once installed, the same script is available as `zerotune-update`.
 set -uo pipefail
 
 REPO="${ZEROTUNE_REPO:-Tri95182/zerotune}"
@@ -36,12 +37,16 @@ if [[ "${1:-}" != "--check" ]]; then
     chmod 644 "$tmp/zerotune_arm64.deb"
     dpkg-deb -f "$tmp/zerotune_arm64.deb" Package Version
     sudo apt-get update -qq || true
-    if ! sudo apt-get install -y "$tmp/zerotune_arm64.deb"; then
+    # --reinstall: a rebuilt package must replace the installed one even if
+    # apt thinks it is the same version.
+    if ! sudo apt-get install -y --reinstall --allow-downgrades "$tmp/zerotune_arm64.deb"; then
         echo "apt install failed (see above)." >&2
         exit 1
     fi
+    sudo systemctl reset-failed zerotune-engine.service 2>/dev/null || true
+    sudo systemctl restart zerotune-engine.service || true
     # Give the engine a moment to start and ask Spotify for a pairing code.
-    sleep 6
+    sleep 8
 fi
 
 section "System"
@@ -51,9 +56,16 @@ free -m | sed -n '1,2p'
 dpkg-query -W -f='${Package} ${Version}\n' zerotune curl fonts-noto-cjk 2>/dev/null
 
 section "Engine service"
+cat /usr/share/doc/zerotune/go-librespot-VERSION 2>/dev/null
+if grep -q XDG_CONFIG_HOME /usr/lib/zerotune/zerotune-engine-launch 2>/dev/null; then
+    echo "launcher: HOME fix present"
+else
+    echo "launcher: OLD (HOME fix missing)"
+fi
 systemctl is-active zerotune-engine.service
 systemctl is-enabled zerotune-engine.service
-journalctl -u zerotune-engine.service -n 30 --no-pager 2>/dev/null || sudo journalctl -u zerotune-engine.service -n 30 --no-pager
+journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
+    sudo journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min"
 
 section "Sound cards"
 cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"

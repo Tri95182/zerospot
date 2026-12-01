@@ -68,7 +68,8 @@ jobs:
 
       - name: Build and package ZeroTune
         run: |
-          cmake --preset cp0-cross -DZEROTUNE_REQUIRE_ENGINE=ON
+          # Unique, increasing revision per build so apt always upgrades.
+          cmake --preset cp0-cross -DZEROTUNE_REQUIRE_ENGINE=ON -DAPP_DEBIAN_REVISION="rev1+ci${{ github.run_number }}"
           cmake --build --preset cp0-cross-rel
           cpack --preset cp0-cross-deb
           dpkg-deb -I dist/*.deb

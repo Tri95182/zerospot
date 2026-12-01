@@ -48,6 +48,12 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/engine.yml"
     DESTINATION "/etc/zerotune"
 )
 
+# `zerotune-update`: reinstall the latest build and print a health report.
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    RENAME "zerotune-update"
+)
+
 # Spotify engine: launcher + bundled go-librespot + systemd unit.
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-engine-launch.sh"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"

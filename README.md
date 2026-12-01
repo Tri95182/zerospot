@@ -59,7 +59,8 @@ curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/instal
 
 It installs the latest build from this repository's "latest" release and
 prints a health report (engine, sound card, pairing). Add `-s -- --check`
-after `bash` to print only the report.
+after `bash` to print only the report. Once installed, `zerotune-update`
+does the same (`zerotune-update --check` for the report only).
 
 Or manually:
 
