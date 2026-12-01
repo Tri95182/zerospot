@@ -115,7 +115,8 @@ elseif(ZEROTUNE_REQUIRE_ENGINE)
     message(FATAL_ERROR "Soloist shim not found at ${ZEROTUNE_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
 foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer
-                             zerotune-setup.service zerotune-soloist-key.path zerotune-soloist-key.service)
+                             zerotune-setup.service zerotune-soloist-key.path zerotune-soloist-key.service
+                             zerotune-engine-relogin.path zerotune-engine-relogin.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

@@ -121,6 +121,16 @@ with tempfile.TemporaryDirectory() as state:
         status, info = call("GET", "/local/info")
         check("window times out", info["open"] is False)
 
+        status, body = call("POST", "/local/relogin")
+        relogin = os.path.join(state, "relogin.request")
+        check("relogin request written", status == 200 and body.get("ok") is True and os.path.exists(relogin))
+        first = open(relogin).read()
+        time.sleep(1.1)
+        call("POST", "/local/relogin")
+        check("relogin request rewritten each time", open(relogin).read() != first)
+        status, body = call("GET", "/local/relogin")
+        check("relogin needs POST", status == 404)
+
         status, body = call("POST", "/api/key", {"pin": "1", "key": "x" * 5000})
         check("oversized body rejected", status == 413)
 
@@ -128,6 +138,8 @@ with tempfile.TemporaryDirectory() as state:
         if ip:
             status, body = call("POST", "/local/open", host=ip)
             check("local endpoints refuse non-loopback peers", status == 403)
+            status, body = call("POST", "/local/relogin", host=ip)
+            check("relogin refuses non-loopback peers", status == 403)
         else:
             print("skip non-loopback check (no LAN address)")
     finally:

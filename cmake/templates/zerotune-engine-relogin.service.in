@@ -1,0 +1,10 @@
+[Unit]
+Description=Sign the Spotify library engine out (shows the sign-in QR code again)
+
+[Service]
+Type=oneshot
+# Only the saved login goes; settings, cache and Soloist stay. The engine then
+# starts the device sign-in again and ZeroTune shows its QR code.
+ExecStart=/bin/systemctl stop zerotune-engine.service
+ExecStart=/bin/rm -f /var/lib/private/@PROJECT_NAME@/state.json /var/lib/private/@PROJECT_NAME@/credentials.json
+ExecStart=/bin/systemctl start zerotune-engine.service

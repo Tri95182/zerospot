@@ -4,9 +4,9 @@ set -e
 if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable zerotune-engine.service zerotune-soloist.service zerotune-soloist-update.timer \
-        zerotune-setup.service zerotune-soloist-key.path >/dev/null 2>&1 || true
+        zerotune-setup.service zerotune-soloist-key.path zerotune-engine-relogin.path >/dev/null 2>&1 || true
     systemctl restart zerotune-setup.service || true
-    systemctl start zerotune-soloist-key.path || true
+    systemctl start zerotune-soloist-key.path zerotune-engine-relogin.path || true
     systemctl restart zerotune-engine.service || true
     systemctl start zerotune-soloist-update.timer || true
     if [ -x /opt/zerotune/soloist/soloist ]; then

@@ -116,13 +116,11 @@ the QR code), closes after 10 minutes, after a save or after 5 wrong PINs,
 and never logs the key. The key is stored on the device only, readable by
 root. `sudo zerotune-soloist set-key` still works for typing it in over SSH.
 
-To sign out / link a different account:
-
-```shell
-sudo systemctl stop zerotune-engine
-sudo rm -rf /var/lib/private/zerotune
-sudo systemctl start zerotune-engine
-```
+To sign in again or use another account: press **K**, then **Tab** to the
+**Spotify account** page and press **Enter** twice. ZeroTune signs out and shows
+the sign-in QR code. For playback with another account, pick "Cardputer Zero"
+in that account's Spotify app; if Soloist then won't log in, enter that
+account's own API key (**K**).
 
 ## Controls
 
@@ -137,7 +135,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `Space` | Play / pause |
 | `-` / `=` | Volume down / up |
 | `Esc` | Back; on Now Playing **hold** to exit (music keeps playing) |
-| `K` | Pair: add or change the Soloist API key from your phone |
+| `K` | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account) |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
 

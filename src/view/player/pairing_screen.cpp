@@ -73,6 +73,7 @@ public:
     Info open() { return parse(http_.post("/local/open")); }
     Info info() { return parse(http_.get("/local/info")); }
     void close() { http_.post("/local/close"); }
+    bool relogin() { return http_.post("/local/relogin").ok(); }
 
 private:
     static Info parse(const spotify::HttpResponse& response) {
@@ -112,7 +113,8 @@ public:
     }
 
     std::string title() const override {
-        if (mode_ == Mode::Key) return "Soloist API key";
+        if (mode_ == Mode::Key) return "Pair: Soloist API key";
+        if (mode_ == Mode::Account) return "Pair: Spotify account";
         switch (ctx_.engine.state()) {
             case EngineState::NeedsPairing: return "Link Spotify";
             case EngineState::LoggingIn: return "Connecting";
@@ -126,9 +128,15 @@ public:
         if (mode_ == Mode::Pair) {
             return "Needs Spotify Premium  " + key_hint("Esc", "Hold to exit");
         }
+        if (mode_ == Mode::Account) {
+            if (relogin_at_) return key_hint("Esc", "Back");
+            return key_hint("Enter", relogin_armed_ ? "Confirm sign out" : "Sign out") + "  " +
+                   key_hint("Tab", "API key") + "  " + key_hint("Esc", "Back");
+        }
         if (mode_ == Mode::Key) {
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("K", "New code") + "  " + key_hint("Esc", "Back");
+                return key_hint("K", "New code") + "  " + key_hint("Tab", "Account") + "  " +
+                       key_hint("Esc", "Back");
             }
             return key_hint("K", "New code") + "  " + key_hint("Esc", "Hold to exit");
         }
@@ -140,6 +148,37 @@ public:
 
     bool handle_key(uint32_t key) override {
         const bool k = key == 'k' || key == 'K';
+        const bool requested = ctx_.shell && ctx_.shell->setup_requested();
+        // Tab flips between the two pair pages (opened with K).
+        if (key == LV_KEY_NEXT && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
+            account_page_ = !account_page_;
+            relogin_armed_ = false;
+            on_status();
+            return true;
+        }
+        if (mode_ == Mode::Account) {
+            if (is_enter_key(key) && !relogin_at_) {
+                if (!relogin_armed_) {
+                    relogin_armed_ = true; // ask once more: this signs the library out
+                } else if (setup_.relogin()) {
+                    relogin_armed_ = false;
+                    relogin_at_ = std::time(nullptr);
+                } else {
+                    relogin_armed_ = false;
+                    if (ctx_.shell) ctx_.shell->toast("Couldn't sign out: setup service not running", true, 2500);
+                }
+                render_account();
+                if (ctx_.shell) ctx_.shell->refresh_chrome();
+                return true;
+            }
+            if (key == LV_KEY_ESC && requested) {
+                account_page_ = false;
+                relogin_armed_ = false;
+                ctx_.shell->close_setup();
+                return true;
+            }
+            return false;
+        }
         if (mode_ == Mode::Key) {
             if (k) {
                 locked_ = false;
@@ -147,6 +186,7 @@ public:
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
+                account_page_ = false;
                 ctx_.shell->close_setup();
                 return true;
             }
@@ -166,6 +206,12 @@ public:
             render_key();
             return;
         }
+        if (mode_ == Mode::Account) {
+            render_account();
+            return;
+        }
+        set_hidden(spinner_, false);
+        lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kTextDim), 0);
 
         if (state == EngineState::NeedsPairing) {
             const auto& pairing = ctx_.engine.pairing();
@@ -220,6 +266,10 @@ public:
         }
         if (mode_ == Mode::Key) {
             tick_key();
+            return;
+        }
+        if (mode_ == Mode::Account) {
+            tick_account();
             return;
         }
         if (mode_ != Mode::Pair) {
@@ -330,6 +380,7 @@ protected:
         wait_box_ = make_box(root, 0, 0, kWidth, kContentH);
         // Spinner ring with the state icon in the middle.
         lv_obj_t* spinner = lv_spinner_create(wait_box_);
+        spinner_ = spinner;
         lv_obj_set_size(spinner, 44, 44);
         lv_spinner_set_anim_params(spinner, 1400, 240);
         lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
@@ -352,7 +403,7 @@ protected:
     }
 
 private:
-    enum class Mode { None, Pair, Key, Wait };
+    enum class Mode { None, Pair, Key, Account, Wait };
 
     // Soloist keeps failing to start or Spotify rejected the key.
     bool key_rejected() const {
@@ -372,7 +423,9 @@ private:
         } else {
             offline_since_ = 0;
         }
-        if (requested) return Mode::Key;
+        // While signing out, keep the account page until the engine drops the
+        // login; then the sign-in QR (Pair) takes over.
+        if (requested) return account_page_ ? Mode::Account : Mode::Key;
         if (!ctx_.engine.soloist_mode()) return Mode::Wait;
         // Give Soloist time to start with a key that was just saved.
         if (saved_at_ && now - saved_at_ < 25) return Mode::Wait;
@@ -392,7 +445,8 @@ private:
         }
         set_hidden(pair_box_, mode_ != Mode::Pair);
         set_hidden(key_box_, mode_ != Mode::Key);
-        set_hidden(wait_box_, mode_ != Mode::Wait);
+        set_hidden(wait_box_, mode_ != Mode::Wait && mode_ != Mode::Account);
+        set_hidden(spinner_, mode_ == Mode::Account && !relogin_at_);
         if (mode_ == Mode::Key) {
             locked_ = false;
             start_window();
@@ -488,6 +542,45 @@ private:
         render_status();
     }
 
+    // The account page reuses the waiting panel: icon, title, detail.
+    void render_account() {
+        if (!wait_box_) return;
+        set_hidden(spinner_, !relogin_at_);
+        if (relogin_at_) {
+            lv_label_set_text(wait_icon_, view::ICON_LINK);
+            lv_label_set_text(wait_title_, "Signing out\xE2\x80\xA6");
+            lv_label_set_text(wait_detail_, "The sign-in QR code appears in a moment.");
+            return;
+        }
+        const std::string& user = ctx_.engine.status().username;
+        const std::string title = user.empty() ? std::string("Spotify account") : "Signed in as " + user;
+        lv_label_set_text(wait_icon_, view::ICON_LINK);
+        lv_label_set_text(wait_title_, title.c_str());
+        lv_label_set_text(wait_detail_, relogin_armed_
+                                            ? "Press Enter again to sign out.\nThen scan the QR code to sign in."
+                                            : "Sign out to sign in again or use another\naccount. You'll scan a new QR code.");
+        lv_obj_set_style_text_color(wait_detail_, lv_color_hex(relogin_armed_ ? colors::kError : colors::kTextDim), 0);
+    }
+
+    void tick_account() {
+        if (!relogin_at_) return;
+        const EngineState state = ctx_.engine.state();
+        if (state != EngineState::Ready) {
+            // The engine let go of the login: hand over to the sign-in QR.
+            relogin_at_ = 0;
+            account_page_ = false;
+            lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kTextDim), 0);
+            if (ctx_.shell) ctx_.shell->close_setup();
+            return;
+        }
+        if (std::time(nullptr) - relogin_at_ > 30) {
+            relogin_at_ = 0;
+            if (ctx_.shell) ctx_.shell->toast("Sign-out didn't happen. Update ZeroTune and try again.", true, 3000);
+            render_account();
+            if (ctx_.shell) ctx_.shell->refresh_chrome();
+        }
+    }
+
     void render_status() {
         if (!key_status_) return;
         if (!info_.reachable || locked_ || !info_.open) {
@@ -502,6 +595,10 @@ private:
     SetupLink::Info info_;
     Mode mode_{Mode::None}; // None until the first update shows a panel
     bool window_wanted_{false};
+    bool account_page_{false};
+    bool relogin_armed_{false};
+    time_t relogin_at_{0};
+    lv_obj_t* spinner_{nullptr};
     bool locked_{false};
     int saved_seen_{-1};
     time_t saved_at_{0};

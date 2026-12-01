@@ -252,6 +252,23 @@ int main(int argc, char** argv) {
         press(LV_KEY_ESC);
         run_for(600);
         shot("soloist_key_setup_closed");
+        // Pair menu: Tab to the account page, sign out (Enter twice).
+        press('k');
+        run_for(600);
+        press(LV_KEY_NEXT);
+        run_for(400);
+        shot("soloist_account");
+        press(LV_KEY_ENTER);
+        run_for(300);
+        shot("soloist_account_confirm");
+        press(LV_KEY_ENTER);
+        run_for(500);
+        shot("soloist_signing_out");
+        // The real path unit restarts the engine signed out; the mock does
+        // the same by going back to the pairing state.
+        mock_post(port, "/mock/state", "{\"state\": \"pairing\"}");
+        run_for(2500);
+        shot("soloist_signed_out_qr");
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
         // appears; a "phone" then posts the key with the PIN from the panel.

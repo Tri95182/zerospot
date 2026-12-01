@@ -14,6 +14,9 @@
  *   and posts it to /api/key. The key is written to
  *   $STATE_DIRECTORY/soloist.env (0600); a systemd path unit restarts Spotify
  *   Soloist with it.
+ * - The Cardputer can also ask for a Spotify sign-out (loopback only: POST
+ *   /local/relogin). It writes relogin.request; zerotune-engine-relogin.path
+ *   then clears the library engine's saved login so it shows the sign-in QR.
  * - The key and the PIN are never logged or sent back to the network.
  */
 
@@ -158,6 +161,24 @@ std::string clean_key(const std::string& raw, std::string& error) {
         return {};
     }
     return key;
+}
+
+// Asks systemd (zerotune-engine-relogin.path) to sign the engine out. The
+// file is rewritten, never deleted, so the path unit fires once per request.
+bool write_relogin_request() {
+    const std::string path = g_options.state_dir + "/relogin.request";
+    const std::string tmp = path + ".tmp";
+    int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    const std::string body = "requested " + std::to_string(static_cast<long long>(now())) + "\n";
+    bool ok = ::write(fd, body.data(), body.size()) == static_cast<ssize_t>(body.size());
+    ok = ::fsync(fd) == 0 && ok;
+    ::close(fd);
+    if (!ok || ::rename(tmp.c_str(), path.c_str()) != 0) {
+        ::unlink(tmp.c_str());
+        return false;
+    }
+    return true;
 }
 
 bool write_key(const std::string& key) {
@@ -463,6 +484,15 @@ void handle(int fd, const Request& req) {
             }
             g_state.open_until = now() + g_options.window_seconds;
             respond_json(fd, 200, info_json(true));
+        } else if (req.path == "/local/relogin" && req.method == "POST") {
+            if (!write_relogin_request()) {
+                respond_json(fd, 500, error_json("Could not request the sign-out."));
+                return;
+            }
+            log_line("Spotify sign-out requested on the device");
+            json::Value ok = json::Value::make_object();
+            ok.set("ok", json::Value::make_bool(true));
+            respond_json(fd, 200, ok);
         } else if (req.path == "/local/close" && req.method == "POST") {
             if (g_state.open) log_line("setup window closed on the device");
             close_window("");
