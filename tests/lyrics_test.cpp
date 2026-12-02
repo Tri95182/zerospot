@@ -26,6 +26,17 @@ static void check(const char* name, bool ok) {
     if (!ok) ++failures;
 }
 
+// Fields by name: Track may gain members.
+static Track make_track(const char* uri, const char* name, const char* artists, const char* album, int64_t duration_ms) {
+    Track t;
+    t.uri = uri;
+    t.name = name;
+    t.artists = artists;
+    t.album = album;
+    t.duration_ms = duration_ms;
+    return t;
+}
+
 static Lyrics wait_for(LyricsService& service, const Track& track) {
     Lyrics result;
     bool done = false;
@@ -73,18 +84,18 @@ int main(int argc, char** argv) {
         service.start();
         check("curl available", service.available());
 
-        Track synced{"spotify:track:aaa", "Golden Hours - Remastered 2011", "Kaito Mori, Nova Lines", "Glass", "", "", 0, 200000};
+        Track synced = make_track("spotify:track:aaa", "Golden Hours - Remastered 2011", "Kaito Mori, Nova Lines", "Glass", 200000);
         Lyrics a = wait_for(service, synced);
         check("exact match gives synced lyrics", a.kind == Lyrics::Kind::Synced && a.lines.size() > 20 &&
                                                      a.track_uri == synced.uri);
         check("synced lines are timed", !a.lines.empty() && a.lines[0].time_ms == 2000);
 
-        Track paper{"spotify:track:bbb", "Paper Satellite (feat. X)", "Juniper & Ash", "Hours", "", "", 0, 201000};
+        Track paper = make_track("spotify:track:bbb", "Paper Satellite (feat. X)", "Juniper & Ash", "Hours", 201000);
         Lyrics b = wait_for(service, paper);
         check("search fallback gives plain lyrics", b.kind == Lyrics::Kind::Plain && b.lines.size() > 10 &&
                                                         b.lines[0].time_ms == -1);
 
-        Track ocean{"spotify:track:ccc", "Ocean Echoes", "Nobody", "", "", "", 0, 150000};
+        Track ocean = make_track("spotify:track:ccc", "Ocean Echoes", "Nobody", "", 150000);
         Lyrics c = wait_for(service, ocean);
         check("missing song is NotFound", c.kind == Lyrics::Kind::NotFound);
 
@@ -98,7 +109,7 @@ int main(int argc, char** argv) {
                                              a2.lines[5].text == a.lines[5].text);
         Lyrics c2 = wait_for(offline, ocean);
         check("not-found is cached too", c2.kind == Lyrics::Kind::NotFound);
-        Track fresh{"spotify:track:ddd", "Golden Glass", "Kaito Mori", "", "", "", 0, 200000};
+        Track fresh = make_track("spotify:track:ddd", "Golden Glass", "Kaito Mori", "", 200000);
         Lyrics d = wait_for(offline, fresh);
         check("no network and no cache is Error", d.kind == Lyrics::Kind::Error);
     }
