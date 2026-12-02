@@ -1,5 +1,5 @@
 [Unit]
-Description=@APP_DISPLAY_NAME@ phone setup page and Up Next queue guard
+Description=@APP_DISPLAY_NAME@ phone setup page (Soloist API key)
 Documentation=file:///usr/share/doc/@PROJECT_NAME@/README.md
 Wants=network-online.target
 After=network-online.target
@@ -9,7 +9,7 @@ Type=simple
 # Closed until the setup screen on the Cardputer opens it; a phone then
 # needs the PIN shown there. Writes the key to the state directory, which
 # zerotune-soloist-key.path watches.
-ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-setup --port 8088 --soloist-port 9878
+ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-setup --port 8088
 Restart=on-failure
 RestartSec=3
 

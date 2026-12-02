@@ -194,16 +194,9 @@ bool EngineClient::soloist_ready() const {
     return soloist_ && soloist_->state().connected && soloist_->state().logged_in;
 }
 
-void EngineClient::hide_from_queue(const ListItem& item, bool app_skips) {
-    hidden_.push_back({item.uid, item.uri, app_skips});
+void EngineClient::hide_from_queue(const ListItem& item) {
+    hidden_.push_back({item.uid, item.uri});
     if (hidden_.size() > 200) hidden_.erase(hidden_.begin()); // songs never reached
-}
-
-void EngineClient::set_guard_hidden(const std::vector<std::pair<std::string, std::string>>& uid_uri) {
-    // Keep the app's own entries; take the guard's list as it is.
-    hidden_.erase(std::remove_if(hidden_.begin(), hidden_.end(), [](const HiddenEntry& h) { return !h.app_skips; }),
-                  hidden_.end());
-    for (const auto& [uid, uri] : uid_uri) hidden_.push_back({uid, uri, false});
 }
 
 void EngineClient::merge_soloist() {
@@ -215,9 +208,8 @@ void EngineClient::merge_soloist() {
         auto it = std::find_if(hidden_.begin(), hidden_.end(),
                                [&](const HiddenEntry& h) { return h.uri == s.item.uri; });
         if (it != hidden_.end()) {
-            const bool app_skips = it->app_skips; // else the queue guard skips it
             hidden_.erase(it);
-            if (app_skips) soloist_->skip_next();
+            soloist_->skip_next();
         }
     }
     status_.has_track = s.has_item;

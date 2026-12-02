@@ -285,14 +285,13 @@ public:
             } else if (row < current_) {
                 ctx_.shell->toast("Already played");
             } else {
-                // The queue guard (zerotune-setup) skips it even with the app
-                // closed; without it, the app does while it's open.
-                const bool guard = ctx_.engine.soloist_mode() && guard_hide(*item);
-                ctx_.engine.hide_from_queue(*item, !guard);
-                ctx_.shell->toast(!ctx_.engine.soloist_mode() || guard
-                                      ? "Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D from Up Next"
-                                      : "Removed \xE2\x80\x9C" + item->title +
-                                            "\xE2\x80\x9D.\nIt's skipped when it comes up (while ZeroTune is open).",
+                // Soloist can't remove queue entries: ZeroTune hides the song
+                // and skips it when it starts, while ZeroTune is running.
+                ctx_.engine.hide_from_queue(*item);
+                ctx_.shell->toast(ctx_.engine.soloist_mode()
+                                      ? "Removed \xE2\x80\x9C" + item->title +
+                                            "\xE2\x80\x9D.\nIt's skipped while ZeroTune is running."
+                                      : "Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D",
                                   false, 2500);
                 reload();
             }
@@ -352,33 +351,7 @@ protected:
     }
 
 private:
-    // zerotune-setup's queue guard, on this device only.
-    bool guard_hide(const ListItem& item) {
-        spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(ctx_.setup_port));
-        http.set_timeout_ms(700);
-        spotify::json::Value body = spotify::json::Value::make_object();
-        body.set("uid", spotify::json::Value::make_string(item.uid));
-        body.set("uri", spotify::json::Value::make_string(item.uri));
-        const auto response = http.post("/local/queue/hide", body.dump());
-        return response.ok() && spotify::json::parse(response.body)["guard"].boolean();
-    }
-
-    void load_guard_hidden() {
-        if (!ctx_.engine.soloist_mode()) return;
-        spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(ctx_.setup_port));
-        http.set_timeout_ms(700);
-        const auto response = http.get("/local/queue/hidden");
-        if (!response.ok()) return;
-        std::vector<std::pair<std::string, std::string>> entries;
-        const spotify::json::Value root = spotify::json::parse(response.body); // keep alive while iterating
-        for (const auto& e : root["items"].items()) {
-            entries.emplace_back(e["uid"].str(), e["uri"].str());
-        }
-        ctx_.engine.set_guard_hidden(entries);
-    }
-
     void reload() {
-        load_guard_hidden(); // songs removed earlier, maybe in another session
         ctx_.engine.queue(guarded(alive_, [this](const Page& page) {
             if (!page.ok()) {
                 list_->set_items({});
