@@ -222,6 +222,8 @@ void EngineClient::merge_soloist() {
     status_.volume = s.volume;
     status_.volume_steps = 100;
     status_.shuffle = s.shuffle;
+    status_.can_shuffle = s.can_shuffle;
+    status_.can_repeat = s.can_repeat;
     status_.repeat_context = s.repeat == "context";
     status_.repeat_track = s.repeat == "track";
     status_.context_uri = s.context_uri;
@@ -832,6 +834,32 @@ void EngineClient::set_repeat(bool context, bool track) {
     mark_local_change();
     post_command("/player/repeat_context", context_body.dump());
     post_command("/player/repeat_track", track_body.dump());
+}
+
+std::string EngineClient::shufflable_list_name() const {
+    if (!soloist_ || list_context_uri_.empty()) return {};
+    // Liked Songs can't be played as a whole by Soloist.
+    if (kind_from_uri(list_context_uri_) == ItemKind::Liked) return {};
+    // Only if what's playing came from that list.
+    if (!status_.has_track ||
+        std::find(list_context_uris_.begin(), list_context_uris_.end(), status_.track.uri) == list_context_uris_.end()) {
+        return {};
+    }
+    return list_context_name_.empty() ? std::string("this playlist") : list_context_name_;
+}
+
+bool EngineClient::shuffle_play_list() {
+    if (shufflable_list_name().empty()) return false;
+    const std::string uri = list_context_uri_;
+    // Shuffle first, so the list starts shuffled.
+    soloist_->set_shuffle(true);
+    play(uri, "", nullptr);
+    soloist_->set_shuffle(true);
+    status_.shuffle = true;
+    list_context_uri_.clear();
+    list_context_name_.clear();
+    list_context_uris_.clear();
+    return true;
 }
 
 void EngineClient::add_to_queue(const std::string& uri, DoneCallback done) {

@@ -32,8 +32,12 @@ int main(int argc,char**argv){
   c.set_volume(-10,true); spin(c,400); assert(c.status().volume==40); printf("volume %d%%\n", c.status().volume_percent());
   c.seek(60000,false); spin(c,400); assert(c.estimated_position_ms()>=60000 && c.estimated_position_ms()<62000); puts("seek ok");
   c.next(); spin(c,500); assert(c.status().track.uri==uris[4]); puts("next ok");
-  c.set_shuffle(true); c.set_repeat(true,false); spin(c,500); assert(c.status().shuffle && c.status().repeat_context); puts("shuffle+repeat ok");
+  // A song started with a queue has no playlist playing: Soloist can't shuffle it.
+  c.set_shuffle(true); c.set_repeat(true,false); spin(c,500);
+  assert(!c.status().can_shuffle && !c.status().shuffle && c.status().repeat_context && c.playing_without_context());
+  assert(!c.shufflable_list_name().empty()); puts("single song: no shuffle, offers the playlist");
   c.play(uri,"",{}); spin(c,600); assert(c.status().context_uri==uri && c.status().context_name=="Road Trip"); printf("context play: %s\n", c.status().context_name.c_str());
+  c.set_shuffle(true); spin(c,500); assert(c.status().can_shuffle && c.status().shuffle && !c.playing_without_context()); puts("shuffle on a playlist ok");
   ok=true; c.play("spotify:user:x:collection","",[&](const HttpResponse& r){ok=r.ok();}); spin(c,400); assert(s.state().last_error=="unsupported uri"); puts("error event surfaced");
   c.stop(); s.stop(); puts("SOLOIST CLIENT OK");
 }

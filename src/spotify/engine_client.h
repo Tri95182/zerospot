@@ -88,6 +88,16 @@ public:
     void seek(int64_t position_ms, bool relative);
     void set_volume(int volume, bool relative);
     void set_shuffle(bool enabled);
+    // Soloist can't shuffle a song started with a queue (no playlist plays):
+    // the playlist or album it came from, if it can be played as a whole.
+    std::string shufflable_list_name() const;
+    // Plays that whole list with shuffle on. False if there is none.
+    bool shuffle_play_list();
+    // Soloist is playing a song started with a queue (no playlist/album
+    // context of its own, even if "Playing from" shows the list's name).
+    bool playing_without_context() const {
+        return soloist_ && soloist_->state().has_item && soloist_->state().context_uri.empty();
+    }
     void set_repeat(bool context, bool track);
     void add_to_queue(const std::string& uri, DoneCallback done = {});
     // Plays uris[index] within context_uri, continuing with the following

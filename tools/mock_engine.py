@@ -548,7 +548,9 @@ class Soloist:
                             "decorations": {"identity": {"name": self.context_name}}},
                 "position": self.position_obj(), "volume": self.volume, "is_active": self.active,
                 "options": {"shuffle": self.shuffle, "repeat": self.repeat, "playback_speed": 1.0, "modes": {}},
-                "available_actions": {}}
+                # Like Soloist: a song started on its own (no playlist or
+                # album playing) can't be shuffled.
+                "available_actions": {"play": True, "shuffle": bool(self.context_uri), "set_repeat": True}}
 
     def position_obj(self):
         return {"position_ms": self.pos(), "timestamp_ms": int(time.time() * 1000),
@@ -637,6 +639,8 @@ class Soloist:
                 reply({"type": "command_result", "command": cmd})
                 return self.broadcast({"type": "volume_changed", "volume": self.volume})
             if cmd == "set_shuffle":
+                if not self.context_uri:  # ignored, like Soloist (no options_changed)
+                    return reply({"type": "command_result", "command": cmd})
                 self.shuffle = bool(msg.get("enabled"))
             elif cmd == "set_repeat_context":
                 self.repeat = "context" if msg.get("enabled") else ("track" if self.repeat == "track" else "off")

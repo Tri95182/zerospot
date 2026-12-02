@@ -52,6 +52,10 @@ struct PlayerStatus {
     bool repeat_context{false};
     bool repeat_track{false};
     bool shuffle{false};
+    // What the player allows right now (Soloist's available_actions). With
+    // Soloist, a single song started with a queue has no playlist to shuffle.
+    bool can_shuffle{true};
+    bool can_repeat{true};
     bool has_track{false};
     Track track;
     bool has_next{false};

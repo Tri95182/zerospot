@@ -62,6 +62,7 @@ void SudoPrompt::ask(const std::string& action, const std::string& reason, Done 
     message_.clear();
     wrong_ = 0;
     privileged::wipe(password_);
+    silent_ = false;
     phase_ = Phase::Checking;
     job_ = std::make_shared<Job>();
     std::thread([job = job_] {
@@ -116,7 +117,8 @@ void SudoPrompt::build() {
 }
 
 void SudoPrompt::render() {
-    if (phase_ == Phase::Idle || phase_ == Phase::Checking) {
+    // No password needed: run without showing anything (errors still show).
+    if (phase_ == Phase::Idle || phase_ == Phase::Checking || (phase_ == Phase::Working && silent_)) {
         if (root_) set_hidden(root_, true);
         return;
     }
@@ -216,8 +218,9 @@ void SudoPrompt::tick() {
             phase_ = Phase::Asking;
             render();
         } else {
-            // No password needed: run straight away.
+            // No password needed: run straight away, without the panel.
             password_.clear();
+            silent_ = true;
             phase_ = Phase::Working;
             job_ = std::make_shared<Job>();
             std::thread([job = job_, action = action_]() {

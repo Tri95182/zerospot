@@ -35,6 +35,8 @@ struct SoloistState {
     double speed{0.0};
     int volume{0};               // 0..100
     bool shuffle{false};
+    bool can_shuffle{true}; // available_actions
+    bool can_repeat{true};
     std::string repeat{"off"};   // off | context | track
     std::vector<ListItem> upcoming;
     std::vector<ListItem> previous; // played, oldest first

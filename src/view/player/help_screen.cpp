@@ -21,6 +21,7 @@ struct Tip {
 
 constexpr Tip kTips[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
+    {"4 Shuffle", "Works while a whole playlist or album plays. A song picked from the middle of a list plays on its own with the rest queued, so Spotify can't shuffle it: press 4 twice to shuffle-play its playlist (dimmed icon = not available)."},
     {"Tab", "Switch between Library and Search (the two dots at the top)."},
     {"1", "Now Playing. Press 1 again for Up Next."},
     {"H / Fn+H", "Show / hide this help: H on Your Library, Fn+H from anywhere."},

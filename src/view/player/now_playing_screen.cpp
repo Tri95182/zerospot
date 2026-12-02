@@ -75,23 +75,45 @@ public:
             return true;
         }
         if (key == '4') {
-            engine.set_shuffle(!status.shuffle);
-            ctx_.shell->toast(status.shuffle ? "Shuffle on" : "Shuffle off", false, 900);
+            const uint64_t now = spotify::monotonic_ms();
+            // Second 4 after the offer: shuffle-play the whole playlist.
+            if (shuffle_offer_at_ && now - shuffle_offer_at_ < 5000) {
+                shuffle_offer_at_ = 0;
+                const std::string name = engine.shufflable_list_name();
+                if (engine.shuffle_play_list()) ctx_.shell->toast("Shuffling \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 1800);
+                on_status();
+                return true;
+            }
+            if (!status.can_shuffle) {
+                offer_whole_shuffle("Shuffle needs a whole playlist or album playing.");
+                return true;
+            }
+            const bool want = !status.shuffle;
+            engine.set_shuffle(want);
+            ctx_.shell->toast(want ? "Shuffle on" : "Shuffle off", false, 900);
+            check_ = Check{Check::Shuffle, want, false, false, now + 2500};
+            errors_seen_ = soloist_errors();
             on_status();
             return true;
         }
         if (key == '8') {
-            // off -> repeat context -> repeat track -> off
-            if (!status.repeat_context && !status.repeat_track) {
-                engine.set_repeat(true, false);
-                ctx_.shell->toast("Repeat all", false, 900);
-            } else if (status.repeat_context && !status.repeat_track) {
-                engine.set_repeat(true, true);
-                ctx_.shell->toast("Repeat one", false, 900);
-            } else {
-                engine.set_repeat(false, false);
-                ctx_.shell->toast("Repeat off", false, 900);
+            if (!status.can_repeat) {
+                ctx_.shell->toast("Repeat isn't available for what's playing", true, 1800);
+                return true;
             }
+            // off -> repeat all -> repeat one -> off. A song started with a
+            // queue (no playlist playing) has nothing to "repeat all".
+            const bool single = ctx_.engine.playing_without_context();
+            bool ctx = false, track = false;
+            if (!status.repeat_context && !status.repeat_track) {
+                if (single) track = true; else ctx = true;
+            } else if (status.repeat_context && !status.repeat_track) {
+                track = true;
+            }
+            engine.set_repeat(ctx || track, track);
+            ctx_.shell->toast(track ? "Repeat one" : ctx ? "Repeat all" : "Repeat off", false, 900);
+            check_ = Check{Check::Repeat, false, ctx, track, spotify::monotonic_ms() + 2500};
+            errors_seen_ = soloist_errors();
             on_status();
             return true;
         }
@@ -167,10 +189,13 @@ public:
         lv_label_set_text(context_name_, context.c_str());
 
         lv_label_set_text(play_icon_, status.paused || status.stopped ? view::ICON_PLAY : view::ICON_PAUSE);
-        lv_obj_set_style_text_color(shuffle_, lv_color_hex(status.shuffle ? colors::kAccent : colors::kTextDim), 0);
+        lv_obj_set_style_text_color(shuffle_, lv_color_hex(status.shuffle       ? colors::kAccent
+                                                           : status.can_shuffle ? colors::kTextDim
+                                                                                : colors::kTextFaint), 0);
         lv_label_set_text(repeat_, status.repeat_track ? view::ICON_REPEAT_ONCE : view::ICON_REPEAT);
-        lv_obj_set_style_text_color(
-            repeat_, lv_color_hex(status.repeat_context || status.repeat_track ? colors::kAccent : colors::kTextDim), 0);
+        lv_obj_set_style_text_color(repeat_, lv_color_hex(status.repeat_context || status.repeat_track ? colors::kAccent
+                                                          : status.can_repeat                         ? colors::kTextDim
+                                                                                                      : colors::kTextFaint), 0);
 
         const int volume = status.volume_percent();
         lv_bar_set_value(volume_bar_, volume, LV_ANIM_OFF);
@@ -178,9 +203,53 @@ public:
         on_tick();
     }
 
+    uint64_t soloist_errors() const {
+        const auto* st = ctx_.engine.soloist_state();
+        return st ? st->error_count : 0;
+    }
+
+    // Shuffle can't apply to a single song with a queue: offer to shuffle-play
+    // the list it came from (press 4 again).
+    void offer_whole_shuffle(const std::string& why) {
+        const std::string name = ctx_.engine.shufflable_list_name();
+        if (name.empty()) {
+            ctx_.shell->toast(why + "\nPlay one from its first song (or P), then press 4.", true, 3000);
+            return;
+        }
+        shuffle_offer_at_ = spotify::monotonic_ms();
+        ctx_.shell->toast(why + "\nPress 4 again to shuffle \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 4500);
+    }
+
+    void verify_change(const PlayerStatus& status) {
+        if (check_.kind == Check::None) return;
+        const auto* st = ctx_.engine.soloist_state();
+        // An error from Spotify about the command: show it.
+        if (st && st->error_count > errors_seen_) {
+            errors_seen_ = st->error_count;
+            const Check::Kind kind = check_.kind;
+            check_ = Check{};
+            ctx_.shell->toast(std::string(kind == Check::Shuffle ? "Shuffle" : "Repeat") + " didn't change: " +
+                                  st->last_error, true, 2500);
+            on_status();
+            return;
+        }
+        if (spotify::monotonic_ms() < check_.at_ms) return;
+        const Check check = check_;
+        check_ = Check{};
+        if (check.kind == Check::Shuffle && status.shuffle != check.shuffle) {
+            if (check.shuffle) offer_whole_shuffle("Spotify didn't turn shuffle on here.");
+            else ctx_.shell->toast("Spotify didn't turn shuffle off", true, 1800);
+        } else if (check.kind == Check::Repeat &&
+                   (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track)) {
+            ctx_.shell->toast("Spotify didn't change repeat for what's playing", true, 1800);
+        }
+        on_status();
+    }
+
     void on_tick() override {
         const PlayerStatus& status = ctx_.engine.status();
         if (!status.has_track) return;
+        verify_change(status);
         const int64_t position = ctx_.engine.estimated_position_ms();
         const int64_t duration = std::max<int64_t>(status.track.duration_ms, 1);
         lv_label_set_text(elapsed_, spotify::format_duration(position).c_str());
@@ -321,11 +390,11 @@ protected:
 
         // Add to playlist (+) at the left end, mirroring the heart.
         lv_obj_t* add = make_label(controls, f.icon, colors::kTextDim, view::ICON_PLUS);
-        lv_obj_align(add, LV_ALIGN_LEFT_MID, 12, 0);
+        lv_obj_align(add, LV_ALIGN_LEFT_MID, 1, 0); // as close to the edge as it goes
 
         // Like (heart) at the right end of the controls row.
         like_ = make_label(controls, f.icon, colors::kTextFaint, view::ICON_HEART);
-        lv_obj_align(like_, LV_ALIGN_RIGHT_MID, -12, 0);
+        lv_obj_align(like_, LV_ALIGN_RIGHT_MID, -1, 0);
 
         on_status();
     }
@@ -403,6 +472,19 @@ private:
     lv_obj_t* elapsed_{nullptr};
     lv_obj_t* total_{nullptr};
     lv_obj_t* progress_{nullptr};
+    // Did shuffle / repeat actually change? Soloist only confirms with
+    // options_changed, and ignores what it can't do right now.
+    struct Check {
+        enum Kind { None, Shuffle, Repeat } kind{None};
+        bool shuffle{false};
+        bool repeat_context{false};
+        bool repeat_track{false};
+        uint64_t at_ms{0};
+    };
+    Check check_;
+    uint64_t errors_seen_{0};
+    uint64_t shuffle_offer_at_{0};
+
     lv_obj_t* shuffle_{nullptr};
     lv_obj_t* repeat_{nullptr};
     lv_obj_t* play_icon_{nullptr};

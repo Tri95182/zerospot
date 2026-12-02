@@ -583,6 +583,61 @@ int main(int argc, char** argv) {
         press('p');
         run_for(1500);
         shot("p_on_playlist_opens");
+    } else if (scenario == "shuffle") {
+        // Shuffle/repeat with Soloist: works when a playlist plays; a song
+        // started with a queue can't shuffle (offer: 4 again shuffles the list).
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        auto open_road_trip = [&]() {
+            shell.switch_tab(player::Tab::Library);
+            run_for(1200);
+            press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); // Road Trip
+            press(LV_KEY_ENTER);
+            run_for(1500);
+        };
+        open_road_trip();
+        press(LV_KEY_ENTER); // "Play": the whole playlist
+        run_for(1200);
+        press('1');
+        run_for(600);
+        press('4');
+        run_for(1200);
+        shot("shuffle_on_playlist");
+        std::printf("playlist: shuffle=%d can_shuffle=%d\n", engine.status().shuffle ? 1 : 0,
+                    engine.status().can_shuffle ? 1 : 0);
+        press('4');
+        run_for(800);
+        press('8');
+        run_for(1000);
+        std::printf("playlist: repeat_context=%d\n", engine.status().repeat_context ? 1 : 0);
+        press('8'); press('8'); // back to off
+        run_for(800);
+        open_road_trip();
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); // the third song
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        press('1');
+        run_for(600);
+        press('4');
+        run_for(800);
+        shot("shuffle_single_offer");
+        std::printf("single: shuffle=%d can_shuffle=%d context=%s\n", engine.status().shuffle ? 1 : 0,
+                    engine.status().can_shuffle ? 1 : 0, engine.status().context_uri.c_str());
+        press('8');
+        run_for(1000);
+        std::printf("single: repeat_track=%d repeat_context=%d\n", engine.status().repeat_track ? 1 : 0,
+                    engine.status().repeat_context ? 1 : 0);
+        press('8');
+        run_for(5200); // let the first offer lapse
+        press('4');
+        run_for(600);
+        press('4'); // shuffle-play the whole playlist
+        run_for(2000);
+        shot("shuffle_whole_list");
+        std::printf("whole: shuffle=%d can_shuffle=%d context=%s\n", engine.status().shuffle ? 1 : 0,
+                    engine.status().can_shuffle ? 1 : 0, engine.status().context_uri.c_str());
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
         // appears; a "phone" then posts the key, encrypted with the setup code.

@@ -148,8 +148,9 @@ ZeroSpot then shows **Password needed** with what it's for, and you type your
 Linux password (the one you use for `sudo`). It's handed to `sudo` and
 wiped from memory: never stored, logged or sent anywhere. `sudo` only ever runs
 `/usr/lib/zerospot/zerospot-privileged restart-soloist|relogin`, nothing else.
-If sudo needs no password for your user, or ZeroSpot runs as root, you won't
-be asked. Cancel (Esc) and nothing changes; the key stays saved and **R**
+If sudo needs no password for your user (Raspberry Pi OS sets the first
+user up that way), or ZeroSpot runs as root, you won't be asked: it just
+happens. Cancel (Esc) and nothing changes; the key stays saved and **R**
 restarts Soloist later (so does a reboot).
 
 ## Lyrics

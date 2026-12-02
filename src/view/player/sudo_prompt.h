@@ -57,6 +57,7 @@ private:
     std::string message_; // under the field: "Wrong password", errors
     std::string password_;
     int wrong_{0};
+    bool silent_{false}; // sudo needs no password: no panel unless it fails
     Done done_;
     std::shared_ptr<Job> job_;
 

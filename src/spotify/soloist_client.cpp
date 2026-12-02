@@ -29,6 +29,23 @@ void apply_options(SoloistState& state, const json::Value& options) {
     state.repeat = options["repeat"].str(state.repeat);
 }
 
+// available_actions: an object of booleans (or a list of names). Missing
+// means allowed.
+void apply_actions(SoloistState& state, const json::Value& actions) {
+    if (actions.is_object()) {
+        state.can_shuffle = actions["shuffle"].boolean(true);
+        state.can_repeat = actions["set_repeat"].boolean(true);
+    } else if (actions.is_array()) {
+        bool shuffle = false, repeat = false;
+        for (const auto& a : actions.items()) {
+            if (a.str() == "shuffle") shuffle = true;
+            if (a.str() == "set_repeat") repeat = true;
+        }
+        state.can_shuffle = shuffle;
+        state.can_repeat = repeat;
+    }
+}
+
 void apply_item(SoloistState& state, const json::Value& item) {
     if (!item.is_object() || item["uri"].str().empty()) {
         state.has_item = false;
@@ -117,6 +134,7 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
         state.volume = event["volume"].i32(state.volume);
         state.is_active = event["is_active"].boolean(state.is_active);
         apply_options(state, event["options"]);
+        apply_actions(state, event["available_actions"]);
     } else if (type == "track_changed") {
         apply_item(state, event["item"]);
     } else if (type == "playback_changed") {
@@ -130,6 +148,8 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
         apply_context(state, event["context"]);
     } else if (type == "options_changed") {
         apply_options(state, event["options"]);
+        const json::Value& actions = event["available_actions"];
+        if (actions.is_object() || actions.is_array()) apply_actions(state, actions);
     } else if (type == "position_sync") {
         apply_position(state, event["position"]);
     } else if (type == "queue_changed") {
