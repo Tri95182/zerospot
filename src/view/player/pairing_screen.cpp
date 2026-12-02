@@ -131,11 +131,11 @@ public:
         if (mode_ == Mode::Account) {
             if (relogin_at_) return key_hint("Esc", "Back");
             return key_hint("Enter", relogin_armed_ ? "Confirm sign out" : "Sign out") + "  " +
-                   key_hint("Tab", "API key") + "  " + key_hint("Esc", "Back");
+                   key_hint("K", "Close") + "  " + key_hint("Esc", "Back");
         }
         if (mode_ == Mode::Key) {
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("Enter", "New code") + "  " + key_hint("Tab", "Account") + "  " +
+                return key_hint("Enter", "New code") + "  " + key_hint("K", "Spotify account") + "  " +
                        key_hint("Esc", "Back");
             }
             return key_hint("Enter", "New code") + "  " + key_hint("Esc", "Hold to exit");
@@ -156,8 +156,14 @@ public:
             on_status();
             return true;
         }
-        // K opens the pair menu and closes it again.
-        if (k && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
+        // K cycles the pair menu: API key -> Spotify account -> closed.
+        if (k && requested && mode_ == Mode::Key) {
+            account_page_ = true;
+            relogin_armed_ = false;
+            on_status();
+            return true;
+        }
+        if (k && requested && mode_ == Mode::Account) {
             account_page_ = false;
             relogin_armed_ = false;
             ctx_.shell->close_setup();

@@ -363,16 +363,21 @@ int main(int argc, char** argv) {
         shot("digits_typed_in_search");
         press(LV_KEY_BACKSPACE);
         press(LV_KEY_BACKSPACE);
-        press(LV_KEY_DOWN); // out of the search box: K pairs from Search
+        press(LV_KEY_DOWN); // out of the search box
         run_for(300);
-        shot("search_browsing_k_pair");
-        press('k');
+        shell.switch_tab(player::Tab::Library); // K pairs from the Library page
+        run_for(300);
+        shot("library_k_pair");
+        press('k'); // 1st K: Soloist API key page
         run_for(1200);
         shot("soloist_key_setup");
         press(LV_KEY_ENTER); // new code
         run_for(600);
         shot("soloist_key_setup_new_code");
-        press('k'); // K closes the pair menu
+        press('k'); // 2nd K: Spotify account page
+        run_for(600);
+        shot("soloist_k_account_page");
+        press('k'); // 3rd K: closed, back on Library
         run_for(600);
         shot("soloist_key_setup_closed");
         press(platform::kKeyToggleHints); // Alt + Tab hides the key bar
@@ -409,12 +414,11 @@ int main(int argc, char** argv) {
         }
         std::printf("brightness after 2x I: %d\n", bl_value);
         shot("brightness_toast");
-        // Pair menu from Search: Tab to the account page, sign out (Enter twice).
-        shell.switch_tab(player::Tab::Search); // 0 is "album" now
-        press(LV_KEY_DOWN);
+        // Pair menu from Library: K, K to the account page, sign out (Enter twice).
+        shell.switch_tab(player::Tab::Library);
         press('k');
         run_for(600);
-        press(LV_KEY_NEXT);
+        press('k');
         run_for(400);
         shot("soloist_account");
         press(LV_KEY_ENTER);

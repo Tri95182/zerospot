@@ -31,12 +31,10 @@ public:
         if (editing_) {
             std::string text = key_hint("Enter", "Search") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
                                " " + key_hint(LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Next");
-            if (ctx_.engine.soloist_mode()) text += " " + key_hint(LV_SYMBOL_DOWN " K", "Pair");
             return text;
         }
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
                            " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
-        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
     }
 
@@ -118,7 +116,7 @@ private:
             refresh_input();
             return true;
         }
-        if (key == LV_KEY_DOWN) { // to the results (K pairs from there)
+        if (key == LV_KEY_DOWN) { // to the results
             set_editing(false);
             return true;
         }

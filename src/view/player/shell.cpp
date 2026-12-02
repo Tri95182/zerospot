@@ -507,8 +507,8 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         change_brightness(key == 'i' || key == 'I' ? +1 : -1);
         return true;
     }
-    // K (pair: API key / account) only from the Search page (not while typing).
-    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Search && stack_.empty()) {
+    // K (pair: API key, then Spotify account) only from the Library page.
+    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Library && stack_.empty()) {
         open_setup();
         return true;
     }

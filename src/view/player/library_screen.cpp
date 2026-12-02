@@ -33,6 +33,7 @@ public:
     std::string hints() const override {
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " +
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
+        if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
     }
 

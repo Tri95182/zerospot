@@ -147,7 +147,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `3` | Add the song playing now to one of your playlists, or a new one (not on Search; `3` again closes). If it's already there, **Enter** again removes it |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
-| `K` (Search, outside the search box: press `↓` first) | Pair: add or change the Soloist API key from your phone; **Tab** there switches to the Spotify account page (sign out / other account), **Enter** makes a new code, `K` again closes it |
+| `K` (Library) | Pair: first press opens the Soloist API key page (**Enter** makes a new code), the second the Spotify account page (sign out / other account), the third closes it |
 | `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroTune exits) |
 | `Alt` + `Tab` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
 | `PrtSc` | Screenshot |
