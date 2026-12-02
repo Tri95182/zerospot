@@ -35,6 +35,7 @@ public:
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
         if (shelf_ == Shelf::Playlists) text += " " + key_hint("N", "New");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
+        text += " " + key_hint("Y", "Help");
         return text;
     }
 
@@ -42,6 +43,10 @@ public:
         if (is_left_key(key) || is_right_key(key)) {
             const int delta = is_left_key(key) ? kShelfCount - 1 : 1;
             select_shelf(static_cast<Shelf>((static_cast<int>(shelf_) + delta) % kShelfCount));
+            return true;
+        }
+        if (key == 'y' || key == 'Y') { // keys & tips
+            ctx_.shell->push(make_help_screen(ctx_));
             return true;
         }
         // N on the Playlists shelf: make a new (empty) playlist.

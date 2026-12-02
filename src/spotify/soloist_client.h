@@ -37,6 +37,7 @@ struct SoloistState {
     bool shuffle{false};
     std::string repeat{"off"};   // off | context | track
     std::vector<ListItem> upcoming;
+    std::vector<ListItem> previous; // played, oldest first
     bool queue_known{false};
     std::string last_error;
     uint64_t error_count{0};  // increments on every `error` event

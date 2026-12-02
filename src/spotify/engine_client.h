@@ -74,6 +74,9 @@ public:
     void context_tracks(const std::string& uri, PageCallback done);
     void search(SearchType type, const std::string& query, int offset, int limit, PageCallback done);
     void queue(PageCallback done);
+    // Soloist can't remove queue entries: hide this one from Up Next and
+    // skip it when it starts (while ZeroTune runs).
+    void hide_from_queue(const ListItem& item);
 
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});
@@ -159,6 +162,12 @@ private:
     uint64_t status_generation_{0};
     uint64_t last_local_change_ms_{0};
     SoloistClient* soloist_{nullptr};
+    struct HiddenEntry {
+        std::string uid;
+        std::string uri;
+    };
+    std::vector<HiddenEntry> hidden_;
+    std::string merged_track_uri_; // to notice track changes in merge_soloist
     // Soloist mode: the list a "track + queue" play came from, shown as the
     // context while one of its songs plays (Soloist reports none).
     std::string list_context_name_;

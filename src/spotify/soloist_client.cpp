@@ -107,6 +107,7 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
             state.status = "idle";
             state.has_item = false;
             state.upcoming.clear();
+            state.previous.clear();
         }
     } else if (type == "playback_state") {
         state.status = event["status"].str("idle");
@@ -132,21 +133,36 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
     } else if (type == "position_sync") {
         apply_position(state, event["position"]);
     } else if (type == "queue_changed") {
-        state.upcoming.clear();
-        for (const auto& entry : event["upcoming"].items()) {
+        auto to_item = [](const json::Value& entry, bool played) {
             const Track track = parse_entity(entry["item"]);
-            if (track.uri.empty()) continue;
             ListItem item;
             item.uri = track.uri;
+            item.uid = entry["uid"].str();
             item.kind = kind_from_uri(track.uri) == ItemKind::Episode ? ItemKind::Episode : ItemKind::Track;
             item.title = track.name.empty() ? track.uri : track.name;
             const std::string source = entry["source"].str();
-            item.subtitle = source == "queue"      ? "Queued \xC2\xB7 " + track.artists
+            item.subtitle = played                 ? "Played \xC2\xB7 " + track.artists
+                            : source == "queue"    ? "Queued \xC2\xB7 " + track.artists
                             : source == "autoplay" ? "Autoplay \xC2\xB7 " + track.artists
                                                    : track.artists;
             item.duration_ms = track.duration_ms;
             item.image_url = track.cover_url;
-            state.upcoming.push_back(std::move(item));
+            item.album_uri = track.album_uri;
+            item.album_name = track.album;
+            item.artist_uri = track.artist_uri;
+            item.artist_name = track.artists.substr(0, track.artists.find(", "));
+            return item;
+        };
+        state.upcoming.clear();
+        for (const auto& entry : event["upcoming"].items()) {
+            ListItem item = to_item(entry, false);
+            if (!item.uri.empty()) state.upcoming.push_back(std::move(item));
+        }
+        // "previous" is most recent first; keep it oldest first for display.
+        state.previous.clear();
+        for (const auto& entry : event["previous"].items()) {
+            ListItem item = to_item(entry, true);
+            if (!item.uri.empty()) state.previous.insert(state.previous.begin(), std::move(item));
         }
         state.queue_known = true;
     } else if (type == "error") {

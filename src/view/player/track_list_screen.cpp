@@ -54,7 +54,7 @@ public:
     }
 
     std::string hints() const override {
-        std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " ";
+        std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " " + key_hint("3", "+") + " ";
         if (kind_ == ItemKind::Playlist && editable_) text += key_hint("R", "Del") + " ";
         if (kind_ == ItemKind::Liked) text += key_hint("R", "Unsave") + " ";
         if (kind_ != ItemKind::Album) text += key_hint("0", "Album") + " ";

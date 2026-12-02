@@ -253,8 +253,8 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play now") + "  " + key_hint("Q", "Queue next") + "  " +
-               key_hint("R", "Refresh") + "  " + key_hint("Esc", "Back");
+        return key_hint("Enter", "Play") + " " + key_hint("Q", "Queue next") + " " + key_hint("Del", "Remove") +
+               " " + key_hint("R", "Refresh") + " " + key_hint("Esc", "Back");
     }
 
     const ListItem* selected_song() const override {
@@ -270,10 +270,28 @@ public:
             return true;
         }
         const ListItem* item = list_->selected_item();
+        const int row = list_->selected();
+        // Backspace / Del: take an upcoming song out of Up Next.
+        if (item && (key == LV_KEY_BACKSPACE || key == LV_KEY_DEL)) {
+            if (row == current_) {
+                ctx_.shell->toast("That's playing now");
+            } else if (row < current_) {
+                ctx_.shell->toast("Already played");
+            } else {
+                ctx_.engine.hide_from_queue(*item);
+                ctx_.shell->toast(ctx_.engine.soloist_mode()
+                                      ? "Removed \xE2\x80\x9C" + item->title +
+                                            "\xE2\x80\x9D.\nIt's skipped when it comes up (while ZeroTune is open)."
+                                      : "Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D",
+                                  false, 2500);
+                reload();
+            }
+            return true;
+        }
         // Q: put this song in the queue, so it plays after the current one
         // (and after songs already queued).
         if (item && (key == 'q' || key == 'Q')) {
-            if (list_->selected() == 0) {
+            if (row == current_) {
                 ctx_.shell->toast("That's playing now");
                 return true;
             }
@@ -285,8 +303,12 @@ public:
             return true;
         }
         if (item && is_enter_key(key)) {
-            if (list_->selected() == 0) {
+            if (row == current_) {
                 ctx_.shell->switch_tab(Tab::NowPlaying);
+                return true;
+            }
+            if (row < current_) { // a played song: play it again
+                play_item(ctx_, *item);
                 return true;
             }
             ctx_.engine.next(item->uri);
@@ -327,7 +349,11 @@ private:
                 list_->set_message(page.error, true);
                 return;
             }
-            list_->set_items(page.items, true);
+            // Start on the song playing; played songs are above it (scroll up).
+            const bool moved = page.current != current_;
+            current_ = page.current;
+            list_->set_items(page.items, !moved);
+            if (moved && current_ >= 0) list_->select_near_top(current_);
             if (page.items.empty()) {
                 list_->set_message("The queue is empty.\nPress Q on a song to add it.");
             }
@@ -335,6 +361,7 @@ private:
         }));
     }
 
+    int current_{-1}; // row of the song playing
     std::unique_ptr<ItemList> list_;
     std::string last_track_uri_;
 };

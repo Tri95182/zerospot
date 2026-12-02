@@ -194,9 +194,23 @@ bool EngineClient::soloist_ready() const {
     return soloist_ && soloist_->state().connected && soloist_->state().logged_in;
 }
 
+void EngineClient::hide_from_queue(const ListItem& item) {
+    hidden_.push_back({item.uid, item.uri});
+}
+
 void EngineClient::merge_soloist() {
     if (!soloist_) return;
     const SoloistState& s = soloist_->state();
+    // A song taken out of Up Next just started: skip it.
+    if (s.has_item && s.item.uri != merged_track_uri_) {
+        merged_track_uri_ = s.item.uri;
+        auto it = std::find_if(hidden_.begin(), hidden_.end(),
+                               [&](const HiddenEntry& h) { return h.uri == s.item.uri; });
+        if (it != hidden_.end()) {
+            hidden_.erase(it);
+            soloist_->skip_next();
+        }
+    }
     status_.has_track = s.has_item;
     status_.track = s.item;
     status_.track.position_ms = soloist_->position_ms();
@@ -528,6 +542,7 @@ Page EngineClient::parse_queue(const HttpResponse& response) {
         page.items.push_back(std::move(item));
     };
     if (root["track"].is_object()) {
+        page.current = 0;
         add_entry(root["track"], true);
     }
     for (const auto& entry : root["next_tracks"].items()) {
@@ -609,15 +624,27 @@ void EngineClient::queue(PageCallback done) {
             page.error = "Spotify Soloist is not connected";
         } else {
             const SoloistState& st = soloist_->state();
+            // Played songs (oldest first), the current one, then what's next.
+            page.items.insert(page.items.end(), st.previous.begin(), st.previous.end());
             if (st.has_item) {
                 ListItem current;
                 current.uri = st.item.uri;
                 current.title = st.item.name;
                 current.subtitle = "Now playing \xC2\xB7 " + st.item.artists;
                 current.duration_ms = st.item.duration_ms;
+                current.album_uri = st.item.album_uri;
+                current.album_name = st.item.album;
+                current.artist_uri = st.item.artist_uri;
+                current.artist_name = st.item.artists.substr(0, st.item.artists.find(", "));
+                page.current = static_cast<int>(page.items.size());
                 page.items.push_back(current);
             }
-            page.items.insert(page.items.end(), st.upcoming.begin(), st.upcoming.end());
+            for (const auto& item : st.upcoming) {
+                const bool hidden = std::any_of(hidden_.begin(), hidden_.end(), [&](const HiddenEntry& h) {
+                    return h.uid.empty() ? h.uri == item.uri : h.uid == item.uid;
+                });
+                if (!hidden) page.items.push_back(item);
+            }
             page.total = static_cast<int>(page.items.size());
         }
         post([done, page]() {

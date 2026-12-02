@@ -279,7 +279,16 @@ void Shell::find_album_or_artist(bool album, const spotify::Track& track) {
     });
 }
 
-void Shell::open_playlist_add() {
+void Shell::open_playlist_add(Screen* screen) {
+    // The song selected in a list, else the one playing.
+    if (const spotify::ListItem* song = screen ? screen->selected_song() : nullptr) {
+        spotify::Track track;
+        track.uri = song->uri;
+        track.name = song->title;
+        track.artists = song->artist_name.empty() ? song->subtitle : song->artist_name;
+        push(make_playlist_add_screen(ctx_, track));
+        return;
+    }
     const auto& status = ctx_.engine.status();
     if (!status.has_track || status.track.uri.empty()) {
         toast("Nothing playing to add");
@@ -528,7 +537,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     // 3 adds the song playing now to a playlist (not on Search).
     if (key == '3' && !(tab_ == Tab::Search && stack_.empty()) &&
         !(screen && screen->captures_key(key))) {
-        open_playlist_add();
+        open_playlist_add(screen);
         return true;
     }
     // 4-9 are the playback buttons everywhere except on the Search screen

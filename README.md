@@ -170,6 +170,9 @@ hold **Fn** with Z, F, X or C to type those letters.
 | | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
 | | | `R` (Liked Songs) | Unsave the song: `R` warns, `R` again unsaves |
 | | | `N` (Library, Playlists) | Make a new playlist |
+| | | `Y` (Library) | Keys & tips: everything the key bar doesn't explain |
+| | | Up Next | Scroll up for songs already played; `Backspace` takes a song out (Soloist can't remove queue entries, so ZeroTune skips it when it comes up, while the app is open) |
+| | | `3` (lists) | Add the selected song to a playlist |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
 Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`

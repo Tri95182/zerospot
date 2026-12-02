@@ -90,6 +90,7 @@ struct ListItem {
     std::string album_name;
     std::string artist_uri;
     std::string artist_name;
+    std::string uid; // queue entries: Soloist's id for this entry
 };
 
 struct Page {
@@ -99,6 +100,7 @@ struct Page {
     int offset{0};
     bool ready{true};    // /context/tracks: enumeration finished
     int cached{0};       // /context/tracks: entries with metadata
+    int current{-1};     // queue: index of the song playing (played songs above)
     std::vector<ListItem> items;
 
     bool ok() const { return error.empty() && http_status >= 200 && http_status < 300; }

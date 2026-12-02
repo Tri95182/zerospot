@@ -538,7 +538,10 @@ class Soloist:
         up += [{"uid": t["uri"], "source": "context", "item": entity(t)} for t in self.order[self.index + 1:]]
         if limit:
             up = up[:limit]
-        return {"type": "queue_changed", "previous": [], "upcoming": up}
+        # Most recent first, like Soloist.
+        prev = [{"uid": "p" + t["uri"], "source": "context", "item": entity(t)}
+                for t in reversed(self.order[max(0, self.index - 10):self.index])]
+        return {"type": "queue_changed", "previous": prev, "upcoming": up}
 
     def auth(self):
         return {"type": "auth_state", "logged_in": self.logged_in, "is_active": self.active,

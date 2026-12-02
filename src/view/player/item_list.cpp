@@ -141,6 +141,14 @@ const ListItem* ItemList::selected_item() const {
     return &items_[static_cast<size_t>(selected_)];
 }
 
+void ItemList::select_near_top(int index) {
+    if (items_.empty()) return;
+    selected_ = std::clamp(index, 0, static_cast<int>(items_.size()) - 1);
+    top_ = std::max(0, selected_ - 1); // one row of context above
+    refresh();
+    if (on_selection_changed) on_selection_changed(selected_);
+}
+
 void ItemList::set_selected(int index) {
     if (items_.empty()) {
         selected_ = 0;

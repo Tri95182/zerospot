@@ -244,6 +244,15 @@ int main(int argc, char** argv) {
         press(LV_KEY_ENTER);
         run_for(1500);
         shot("library_new_playlist_created");
+        // Y: keys & tips.
+        press('y');
+        run_for(400);
+        shot("help_page");
+        for (int i = 0; i < 6; ++i) press(LV_KEY_DOWN);
+        run_for(600);
+        shot("help_page_scrolled");
+        press('y');
+        run_for(300);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         run_for(1800);
@@ -267,6 +276,12 @@ int main(int argc, char** argv) {
         press('r');
         run_for(800);
         shot("track_list_removed");
+        // 3 on a list adds the selected song (not the playing one).
+        press('3');
+        run_for(1000);
+        shot("track_list_3_add_selected");
+        press('3');
+        run_for(300);
         // 0: the selected song's album, 2: its artist (nothing starts playing).
         const std::string playing_before = engine.status().track.uri;
         press('0');
@@ -349,12 +364,33 @@ int main(int argc, char** argv) {
         run_for(800);
         shot("soloist_paused");
         press(' ');
+        press('7'); // play on, so there is a played song
+        run_for(1200);
         press(LV_KEY_NEXT);
         press(LV_KEY_NEXT);
         press(LV_KEY_NEXT);
         run_for(1200);
         shot("soloist_queue");
+        // Played songs sit above the current one: scroll up to see them.
+        press(LV_KEY_UP);
+        run_for(300);
+        shot("queue_history");
         press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN); // the next song
+        {
+            const auto* st = engine.soloist_state();
+            const std::string removed = st && st->upcoming.size() > 1 ? st->upcoming[0].title : "";
+            const std::string after = st && st->upcoming.size() > 1 ? st->upcoming[1].title : "";
+            press(LV_KEY_BACKSPACE); // take it out of Up Next
+            run_for(800);
+            shot("queue_removed_toast");
+            // It's skipped when it comes up: 7 (next) lands on the one after.
+            press('7');
+            run_for(1500);
+            std::printf("queue: removed %s, now playing %s (expected %s)\n", removed.c_str(),
+                        engine.status().track.name.c_str(), after.c_str());
+        }
+        run_for(800);
         press(LV_KEY_DOWN);
         press('q'); // queue this one next
         run_for(800);

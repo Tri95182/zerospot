@@ -38,6 +38,8 @@ public:
     int selected() const { return selected_; }
     const spotify::ListItem* selected_item() const;
     void set_selected(int index);
+    // Select index and scroll so it is the second visible row.
+    void select_near_top(int index);
 
     // Marks the row whose URI is playing (green title + speaker icon).
     void set_playing_uri(const std::string& uri);
