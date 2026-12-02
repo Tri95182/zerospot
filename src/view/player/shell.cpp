@@ -227,6 +227,10 @@ void Shell::open_album_or_artist(bool album, Screen* screen) {
         const auto& track = ctx_.engine.status().track;
         target.uri = album ? track.album_uri : track.artist_uri;
         target.title = album ? track.album : track.artists.substr(0, track.artists.find(", "));
+        if (target.uri.empty()) {
+            find_album_or_artist(album, track); // Soloist didn't say: ask the library
+            return;
+        }
     } else {
         toast("Nothing playing");
         return;
@@ -237,6 +241,42 @@ void Shell::open_album_or_artist(bool album, Screen* screen) {
     }
     if (target.title.empty()) target.title = album ? "Album" : "Artist";
     open_item(ctx_, target);
+}
+
+// Spotify Soloist may leave out the album / artist URIs of the song playing;
+// search the library engine for the song and take them from the match.
+void Shell::find_album_or_artist(bool album, const spotify::Track& track) {
+    const std::string artist = track.artists.substr(0, track.artists.find(", "));
+    if (track.name.empty()) {
+        toast(album ? "No album for this song" : "No artist for this song");
+        return;
+    }
+    toast(album ? "Finding the album\xE2\x80\xA6" : "Finding the artist\xE2\x80\xA6", false, 1000);
+    const std::string want_uri = track.uri;
+    const std::string want_name = track.name;
+    ctx_.engine.search(spotify::SearchType::Tracks, track.name + " " + artist, 0, 10,
+                       [this, album, want_uri, want_name](const spotify::Page& page) {
+        const spotify::ListItem* match = nullptr;
+        for (const auto& item : page.items) {
+            if (item.uri == want_uri) {
+                match = &item;
+                break;
+            }
+            if (!match && item.title == want_name) match = &item;
+        }
+        spotify::ListItem target;
+        target.kind = album ? spotify::ItemKind::Album : spotify::ItemKind::Artist;
+        if (match) {
+            target.uri = album ? match->album_uri : match->artist_uri;
+            target.title = album ? match->album_name : match->artist_name;
+        }
+        if (target.uri.empty()) {
+            toast(album ? "Couldn't find this song's album" : "Couldn't find this song's artist", true);
+            return;
+        }
+        if (target.title.empty()) target.title = album ? "Album" : "Artist";
+        open_item(ctx_, target);
+    });
 }
 
 void Shell::open_playlist_add() {

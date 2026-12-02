@@ -31,7 +31,9 @@ public:
     std::string title() const override { return naming_ ? "New playlist" : "Add to playlist"; }
 
     std::string hints() const override {
-        if (naming_) return key_hint("Enter", "Create and add") + "  " + key_hint("Esc", "Cancel");
+        if (naming_) {
+            return key_hint("Enter", create_only() ? "Create" : "Create and add") + "  " + key_hint("Esc", "Cancel");
+        }
         return key_hint("Enter", "Add here") + "  " + key_hint("Esc", "Back");
     }
 
@@ -73,7 +75,8 @@ protected:
         header_ = make_label(root, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(header_, kWidth - 16);
         place_baseline(header_, 8, 11);
-        const std::string song = track_.name + "  \xC2\xB7  " + track_.artists;
+        const std::string song =
+            create_only() ? std::string("Your Library") : track_.name + "  \xC2\xB7  " + track_.artists;
         lv_label_set_text(header_, song.c_str());
 
         list_ = std::make_unique<ItemList>(root, f, 0, kHeaderH, kWidth, kContentH - kHeaderH, 29);
@@ -100,10 +103,18 @@ protected:
         set_hidden(name_box_, true);
         set_hidden(name_hint_, true);
 
+        if (create_only()) {
+            lv_label_set_text(name_hint_, "Type a name for the new playlist.");
+            start_naming();
+            return;
+        }
         load();
     }
 
 private:
+    // N on Library > Playlists: just make an empty playlist.
+    bool create_only() const { return track_.uri.empty(); }
+
     void load() {
         ctx_.engine.library_playlists(0, 500, guarded(alive_, [this](const spotify::Page& page) {
             std::vector<ListItem> items;
@@ -145,7 +156,11 @@ private:
 
     bool handle_naming_key(uint32_t key) {
         if (key == LV_KEY_ESC) {
-            stop_naming();
+            if (create_only()) {
+                ctx_.shell->pop_soon();
+            } else {
+                stop_naming();
+            }
             return true;
         }
         if (key == LV_KEY_BACKSPACE) {
@@ -177,6 +192,12 @@ private:
             if (!ok) {
                 busy_ = false;
                 ctx_.shell->toast("Couldn't create the playlist", true, 2500);
+                return;
+            }
+            if (create_only()) {
+                busy_ = false;
+                ctx_.shell->toast("Created \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 2000);
+                ctx_.shell->pop_soon();
                 return;
             }
             put_song(uri, name, true);

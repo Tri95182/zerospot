@@ -56,6 +56,7 @@ public:
     std::string hints() const override {
         std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " ";
         if (kind_ == ItemKind::Playlist && editable_) text += key_hint("R", "Del") + " ";
+        if (kind_ == ItemKind::Liked) text += key_hint("R", "Unsave") + " ";
         if (kind_ != ItemKind::Album) text += key_hint("0", "Album") + " ";
         if (kind_ != ItemKind::Artist) text += key_hint("2", "Artist") + " ";
         return text + key_hint("Esc", "Back");
@@ -196,6 +197,10 @@ private:
 
     // R once warns, R again removes the song from this playlist.
     void remove_key(const ListItem& item) {
+        if (kind_ == ItemKind::Liked) {
+            unsave_key(item);
+            return;
+        }
         if (kind_ != ItemKind::Playlist) {
             ctx_.shell->toast("Songs can only be removed from playlists");
             return;
@@ -238,6 +243,33 @@ private:
             ctx_.shell->toast("Removed \xE2\x80\x9C" + title + "\xE2\x80\x9D", false, 1500);
         }),
                                          position);
+    }
+
+    // Liked Songs: R once warns, R again removes the song from Liked Songs.
+    void unsave_key(const ListItem& item) {
+        if (item.kind != ItemKind::Track && item.kind != ItemKind::Episode) return;
+        const int row = list_->selected();
+        if (remove_armed_ != row) {
+            remove_armed_ = row;
+            ctx_.shell->toast("Unsave \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from Liked Songs?\nPress R again to unsave it.",
+                              true, 2500);
+            return;
+        }
+        remove_armed_ = -1;
+        const std::string uri = item.uri;
+        const std::string title = item.title;
+        ctx_.engine.set_liked(uri, false, guarded(alive_, [this, row, uri, title](bool ok, bool) {
+            if (!ok) {
+                ctx_.shell->toast("Couldn't unsave " + title, true, 2500);
+                return;
+            }
+            std::vector<ListItem> rows = list_->items();
+            if (row < static_cast<int>(rows.size()) && rows[static_cast<size_t>(row)].uri == uri) {
+                rows.erase(rows.begin() + row);
+                list_->set_items(std::move(rows), true);
+            }
+            ctx_.shell->toast("Removed \xE2\x80\x9C" + title + "\xE2\x80\x9D from Liked Songs", false, 1500);
+        }));
     }
 
     void activate(const ListItem& item) {

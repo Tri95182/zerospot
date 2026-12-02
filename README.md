@@ -168,6 +168,8 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `A` | Open the album | | |
 | | | `Enter` (playlist) | On the song that's playing: pause / resume |
 | | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
+| | | `R` (Liked Songs) | Unsave the song: `R` warns, `R` again unsaves |
+| | | `N` (Library, Playlists) | Make a new playlist |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
 Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`

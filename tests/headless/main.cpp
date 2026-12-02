@@ -236,6 +236,14 @@ int main(int argc, char** argv) {
         mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
         run_for(1500);
         shot("soloist_library");
+        // N on Playlists: make a new playlist.
+        press('n');
+        run_for(300);
+        for (const char c : std::string("Gym")) press(static_cast<uint32_t>(c));
+        shot("library_new_playlist_name");
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        shot("library_new_playlist_created");
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         run_for(1800);
@@ -275,6 +283,16 @@ int main(int argc, char** argv) {
         press('1');
         run_for(2200);
         shot("soloist_now_playing");
+        // 0 / 2 on Now Playing: Soloist gave no album/artist URIs -> looked up.
+        press('0');
+        run_for(1800);
+        shot("now_playing_0_album");
+        press(LV_KEY_ESC);
+        press('2');
+        run_for(1800);
+        shot("now_playing_2_artist");
+        press(LV_KEY_ESC);
+        run_for(300);
         press('l');
         run_for(1500);
         shot("lyrics_synced");
@@ -346,6 +364,15 @@ int main(int argc, char** argv) {
         press('p'); // Liked Songs: opens the list under Soloist
         run_for(1500);
         shot("soloist_liked_list");
+        // Liked Songs: R warns, R again unsaves.
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press('r');
+        run_for(300);
+        shot("liked_unsave_warning");
+        press('r');
+        run_for(800);
+        shot("liked_unsaved");
+        press(LV_KEY_UP); press(LV_KEY_UP);
         // Number buttons work outside Now Playing...
         press('6');
         run_for(500);

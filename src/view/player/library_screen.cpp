@@ -33,6 +33,7 @@ public:
     std::string hints() const override {
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " +
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
+        if (shelf_ == Shelf::Playlists) text += " " + key_hint("N", "New");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
         return text;
     }
@@ -41,6 +42,12 @@ public:
         if (is_left_key(key) || is_right_key(key)) {
             const int delta = is_left_key(key) ? kShelfCount - 1 : 1;
             select_shelf(static_cast<Shelf>((static_cast<int>(shelf_) + delta) % kShelfCount));
+            return true;
+        }
+        // N on the Playlists shelf: make a new (empty) playlist.
+        if ((key == 'n' || key == 'N') && shelf_ == Shelf::Playlists) {
+            loaded_[static_cast<size_t>(Shelf::Playlists)] = false; // reload on return
+            ctx_.shell->push(make_playlist_add_screen(ctx_, spotify::Track{}));
             return true;
         }
         if (key == 'r' || key == 'R') {

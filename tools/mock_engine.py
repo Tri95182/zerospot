@@ -285,7 +285,16 @@ class Handler(BaseHTTPRequestHandler):
                 random.seed(term + kind)
                 if kind == "tracks":
                     items = []
-                    for k in range(30):
+                    # Like Spotify: a catalog song named "<title> <artist>" comes first.
+                    for i in range(2000):
+                        c = make_track(i)
+                        if term.lower() == (c["name"] + " " + c["artist_names"][0]).lower():
+                            items.append({key: c[key] for key in ("uri", "name", "artist_names", "artist_uris",
+                                                                  "album_name", "album_uri", "album_cover_url",
+                                                                  "duration")})
+                            break
+                    random.seed(term + kind)
+                    for k in range(30 - len(items)):
                         t = make_track(random.randint(0, 9999))
                         if k < 3:
                             t["name"] = term.title() + ("" if k == 0 else " (Remix)" if k == 1 else " - Live")
@@ -475,9 +484,11 @@ def entity(t, kind="track"):
         return {"uri": "", "entity_type": "unknown", "decorations": {}}
     return {"uri": t["uri"], "entity_type": kind, "decorations": {
         "identity": {"name": t["name"]},
-        "creators": [{"uri": "spotify:artist:x", "entity_type": "artist",
-                      "decorations": {"identity": {"name": a}}} for a in t["artist_names"]],
-        "parent": {"entity": {"uri": t["album_uri"], "entity_type": "album",
+        # As documented: related entities wrapped in "entity". Like the real
+        # Soloist, these may omit "uri" (ZeroTune then looks the song up).
+        "creators": [{"entity": {"entity_type": "artist",
+                                 "decorations": {"identity": {"name": a}}}} for a in t["artist_names"]],
+        "parent": {"entity": {"entity_type": "album",
                               "decorations": {"identity": {"name": t["album_name"]}}}},
         "visual_identity": {"cover": []},
         "playback": {"duration_ms": t["duration"]}}}
