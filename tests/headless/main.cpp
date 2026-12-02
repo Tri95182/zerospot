@@ -471,7 +471,7 @@ int main(int argc, char** argv) {
         press('k'); // 3rd K: closed, back on Library
         run_for(600);
         shot("soloist_key_setup_closed");
-        press(platform::kKeyToggleHints); // Alt + Tab hides the key bar
+        press(platform::kKeyToggleHints); // Ctrl + H hides the key bar
         run_for(300);
         shot("key_bar_hidden");
         shell.switch_tab(player::Tab::Library); // 2 is "artist" now

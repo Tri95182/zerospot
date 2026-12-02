@@ -182,7 +182,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
 | `K` (Library) | Pair: first press opens the Soloist API key page (**Enter** makes a new code), the second the Spotify account page (sign out / other account), the third closes it |
 | `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroSpot exits) |
-| `Alt` + `Tab` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
+| `Ctrl` + `H` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
 

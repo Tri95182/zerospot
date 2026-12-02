@@ -34,7 +34,7 @@ constexpr Tip kTips[] = {
     {"3", "Add the song to a playlist, or a new one. If it's already there, Enter again removes it."},
     {"U / I", "Screen brightness down / up. The lowest step turns the screen off; music keeps "
               "playing and I turns it back on."},
-    {"Alt + Tab", "Hide / show the key bar at the bottom. Screens use the extra space."},
+    {"Ctrl + H", "Hide / show the key bar at the bottom. Screens use the extra space."},
     {"Esc", "Back. On Now Playing: Esc twice exits and the music keeps playing; hold Esc to "
             "stop the music and exit."},
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
