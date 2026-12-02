@@ -666,8 +666,10 @@ target_link_libraries(${PROJECT_NAME}
 add_executable(zerotune-setup
     src/setup/setup_server.cpp
     src/spotify/json.cpp
+    src/spotify/ws_client.cpp
 )
 target_include_directories(zerotune-setup PRIVATE src/spotify)
+target_link_libraries(zerotune-setup PRIVATE Threads::Threads)
 target_compile_features(zerotune-setup PRIVATE cxx_std_17)
 
 # Package deb

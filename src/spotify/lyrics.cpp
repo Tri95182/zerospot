@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -337,8 +338,12 @@ std::string LyricsService::cache_path(const Track& track) const {
 }
 
 bool LyricsService::read_cache(const Track& track, Lyrics& out) const {
-    std::ifstream in(cache_path(track));
+    const std::string path = cache_path(track);
+    std::ifstream in(path);
     if (!in) return false;
+    // Used again: keep it (pruning drops the least recently used).
+    std::error_code ec;
+    std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
     std::stringstream buffer;
     buffer << in.rdbuf();
     const json::Value v = json::parse(buffer.str());
@@ -385,7 +390,14 @@ void LyricsService::prune() const {
     std::error_code ec;
     std::vector<std::filesystem::directory_entry> files;
     for (const auto& entry : std::filesystem::directory_iterator(dir_, ec)) {
-        if (entry.is_regular_file(ec)) files.push_back(entry);
+        if (!entry.is_regular_file(ec)) continue;
+        // Leftovers of an interrupted download.
+        if (entry.path().extension() == ".part") {
+            const auto age = std::filesystem::file_time_type::clock::now() - entry.last_write_time(ec);
+            if (!ec && age > std::chrono::hours(1)) std::filesystem::remove(entry.path(), ec);
+            continue;
+        }
+        files.push_back(entry);
     }
     if (files.size() < kMaxCachedFiles) return;
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {

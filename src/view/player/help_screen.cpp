@@ -39,7 +39,8 @@ constexpr Tip kTips[] = {
     {"Fn + Z F X C", "In the search box: type z, f, x, c (on their own they are arrows)."},
     {"O / L / A", "On Now Playing: full-screen cover, lyrics, open the album."},
     {"Up Next", "Scroll up to see songs that already played. Backspace takes a song out "
-                "(Spotify Soloist can't remove it, so ZeroTune skips it while the app is open)."},
+                "(Spotify Soloist can't remove it, so ZeroTune skips it when it comes up, "
+                "also with the app closed)."},
     {"K", "From Library: Soloist API key page (scan the QR with your phone), K again for the "
           "Spotify account page, K again to close."},
     {"N", "Library, Playlists: make a new playlist."},

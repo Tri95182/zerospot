@@ -17,10 +17,15 @@
  * - The Cardputer can also ask for a Spotify sign-out (loopback only: POST
  *   /local/relogin). It writes relogin.request; zerotune-engine-relogin.path
  *   then clears the library engine's saved login so it shows the sign-in QR.
+ * - Queue guard: Spotify Soloist can't remove queue entries, so songs taken
+ *   out of Up Next (loopback: POST /local/queue/hide) are skipped when they
+ *   start. This runs here, as a service, so it works while the ZeroTune app
+ *   is closed and the music plays on.
  * - The key and the PIN are never logged or sent back to the network.
  */
 
 #include "json.h"
+#include "ws_client.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -38,6 +43,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
+#include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -53,6 +61,7 @@ struct Options {
     int port = 8088;
     std::string state_dir;
     int window_seconds = 600;
+    int soloist_port = 9878; // 0: no queue guard
 };
 
 struct SetupState {
@@ -67,11 +76,91 @@ struct SetupState {
 Options g_options;
 SetupState g_state;
 
+// --- Queue guard --------------------------------------------------------------
+
+struct HiddenEntry {
+    std::string uid;
+    std::string uri;
+    time_t added;
+};
+
+constexpr size_t kMaxHidden = 200;
+constexpr long kHiddenMaxAge = 24 * 3600; // a song not reached in a day is dropped
+
+std::mutex g_hidden_mutex;
+std::deque<HiddenEntry> g_hidden;
+bool g_guard_connected = false;
+
+void prune_hidden_locked() {
+    const time_t cutoff = std::time(nullptr) - kHiddenMaxAge;
+    while (!g_hidden.empty() && (g_hidden.size() > kMaxHidden || g_hidden.front().added < cutoff)) {
+        g_hidden.pop_front();
+    }
+}
+
+void guard_log(const char* text);
+
+// Follows Soloist's events; when a hidden song starts, skips it.
+void queue_guard_loop() {
+    spotify::WsClient ws;
+    std::string current_uri;
+    for (;;) {
+        std::string error;
+        if (!ws.connect("127.0.0.1", static_cast<uint16_t>(g_options.soloist_port), "/", 2000, error)) {
+            {
+                std::lock_guard<std::mutex> lock(g_hidden_mutex);
+                g_guard_connected = false;
+            }
+            std::this_thread::sleep_for(std::chrono::seconds(3));
+            continue;
+        }
+        {
+            std::lock_guard<std::mutex> lock(g_hidden_mutex);
+            g_guard_connected = true;
+        }
+        ws.send_text(R"({"command":"get_state"})");
+        for (;;) {
+            std::string message;
+            const auto result = ws.read_message(message, 5000);
+            if (result == spotify::WsClient::ReadResult::Timeout) continue;
+            if (result == spotify::WsClient::ReadResult::Closed) break;
+            const json::Value event = json::parse(message);
+            const std::string type = event["type"].str();
+            if (type != "playback_state" && type != "track_changed") continue;
+            const std::string uri = event["item"]["uri"].str();
+            if (uri.empty() || uri == current_uri) continue;
+            current_uri = uri;
+            bool skip = false;
+            {
+                std::lock_guard<std::mutex> lock(g_hidden_mutex);
+                prune_hidden_locked();
+                for (auto it = g_hidden.begin(); it != g_hidden.end(); ++it) {
+                    if (it->uri == uri) {
+                        g_hidden.erase(it);
+                        skip = true;
+                        break;
+                    }
+                }
+            }
+            if (skip) {
+                ws.send_text(R"({"command":"skip_next"})");
+                guard_log("skipped a song taken out of Up Next");
+            }
+        }
+        ws.close();
+        current_uri.clear();
+    }
+}
+
 time_t now() { return std::time(nullptr); }
 
 void log_line(const char* text) {
     std::fprintf(stderr, "zerotune-setup: %s\n", text);
     std::fflush(stderr);
+}
+
+void guard_log(const char* text) {
+    log_line(text);
 }
 
 std::string key_file() { return g_options.state_dir + "/soloist.env"; }
@@ -493,6 +582,38 @@ void handle(int fd, const Request& req) {
             json::Value ok = json::Value::make_object();
             ok.set("ok", json::Value::make_bool(true));
             respond_json(fd, 200, ok);
+        } else if (req.path == "/local/queue/hide" && req.method == "POST") {
+            const json::Value body = json::parse(req.body);
+            const std::string uri = body["uri"].str();
+            if (uri.rfind("spotify:", 0) != 0) {
+                respond_json(fd, 400, error_json("Bad request."));
+                return;
+            }
+            json::Value ok = json::Value::make_object();
+            {
+                std::lock_guard<std::mutex> lock(g_hidden_mutex);
+                g_hidden.push_back({body["uid"].str(), uri, now()});
+                prune_hidden_locked();
+                ok.set("guard", json::Value::make_bool(g_guard_connected));
+            }
+            ok.set("ok", json::Value::make_bool(true));
+            respond_json(fd, 200, ok);
+        } else if (req.path == "/local/queue/hidden" && req.method == "GET") {
+            json::Value v = json::Value::make_object();
+            json::Value items = json::Value::make_array();
+            {
+                std::lock_guard<std::mutex> lock(g_hidden_mutex);
+                prune_hidden_locked();
+                for (const auto& h : g_hidden) {
+                    json::Value e = json::Value::make_object();
+                    e.set("uid", json::Value::make_string(h.uid));
+                    e.set("uri", json::Value::make_string(h.uri));
+                    items.push(e);
+                }
+                v.set("guard", json::Value::make_bool(g_guard_connected));
+            }
+            v.set("items", items);
+            respond_json(fd, 200, v);
         } else if (req.path == "/local/close" && req.method == "POST") {
             if (g_state.open) log_line("setup window closed on the device");
             close_window("");
@@ -551,6 +672,8 @@ int main(int argc, char** argv) {
             g_options.state_dir = argv[++i];
         } else if (arg == "--window") {
             g_options.window_seconds = std::atoi(argv[++i]);
+        } else if (arg == "--soloist-port") {
+            g_options.soloist_port = std::atoi(argv[++i]);
         } else {
             return usage();
         }
@@ -574,6 +697,9 @@ int main(int argc, char** argv) {
     if (::bind(server, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0 || ::listen(server, 8) != 0) {
         std::perror("zerotune-setup: bind");
         return 1;
+    }
+    if (g_options.soloist_port > 0 && g_options.soloist_port <= 65535) {
+        std::thread(queue_guard_loop).detach();
     }
     char started[96];
     std::snprintf(started, sizeof started, "listening on port %d (setup closed until opened on the Cardputer)",

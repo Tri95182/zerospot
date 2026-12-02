@@ -25,8 +25,9 @@ jobs:
           ./lyrics_test 3999
       - name: Phone setup service tests
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o zerotune-setup
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp src/spotify/ws_client.cpp -lpthread -o zerotune-setup
           python3 tests/setup_server_test.py ./zerotune-setup
+          python3 tests/queue_guard_test.py ./zerotune-setup
 
   engine:
     # Native arm64 runner: the engine is built in a debian:trixie container,

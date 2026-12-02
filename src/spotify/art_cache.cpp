@@ -7,6 +7,7 @@
 #include "art_cache.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -162,7 +163,12 @@ void ArtCache::loop() {
         }
         const std::string path = path_for(request.url);
         std::error_code ec;
-        if (std::filesystem::exists(path, ec) || download(request.url, path)) {
+        const bool cached = std::filesystem::exists(path, ec);
+        if (cached) {
+            // Used again: keep it (pruning drops the least recently used).
+            std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
+        }
+        if (cached || download(request.url, path)) {
             std::lock_guard<std::mutex> lock(done_mutex_);
             completed_.push_back([done = request.done, path]() { done(path); });
         } else {
@@ -208,7 +214,14 @@ void ArtCache::prune() const {
     std::error_code ec;
     std::vector<std::filesystem::directory_entry> files;
     for (const auto& entry : std::filesystem::directory_iterator(dir_, ec)) {
-        if (entry.is_regular_file(ec)) files.push_back(entry);
+        if (!entry.is_regular_file(ec)) continue;
+        // Leftovers of an interrupted download.
+        if (entry.path().extension() == ".part") {
+            const auto age = std::filesystem::file_time_type::clock::now() - entry.last_write_time(ec);
+            if (!ec && age > std::chrono::hours(1)) std::filesystem::remove(entry.path(), ec);
+            continue;
+        }
+        files.push_back(entry);
     }
     if (files.size() < kMaxCachedFiles) return;
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {

@@ -217,6 +217,11 @@ class Handler(BaseHTTPRequestHandler):
             ready = ST.mode == "ready"
             if p == "/":
                 return self.send_json(200, {"playback_ready": True})
+            if p == "/mock/soloist/now":  # tests: what the mock Soloist plays
+                with SOLOIST.lock:
+                    cur = SOLOIST.cur()
+                    return self.send_json(200, {"uri": cur["uri"] if cur else "",
+                                                "upcoming": [t["uri"] for t in SOLOIST.order[SOLOIST.index + 1:]]})
             if p in ("/api/get", "/api/search"):
                 return self.mock_lyrics(p, q)
             if p == "/auth/code":
@@ -364,6 +369,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {})
             if p == "/mock/state":
                 ST.mode = b.get("state", "ready")
+                return self.send_json(200, {})
+            if p == "/mock/soloist/demo":  # tests: play a playlist on the mock Soloist
+                with SOLOIST.lock:
+                    SOLOIST.logged_in = SOLOIST.active = True
+                    uri = "spotify:playlist:" + fake_id("p" + PLAYLISTS[0][0])
+                    SOLOIST.order, SOLOIST.index, SOLOIST.context_uri = context_for(uri), 0, uri
+                    SOLOIST.status, SOLOIST.started, SOLOIST.position = "playing", time.time(), 0
+                    SOLOIST.broadcast(SOLOIST.snapshot(), SOLOIST.queue_event())
+                return self.send_json(200, {})
+            if p == "/mock/soloist/next":  # tests: the song ends, the next one starts
+                with SOLOIST.lock:
+                    if SOLOIST.queue:
+                        SOLOIST.order.insert(SOLOIST.index + 1, SOLOIST.queue.pop(0))
+                    SOLOIST.index = min(len(SOLOIST.order) - 1, SOLOIST.index + 1)
+                    SOLOIST.position, SOLOIST.started = 0, time.time()
+                    SOLOIST.broadcast({"type": "track_changed", "item": entity(SOLOIST.cur())}, SOLOIST.queue_event())
                 return self.send_json(200, {})
             if p == "/mock/soloist":
                 with SOLOIST.lock:

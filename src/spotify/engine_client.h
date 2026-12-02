@@ -74,9 +74,12 @@ public:
     void context_tracks(const std::string& uri, PageCallback done);
     void search(SearchType type, const std::string& query, int offset, int limit, PageCallback done);
     void queue(PageCallback done);
-    // Soloist can't remove queue entries: hide this one from Up Next and
-    // skip it when it starts (while ZeroTune runs).
-    void hide_from_queue(const ListItem& item);
+    // Soloist can't remove queue entries: hide this one from Up Next.
+    // app_skips: ZeroTune skips it when it starts (when the zerotune-setup
+    // queue guard isn't there to do it, also with the app closed).
+    void hide_from_queue(const ListItem& item, bool app_skips = true);
+    // Entries the queue guard holds (hidden in Up Next, skipped by the guard).
+    void set_guard_hidden(const std::vector<std::pair<std::string, std::string>>& uid_uri);
 
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});
@@ -165,6 +168,7 @@ private:
     struct HiddenEntry {
         std::string uid;
         std::string uri;
+        bool app_skips{true};
     };
     std::vector<HiddenEntry> hidden_;
     std::string merged_track_uri_; // to notice track changes in merge_soloist

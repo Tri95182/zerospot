@@ -34,9 +34,10 @@ public:
         if (!ctx_.engine.status().has_track) {
             return key_hint("Tab", "Library, Search, Up Next");
         }
-        std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
-                           key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("3", "Add") + " " + key_hint("L", "Lyrics") + " " + key_hint("O", "Cover");
+        std::string text = key_hint("3", "Add") + " " + key_hint("4", "Shuf") + " " + key_hint("6", "Play") + " " +
+                           key_hint("5 7", "Skip") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
+                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("L", "Lyrics") + " " +
+                           key_hint("O", "Cover");
         return text;
     }
 
