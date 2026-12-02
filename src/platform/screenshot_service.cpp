@@ -5,6 +5,7 @@
  */
 
 #include "screenshot_service.h"
+#include "private_dir.h"
 
 #include "lvgl.h"
 
@@ -20,6 +21,7 @@
 #include <vector>
 
 #if !defined(_WIN32)
+#include <fcntl.h>
 #include <pwd.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -37,7 +39,8 @@ std::filesystem::path screenshot_directory() {
         return std::filesystem::path(user->pw_dir) / "Pictures" / "Screenshots";
     }
 #endif
-    return std::filesystem::path("/tmp") / "Screenshots";
+    // Private per-user folder (checked by ensure_private_dir below).
+    return std::filesystem::path("/tmp") / ("zerotune-screenshots-" + std::to_string(::geteuid()));
 }
 
 std::string timestamp_filename() {
@@ -76,7 +79,10 @@ bool write_png(const std::filesystem::path& path,
         return false;
     }
 
-    FILE* file = std::fopen(path.string().c_str(), "wb");
+    // New file only, never through a symlink.
+    const int fd = ::open(path.string().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    FILE* file = fd >= 0 ? ::fdopen(fd, "wb") : nullptr;
+    if (!file && fd >= 0) ::close(fd);
     if (!file) {
         error = "Unable to open PNG file";
         return false;
@@ -150,6 +156,10 @@ CaptureResult capture_active_screen() {
     std::filesystem::create_directories(directory, filesystem_error);
     if (filesystem_error) {
         result.error = "Unable to create screenshot directory: " + filesystem_error.message();
+        return result;
+    }
+    if (directory.string().rfind("/tmp/", 0) == 0 && !spotify::ensure_private_dir(directory.string())) {
+        result.error = "Screenshot folder in /tmp is not ours";
         return result;
     }
 

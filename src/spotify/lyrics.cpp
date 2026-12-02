@@ -1,10 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
 
 #include "lyrics.h"
+#include "private_dir.h"
 
 #include "http_client.h"
 #include "json.h"
@@ -33,7 +34,7 @@ namespace {
 
 constexpr size_t kMaxCachedFiles = 1000;   // a few KB each
 constexpr long kNotFoundRetrySeconds = 7 * 24 * 3600;
-constexpr const char* kUserAgent = "ZeroTune/1.0 (https://github.com/Tri95182/zerotune)";
+constexpr const char* kUserAgent = "ZeroSpot/1.0 (https://github.com/Tri95182/zerotune)";
 
 uint64_t fnv1a(const std::string& text) {
     uint64_t hash = 1469598103934665603ULL;
@@ -215,13 +216,13 @@ void LyricsService::start() {
     if (running_) return;
     available_ = find_in_path("curl");
     if (!available_) return;
-    std::error_code ec;
-    std::filesystem::create_directories(dir_, ec);
-    if (ec || ::access(dir_.c_str(), W_OK) != 0) {
-        dir_ = "/tmp/zerotune-lyrics-" + std::to_string(::getuid());
-        std::filesystem::create_directories(dir_, ec);
+    if (!ensure_private_dir(dir_)) {
+        dir_ = "/tmp/zerotune-lyrics-" + std::to_string(::geteuid());
+        if (!ensure_private_dir(dir_)) { // someone else's folder: no lyrics
+            available_ = false;
+            return;
+        }
     }
-    ::chmod(dir_.c_str(), 0700);
     running_ = true;
     thread_ = std::thread([this] { loop(); });
 }

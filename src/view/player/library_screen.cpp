@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -35,7 +35,7 @@ public:
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
         if (shelf_ == Shelf::Playlists) text += " " + key_hint("N", "New");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
-        text += " " + key_hint("Y", "Help");
+        text += " " + key_hint("H", "Help");
         return text;
     }
 
@@ -45,7 +45,7 @@ public:
             select_shelf(static_cast<Shelf>((static_cast<int>(shelf_) + delta) % kShelfCount));
             return true;
         }
-        if (key == 'y' || key == 'Y') { // keys & tips
+        if (key == 'h' || key == 'H') { // keys & tips
             ctx_.shell->push(make_help_screen(ctx_));
             return true;
         }

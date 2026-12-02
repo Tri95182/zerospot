@@ -1,11 +1,15 @@
-# Builds the arm64 go-librespot engine and the ZeroTune Debian package.
+# Builds the arm64 go-librespot engine and the ZeroSpot Debian package.
 # Download the .deb from the run's "Artifacts" section.
-name: Build ZeroTune
+name: Build ZeroSpot
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+# Read-only token by default; only the release job (main pushes) may write.
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -79,7 +83,7 @@ jobs:
           sudo apt-get install -y crossbuild-essential-arm64 ninja-build file
           cmake --version
 
-      - name: Build and package ZeroTune
+      - name: Build and package ZeroSpot
         run: |
           # Unique, increasing revision per build so apt always upgrades.
           cmake --preset cp0-cross -DZEROTUNE_REQUIRE_ENGINE=ON -DAPP_DEBIAN_REVISION="rev1+ci${{ github.run_number }}"

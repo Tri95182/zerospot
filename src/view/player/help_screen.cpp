@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -23,7 +23,7 @@ constexpr Tip kTips[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
     {"Tab", "Switch between Library and Search (the two dots at the top)."},
     {"1", "Now Playing. Press 1 again for Up Next."},
-    {"Fn + H", "Show / hide this help, from anywhere."},
+    {"H / Fn+H", "Show / hide this help: H on Your Library, Fn+H from anywhere."},
     {"Space", "Play / pause, on any screen."},
     {"- / = +", "Volume down / up."},
     {"4 \xE2\x80\x93 9", "Playback buttons everywhere except Search: 4 shuffle, 5 previous, 6 play/pause, "
@@ -42,8 +42,8 @@ constexpr Tip kTips[] = {
     {"O / L / A", "On Now Playing: full-screen cover, lyrics, open the album."},
     {"P", "On Now Playing and Up Next: open the playlist you're playing from (only when it's a playlist)."},
     {"Up Next", "Scroll up to see songs that already played. Backspace takes a song out "
-                "(Spotify Soloist can't remove it, so ZeroTune skips it when it comes up, "
-                "while ZeroTune is running)."},
+                "(Spotify Soloist can't remove it, so ZeroSpot skips it when it comes up, "
+                "while ZeroSpot is running)."},
     {"K", "From Library: Soloist API key page (scan the QR with your phone), K again for the "
           "Spotify account page, K again to close."},
     {"N", "Library, Playlists: make a new playlist."},
@@ -58,17 +58,16 @@ public:
     std::string title() const override { return "Keys & tips"; }
 
     std::string hints() const override {
-        return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("Y", "Close") + "  " +
-               key_hint("Fn+H", "Close") + "  " +
+        return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("H", "Close") + "  " +
                key_hint("Esc", "Back");
     }
 
     bool captures_key(uint32_t key) const override {
-        return key == 'y' || key == 'Y' || key == platform::kKeyHelp;
+        return key == 'h' || key == 'H' || key == platform::kKeyHelp;
     }
 
     bool handle_key(uint32_t key) override {
-        if (key == 'y' || key == 'Y' || key == platform::kKeyHelp) {
+        if (key == 'h' || key == 'H' || key == platform::kKeyHelp) {
             ctx_.shell->pop_soon();
             return true;
         }

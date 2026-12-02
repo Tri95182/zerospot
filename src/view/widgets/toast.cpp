@@ -47,7 +47,8 @@ void Toast::build() {
 
     label_ = lv_label_create(core_obj_);
     lv_label_set_long_mode(label_, LV_LABEL_LONG_WRAP);
-    lv_label_set_recolor(label_, true);
+    // No recolor: toasts carry playlist and song names, which may contain '#'.
+    lv_label_set_recolor(label_, false);
     lv_obj_set_style_text_align(label_, LV_TEXT_ALIGN_CENTER, 0);
     font_ = assets_.load_standard_font(12);
     if (!font_) {

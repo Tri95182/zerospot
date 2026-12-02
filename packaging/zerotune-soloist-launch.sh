@@ -1,15 +1,15 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Starts Spotify Soloist for ZeroTune (zerotune-soloist.service), playing
+# Starts Spotify Soloist for ZeroSpot (zerotune-soloist.service), playing
 # through the bundled Pulse-to-ALSA shim straight into the sound card.
 #   --check   exit 0 if Soloist can start (binary + API key), else explain.
 set -eu
 
-BIN="${ZEROTUNE_SOLOIST_BIN:-/opt/zerotune/soloist/soloist}"
-SHIM="${ZEROTUNE_SOLOIST_SHIM:-/usr/lib/zerotune/soloist-shim/libpulse.so.0}"
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerotune-soloist}"
+BIN="${ZEROTUNE_SOLOIST_BIN:-$STATE_DIR/bin/soloist}"
+SHIM="${ZEROTUNE_SOLOIST_SHIM:-/usr/lib/zerotune/soloist-shim/libpulse.so.0}"
 CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerotune-soloist}"
 CARDS="${ZEROTUNE_ASOUND_CARDS:-/proc/asound/cards}"
 WS_PORT="${SOLOIST_WS_PORT:-9878}"

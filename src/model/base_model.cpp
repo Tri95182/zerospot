@@ -1,6 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -10,7 +10,7 @@
 namespace model {
 
 const char* BaseModel::app_title() const {
-    return "ZeroTune";
+    return "ZeroSpot";
 }
 
 bool BaseModel::dark_mode() const {

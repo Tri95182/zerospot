@@ -1,10 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
 
 #include "art_cache.h"
+#include "private_dir.h"
 
 #include <algorithm>
 #include <chrono>
@@ -92,13 +93,13 @@ void ArtCache::start() {
     if (!available_) {
         return;
     }
-    std::error_code ec;
-    std::filesystem::create_directories(dir_, ec);
-    if (ec || ::access(dir_.c_str(), W_OK) != 0) {
-        dir_ = "/tmp/zerotune-art-" + std::to_string(::getuid());
-        std::filesystem::create_directories(dir_, ec);
+    if (!ensure_private_dir(dir_)) {
+        dir_ = "/tmp/zerotune-art-" + std::to_string(::geteuid());
+        if (!ensure_private_dir(dir_)) { // someone else's folder: no art cache
+            available_ = false;
+            return;
+        }
     }
-    ::chmod(dir_.c_str(), 0700);
     running_ = true;
     thread_ = std::thread([this] { loop(); });
 }
@@ -182,7 +183,7 @@ bool ArtCache::download(const std::string& url, const std::string& path) const {
     const std::string partial = path + ".part";
     std::vector<std::string> args = {
         "curl", "-fsSL", "--max-time", "10", "--max-filesize", "2000000",
-        "--proto", "=https", "-o", partial, "--", url,
+        "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5", "-o", partial, "--", url,
     };
     std::vector<char*> argv;
     for (auto& arg : args) argv.push_back(arg.data());

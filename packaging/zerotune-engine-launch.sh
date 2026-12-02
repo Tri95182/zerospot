@@ -1,8 +1,8 @@
 #!/bin/sh
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Starts the go-librespot engine for ZeroTune (run by zerotune-engine.service).
+# Starts the go-librespot engine for ZeroSpot (run by zerotune-engine.service).
 # Copies /etc/zerotune/engine.yml into the private state directory as
 # config.yml, resolving `audio_device: auto` to the Cardputer's sound card.
 set -eu

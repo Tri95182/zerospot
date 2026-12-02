@@ -1,20 +1,21 @@
 #
 # SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 #
 # SPDX-License-Identifier: MIT
 # Packaging and install layout for CardputerZero Debian builds.
 
 include(GNUInstallDirs)
 
-set(APP_DISPLAY_NAME "ZeroTune" CACHE STRING "Human-readable application name used by launchers and package filename")
+set(APP_DISPLAY_NAME "ZeroSpot" CACHE STRING "Human-readable application name used by launchers and package filename")
 set(APP_DEBIAN_REVISION "rev1" CACHE STRING "Debian package revision/vendor suffix")
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
 set(APP_MAINTAINER "TODO Your Name <todo@example.invalid>" CACHE STRING "Debian package maintainer")
 set(APP_PACKAGE_DESCRIPTION "Standalone Spotify player for CardputerZero" CACHE STRING "Debian package summary")
-set(APP_INSTALL_SYSTEMD_SERVICE ON CACHE BOOL "Install a systemd service file for embedded deployments")
+# Off: the launcher starts the UI. (The optional boot service would run it as root.)
+set(APP_INSTALL_SYSTEMD_SERVICE OFF CACHE BOOL "Install a systemd service that starts the UI at boot (runs as root)")
 
 # The go-librespot engine binary bundled into the package (arm64). Build it
 # with tools/build-engine.sh; see README "Building the engine".
@@ -116,7 +117,8 @@ elseif(ZEROTUNE_REQUIRE_ENGINE)
 endif()
 foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer
                              zerotune-setup.service zerotune-soloist-key.path zerotune-soloist-key.service
-                             zerotune-engine-relogin.path zerotune-engine-relogin.service)
+                             zerotune-engine-relogin.path zerotune-engine-relogin.service
+                             zerotune-soloist-installed.path)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

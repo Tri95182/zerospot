@@ -30,7 +30,7 @@ int main(){
     int editable=0; for(auto& it: pl.items) if(it.editable) ++editable;
     assert(editable>0 && editable<(int)pl.items.size()); printf("editable playlists %d of %zu\n",editable,pl.items.size());
     const std::string song=ct.items[0].uri; std::string created; got=false;
-    c.create_playlist("ZeroTune Test",[&](bool ok,const std::string& uri){assert(ok);created=uri;got=true;}); while(!got) spin(c,20);
+    c.create_playlist("ZeroSpot Test",[&](bool ok,const std::string& uri){assert(ok);created=uri;got=true;}); while(!got) spin(c,20);
     bool in=true; got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(!in);
     int st=0; got=false; c.add_to_playlist(created,song,[&](const HttpResponse& r){st=r.status;got=true;}); while(!got) spin(c,20); assert(st==200);
     got=false; c.playlist_contains(created,song,[&](bool ok,bool v){assert(ok);in=v;got=true;}); while(!got) spin(c,20); assert(in);

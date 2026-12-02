@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -161,15 +161,10 @@ public:
         }
         if (context.empty()) context = status.device_name.empty() ? "Spotify" : status.device_name;
         // Section label in accent green, the playlist/album name in full
-        // brightness so the eye can tell the two apart. '#' is escaped so a
-        // name like "#1 Hits" cannot break the recolor markup.
-        std::string name = context;
-        for (size_t at = name.find('#'); at != std::string::npos; at = name.find('#', at + 2)) {
-            name.insert(at, "\\");
-        }
-        const char* label = status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM";
-        const std::string context_text = std::string("#1ed760 ") + label + "#  #f2f2f2 " + name + "#";
-        lv_label_set_text(context_, context_text.c_str());
+        // brightness. Two plain labels (no recolor markup), so names with '#'
+        // like "#1 Hits" show as they are.
+        lv_label_set_text(context_label_, status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM");
+        lv_label_set_text(context_name_, context.c_str());
 
         lv_label_set_text(play_icon_, status.paused || status.stopped ? view::ICON_PLAY : view::ICON_PAUSE);
         lv_obj_set_style_text_color(shuffle_, lv_color_hex(status.shuffle ? colors::kAccent : colors::kTextDim), 0);
@@ -246,10 +241,13 @@ protected:
         lv_obj_center(art_image_);
         set_hidden(art_image_, true);
 
-        context_ = make_label(player_, f.tiny, colors::kAccent, "", LV_LABEL_LONG_DOT);
-        lv_label_set_recolor(context_, true);
-        lv_obj_set_width(context_, kTextW);
-        lv_obj_set_pos(context_, kTextX, 8);
+        context_ = make_box(player_, kTextX, 8, kTextW, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(context_, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(context_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(context_, 5, 0);
+        context_label_ = make_label(context_, f.tiny, colors::kAccent, "", LV_LABEL_LONG_CLIP);
+        context_name_ = make_label(context_, f.tiny, colors::kText, "", LV_LABEL_LONG_DOT);
+        lv_obj_set_flex_grow(context_name_, 1);
 
         title_ = make_label(player_, f.title, colors::kText, "", LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_set_width(title_, kTextW);
@@ -396,6 +394,8 @@ private:
     lv_obj_t* art_icon_{nullptr};
     lv_obj_t* art_image_{nullptr};
     lv_obj_t* context_{nullptr};
+    lv_obj_t* context_label_{nullptr};
+    lv_obj_t* context_name_{nullptr};
     lv_obj_t* title_{nullptr};
     lv_obj_t* artist_{nullptr};
     lv_obj_t* album_{nullptr};

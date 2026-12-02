@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 """Tests zerotune-setup end to end: python3 tests/setup_server_test.py ./zerotune-setup"""
 
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as state:
         key_file = os.path.join(state, "soloist.env")
 
         status, page = call("GET", "/")
-        check("page served", status == 200 and b"ZeroTune setup" in page)
+        check("page served", status == 200 and b"ZeroSpot setup" in page)
 
         status, body = call("POST", "/api/key", {"pin": "000000", "key": KEY})
         check("closed by default", status == 403 and "closed" in body["error"])
@@ -133,6 +133,40 @@ with tempfile.TemporaryDirectory() as state:
 
         status, body = call("POST", "/api/key", {"pin": "1", "key": "x" * 5000})
         check("oversized body rejected", status == 413)
+
+        # A form post from another web page (text/plain, no preflight) is refused.
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/key", method="POST",
+                                     data=json.dumps({"pin": "000000", "key": KEY}).encode(),
+                                     headers={"Content-Type": "text/plain"})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            code = 200
+        except urllib.error.HTTPError as err:
+            code = err.code
+        check("non-JSON post rejected", code == 400)
+
+        # A client trickling a byte a second can't hold the server forever.
+        def trickle():
+            s = socket.create_connection(("127.0.0.1", PORT))
+            try:
+                for ch in b"GET / HTTP/1.1\r\nX: " + b"a" * 60:
+                    s.send(bytes([ch]))
+                    time.sleep(1)
+            except OSError:
+                pass
+            finally:
+                s.close()
+        import threading
+        threading.Thread(target=trickle, daemon=True).start()
+        time.sleep(0.5)
+        started = time.time()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/state", timeout=20) as resp:
+                served = resp.status == 200
+        except OSError:
+            served = False
+        check("slow client is cut off (served in %.0fs)" % (time.time() - started),
+              served and time.time() - started < 15)
 
         ip = lan_ip()
         if ip:

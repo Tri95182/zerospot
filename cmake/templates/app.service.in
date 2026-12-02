@@ -1,4 +1,4 @@
-# Optional: start the ZeroTune UI at boot instead of from the launcher.
+# Optional: start the ZeroSpot UI at boot instead of from the launcher.
 #   sudo systemctl enable --now @PROJECT_NAME@.service
 [Unit]
 Description=@APP_DISPLAY_NAME@ user interface

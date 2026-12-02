@@ -8,7 +8,7 @@ OnFailure=zerotune-soloist-update.service
 
 [Service]
 Type=simple
-# Settings and API key from `sudo zerotune-soloist set-key` (root only), then
+# Settings and API key from `sudo zerotune-soloist set-key` (root-readable only), then
 # a key saved from the phone setup page (zerotune-setup), which wins.
 EnvironmentFile=-/etc/zerotune/soloist.env
 EnvironmentFile=-/var/lib/private/zerotune-setup/soloist.env
@@ -20,10 +20,13 @@ RestartSec=5
 RestartPreventExitStatus=10
 
 DynamicUser=yes
+User=zerotune-soloist
 SupplementaryGroups=audio
 StateDirectory=zerotune-soloist
 StateDirectoryMode=0700
 CacheDirectory=zerotune-soloist
+# Soloist may not change its own binary (only the update unit writes it).
+ReadOnlyPaths=-/var/lib/private/zerotune-soloist/bin
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

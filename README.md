@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="./screenshot/now_playing.png" alt="ZeroTune now playing screen" width="480" />
+  <img src="./screenshot/now_playing.png" alt="ZeroSpot now playing screen" width="480" />
 </p>
 
 <div align="center">
-  <h1>ZeroTune</h1>
+  <h1>ZeroSpot</h1>
   <p>A native, standalone Spotify player for the M5Stack CardputerZero.<br/>
   No phone, no computer: it streams and plays on the Cardputer itself.</p>
 </div>
 
-ZeroTune is an LVGL app built on the CardputerZero application template. It pairs
+ZeroSpot is an LVGL app built on the CardputerZero application template. It pairs
 with your Spotify account once, then lets you browse your library, search the
 catalog, manage the queue and control playback from the Cardputer's keyboard,
 through the built-in speaker or the 3.5 mm jack.
@@ -20,7 +20,7 @@ through the built-in speaker or the 3.5 mm jack.
 **Requirements:** Spotify **Premium** (free accounts cannot stream through
 Spotify Connect clients) and Wi-Fi or Ethernet.
 
-> ZeroTune is an independent project and is not affiliated with or endorsed by
+> ZeroSpot is an independent project and is not affiliated with or endorsed by
 > Spotify. Playback uses [go-librespot](https://github.com/devgianlu/go-librespot),
 > an open-source Spotify Connect client. Spotify does not officially support
 > third-party playback clients; use it with your own account, for personal use.
@@ -72,7 +72,7 @@ does the same (`zerotune-update --check` for the report only).
 
 Or manually:
 
-1. Get a `ZeroTune_<version>_rev1_arm64.deb`:
+1. Get a `ZeroSpot_<version>_rev1_arm64.deb`:
    * from the **GitHub Actions** artifacts of this repository (the workflow in
      `.github/workflows/build.yml` builds the engine and the package), or
    * build it yourself (see [Building](#building)).
@@ -81,12 +81,12 @@ Or manually:
    ```shell
    REMOTE_USER=pi REMOTE_HOST=<cardputer-ip> ./deploy.sh   # builds + copies
    # on the Cardputer:
-   sudo apt install --no-install-recommends ./ZeroTune_1.0.0_rev1_arm64.deb
+   sudo apt install --no-install-recommends ./ZeroSpot_1.0.0_rev1_arm64.deb
    sudo apt install curl fonts-noto-cjk   # optional: album art, CJK titles
    ```
 
    Installing enables and starts `zerotune-engine.service`.
-3. Open **ZeroTune** from the launcher and follow the screen (next section).
+3. Open **ZeroSpot** from the launcher and follow the screen (next section).
    Installing also downloads Spotify Soloist from Spotify in the background.
 
 ## First run: set up with your phone
@@ -94,9 +94,9 @@ Or manually:
 Everything is done from a phone; no command line. Three one-time steps, each
 shown on the Cardputer screen:
 
-1. **Sign in:** ZeroTune shows a QR code and a short code. Scan it with your
+1. **Sign in:** ZeroSpot shows a QR code and a short code. Scan it with your
    phone (or open **spotify.com/pair**), sign in and approve.
-2. **Soloist API key:** ZeroTune shows a second QR code and a 6-digit PIN.
+2. **Soloist API key:** ZeroSpot shows a second QR code and a 6-digit PIN.
    Scan it with a phone **on the same Wi-Fi**. The page that opens links to
    Spotify for Developers Soloist (developer.spotify.com/dashboard/soloist), where you generate your Spotify Soloist API key
    (Premium account), then you paste the key and tap **Save to Cardputer**.
@@ -107,17 +107,32 @@ shown on the Cardputer screen:
 All three are remembered; after that the Cardputer needs no other device.
 Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
 helper (go-librespot) signs in too but stays hidden from the device list,
-via a small ZeroTune patch in `packaging/engine-patches/`.
-To change the API key later, press **K** in ZeroTune.
+via a small ZeroSpot patch in `packaging/engine-patches/`.
+To change the API key later, press **K** in ZeroSpot.
 
 The setup page (`zerotune-setup.service`, port 8088) only accepts a key while
 the key screen is open on the Cardputer, needs the PIN shown there (it is in
 the QR code), closes after 10 minutes, after a save or after 5 wrong PINs,
 and never logs the key. The key is stored on the device only, readable by
 root. `sudo zerotune-soloist set-key` still works for typing it in over SSH.
+The page is plain HTTP on your local network (there is no certificate a
+phone would trust for a Cardputer's address), so set it up on a Wi-Fi you
+trust.
+
+### Privileges
+
+None of ZeroSpot's services run as root. The library engine, Soloist, the
+phone setup page and the Soloist downloader each run as their own throwaway
+system user (systemd `DynamicUser`) with a read-only system and no home
+access. The helpers that restart Soloist after a new key and sign the engine
+out ask systemd to stop and start the service (`Conflicts=` / `OnSuccess=`)
+instead of running `systemctl` as root. Soloist is downloaded from Spotify's
+CDN over HTTPS into Soloist's own folder (`/var/lib/private/zerotune-soloist/bin`)
+and is never run as root. Only installing the package and the optional
+`sudo zerotune-soloist set-key | update | status` commands use root.
 
 To sign in again or use another account: press **K**, then **Tab** to the
-**Spotify account** page and press **Enter** twice. ZeroTune signs out and shows
+**Spotify account** page and press **Enter** twice. ZeroSpot signs out and shows
 the sign-in QR code. For playback with another account, pick "Cardputer Zero"
 in that account's Spotify app; if Soloist then won't log in, enter that
 account's own API key (**K**).
@@ -150,7 +165,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
 | `K` (Library) | Pair: first press opens the Soloist API key page (**Enter** makes a new code), the second the Spotify account page (sign out / other account), the third closes it |
-| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroTune exits) |
+| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroSpot exits) |
 | `Alt` + `Tab` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
 | `PrtSc` | Screenshot |
 | Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
@@ -173,8 +188,8 @@ hold **Fn** with Z, F, X or C to type those letters.
 | | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
 | | | `R` (Liked Songs) | Unsave the song: `R` warns, `R` again unsaves |
 | | | `N` (Library, Playlists) | Make a new playlist |
-| | | `Y` (Library) | Keys & tips: everything the key bar doesn't explain |
-| | | Up Next | Scroll up for songs already played; `Backspace` takes a song out (Soloist can't remove queue entries, so ZeroTune skips it when it comes up, while ZeroTune is running; nothing is kept after it exits) |
+| | | `H` (Library), `Fn+H` (anywhere) | Keys & tips: everything the key bar doesn't explain |
+| | | Up Next | Scroll up for songs already played; `Backspace` takes a song out (Soloist can't remove queue entries, so ZeroSpot skips it when it comes up, while ZeroSpot is running; nothing is kept after it exits) |
 | | | `3` (lists) | Add the selected song to a playlist |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
@@ -203,7 +218,7 @@ least recently played songs are dropped first. Album covers are cached in
 `engine.yml`, or turn the cache off with `cache.enabled: false`.
 
 This is **not offline mode**: cached songs stay encrypted, and Spotify must
-approve every play, so ZeroTune still needs Wi-Fi or Ethernet. Spotify allows
+approve every play, so ZeroSpot still needs Wi-Fi or Ethernet. Spotify allows
 true offline downloads only in its official apps.
 
 To free the space:
@@ -243,7 +258,7 @@ sudo systemctl start zerotune-engine
 
 ### Building the engine
 
-ZeroTune needs go-librespot's library/search/track-list API, which is newer than
+ZeroSpot needs go-librespot's library/search/track-list API, which is newer than
 its last release (v0.9.1), so `tools/build-engine.sh` builds a pinned commit:
 
 ```shell
@@ -261,7 +276,7 @@ Same toolchain as the template (Debian/Ubuntu host, CMake ≥ 3.31,
 `crossbuild-essential-arm64`):
 
 ```shell
-cmake --workflow --preset cp0-cross-package   # -> dist/ZeroTune_1.0.0_rev1_arm64.deb
+cmake --workflow --preset cp0-cross-package   # -> dist/ZeroSpot_1.0.0_rev1_arm64.deb
 ```
 
 Set `APP_MAINTAINER` in `cmake/cm0-package.cmake` (and the `TODO` fields in
@@ -322,7 +337,7 @@ tests/                  engine client test, headless UI harness
 
 ## License
 
-ZeroTune: MIT (see `LICENSE`). Based on the CardputerZero application template
+ZeroSpot: MIT (see `LICENSE`). Based on the CardputerZero application template
 by M5Stack (MIT). The bundled go-librespot engine is a separate program under
 its own license (GPL-3.0), shipped as `/usr/share/doc/zerotune/go-librespot-LICENSE`;
 its corresponding source is the commit recorded in `go-librespot-VERSION`

@@ -5,4 +5,29 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/zerotune-soloist update
+# Runs as Soloist's own unprivileged user and only writes Soloist's own folder
+# (/var/lib/zerotune-soloist/bin): the download is never handled or run as
+# root. zerotune-soloist-installed.path starts Soloist when a build lands.
+ExecStart=/usr/bin/zerotune-soloist fetch
+TimeoutStartSec=15min
+DynamicUser=yes
+User=zerotune-soloist
+StateDirectory=zerotune-soloist
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=

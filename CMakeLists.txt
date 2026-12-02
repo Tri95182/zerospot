@@ -1,6 +1,6 @@
 #
 # SPDX-FileCopyrightText: 2026 M5Stack Technology CO LTD
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 #
 # SPDX-License-Identifier: MIT
 #
@@ -441,6 +441,11 @@ target_include_directories(${PROJECT_NAME}_platform
     PUBLIC
         ${LVGL_INCLUDE_DIR}
         "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+)
+# private_dir.h (header-only) for the screenshot folder check.
+target_include_directories(${PROJECT_NAME}_platform
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/spotify"
 )
 
 target_compile_definitions(${PROJECT_NAME}_platform

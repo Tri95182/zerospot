@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Installs the latest ZeroTune build on a CardputerZero and prints a health
+# Installs the latest ZeroSpot build on a CardputerZero and prints a health
 # report (engine service, sound card, Spotify pairing). Run on the Cardputer:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash
@@ -22,7 +22,7 @@ API="http://127.0.0.1:3678"
 section() { printf '\n===== %s =====\n' "$*"; }
 
 if [[ "${1:-}" != "--check" ]]; then
-    section "Installing ZeroTune"
+    section "Installing ZeroSpot"
     if [[ "$(dpkg --print-architecture 2>/dev/null)" != "arm64" ]]; then
         echo "This is not an arm64 system ($(dpkg --print-architecture 2>/dev/null)); run it on the Cardputer." >&2
         exit 1
@@ -164,4 +164,4 @@ for path in "/library/playlists?limit=1" "/search/tracks?q=test&limit=1"; do
 done
 
 section "Done"
-echo "Open ZeroTune from the launcher. Paste this whole report to Claude if something looks wrong."
+echo "Open ZeroSpot from the launcher. Paste this whole report to Claude if something looks wrong."

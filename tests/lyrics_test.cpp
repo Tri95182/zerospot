@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 ZeroTune contributors
+// SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 // SPDX-License-Identifier: MIT
 //
 // Lyrics parser + LyricsService against tools/mock_engine.py (mock LRCLIB):

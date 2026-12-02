@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
 # Builds the go-librespot engine for the CardputerZero (linux/arm64) and puts
@@ -7,7 +7,7 @@
 #
 #   third_party/go-librespot/go-librespot   (+ LICENSE, VERSION)
 #
-# ZeroTune needs go-librespot's library, search and track-list API, which is
+# ZeroSpot needs go-librespot's library, search and track-list API, which is
 # newer than the v0.9.1 release, so this pins a tested commit of its main
 # branch. By default it builds inside a Debian trixie arm64 container (the
 # CardputerZero's OS), so the binary links against the same libraries the
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 ENGINE_REPO="${ENGINE_REPO:-https://github.com/devgianlu/go-librespot.git}"
-# Tested with ZeroTune 1.0.0 (go-librespot main, 2026-11-27).
+# Tested with ZeroSpot 1.0.0 (go-librespot main, 2026-11-27).
 ENGINE_COMMIT="${ENGINE_COMMIT:-15c537ae17d488bdf4ce7a6b465666773f087869}"
 
 # Pulse-to-ALSA shim for Spotify Soloist (MIT, github.com/foonerd/alsa_soloist_connect).
@@ -47,7 +47,7 @@ if [[ ! -d "${SRC}/.git" ]]; then
 fi
 git -C "${SRC}" fetch -q --depth 1 origin "${ENGINE_COMMIT}"
 git -C "${SRC}" checkout -q --force FETCH_HEAD
-# ZeroTune's small changes to go-librespot (GPL-3.0; the patches are in this
+# ZeroSpot's small changes to go-librespot (GPL-3.0; the patches are in this
 # repository): packaging/engine-patches/*.patch, applied in order.
 for patch in "${ROOT}"/packaging/engine-patches/*.patch; do
     [[ -e "$patch" ]] || continue
@@ -127,7 +127,7 @@ BIN="${SRC}/go-librespot"
 mkdir -p "${OUT}"
 install -m 0755 "${BIN}" "${OUT}/go-librespot"
 install -m 0644 "${SRC}/LICENSE" "${OUT}/LICENSE"
-printf 'go-librespot %s (%s), ZeroTune patches: %s\n' "${ENGINE_COMMIT}" "${ENGINE_REPO}" \
+printf 'go-librespot %s (%s), ZeroSpot patches: %s\n' "${ENGINE_COMMIT}" "${ENGINE_REPO}" \
     "$(cd "${ROOT}/packaging/engine-patches" 2>/dev/null && ls *.patch 2>/dev/null | paste -sd' ' - || echo none)" > "${OUT}/VERSION"
 install -m 0644 "${DEPENDS_FILE}" "${OUT}/DEPENDS"
 

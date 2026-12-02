@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  *
@@ -28,6 +28,7 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <signal.h>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -96,13 +97,18 @@ void expire_window() {
     }
 }
 
+// Empty if the kernel can't give us randomness (then setup stays closed,
+// rather than opening with a guessable PIN).
 std::string random_pin() {
     unsigned char bytes[8] = {};
-    int fd = ::open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        ssize_t got = ::read(fd, bytes, sizeof bytes);
-        (void)got;
-        ::close(fd);
+    size_t have = 0;
+    while (have < sizeof bytes) {
+        const ssize_t got = ::getrandom(bytes + have, sizeof bytes - have, 0);
+        if (got < 0) {
+            if (errno == EINTR) continue;
+            return {};
+        }
+        have += static_cast<size_t>(got);
     }
     uint64_t value = 0;
     for (unsigned char b : bytes) value = (value << 8) | b;
@@ -203,7 +209,7 @@ const char* kPage = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>ZeroTune setup</title>
+<title>ZeroSpot setup</title>
 <style>
 :root{color-scheme:dark}
 body{margin:0;background:#121212;color:#f2f2f2;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -226,7 +232,7 @@ input:focus{outline:2px solid #1ed760;border-color:transparent}
 #msg.err{display:block;background:#3d1218;color:#ffb3bb}
 .small{font-size:13px;color:#8a8a8a}
 </style></head><body><main>
-<h1>ZeroTune setup</h1>
+<h1>ZeroSpot setup</h1>
 <p class="sub">Add your Spotify Soloist API key to this Cardputer.</p>
 <div class="step"><h2><span class="n">1</span>Get your API key</h2>
 <p>Sign in to Spotify for Developers with your Premium account, accept the terms if asked and generate a key. Then copy it.</p>
@@ -274,8 +280,13 @@ struct Request {
     std::string method;
     std::string path;
     std::string body;
+    std::string content_type;
     bool loopback = false;
 };
+
+// Whole request must arrive within this time (a slow client can't hold the
+// single-threaded server, which the Cardputer's own setup screen also uses).
+constexpr int kRequestSeconds = 10;
 
 const char* reason(int status) {
     switch (status) {
@@ -332,7 +343,9 @@ bool read_request(int fd, Request& req, int& error_status) {
     std::string data;
     char buf[1024];
     size_t header_end = std::string::npos;
+    const time_t deadline = now() + kRequestSeconds;
     while (header_end == std::string::npos) {
+        if (now() > deadline) return false;
         ssize_t n = ::recv(fd, buf, sizeof buf, 0);
         if (n <= 0) {
             if (n < 0 && errno == EINTR) continue;
@@ -374,6 +387,9 @@ bool read_request(int fd, Request& req, int& error_status) {
         for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         if (name == "content-length") {
             content_length = static_cast<size_t>(std::strtoul(line.c_str() + colon + 1, nullptr, 10));
+        } else if (name == "content-type") {
+            req.content_type = line.substr(colon + 1);
+            for (char& c : req.content_type) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         } else if (name == "transfer-encoding") {
             error_status = 400; // not needed by our page
             return false;
@@ -384,6 +400,7 @@ bool read_request(int fd, Request& req, int& error_status) {
         return false;
     }
     while (rest.size() < content_length) {
+        if (now() > deadline) return false;
         ssize_t n = ::recv(fd, buf, sizeof buf, 0);
         if (n <= 0) {
             if (n < 0 && errno == EINTR) continue;
@@ -476,8 +493,14 @@ void handle(int fd, const Request& req) {
         } else if (req.path == "/local/open" && req.method == "POST") {
             expire_window();
             if (!g_state.open) {
+                const std::string pin = random_pin();
+                if (pin.empty()) {
+                    log_line("no randomness for a PIN; setup stays closed");
+                    respond_json(fd, 500, error_json("Could not make a PIN."));
+                    return;
+                }
                 g_state.open = true;
-                g_state.pin = random_pin();
+                g_state.pin = pin;
                 g_state.failures = 0;
                 g_state.message.clear();
                 log_line("setup window opened on the device");
@@ -513,6 +536,12 @@ void handle(int fd, const Request& req) {
     if (req.path == "/api/key") {
         if (req.method != "POST") {
             respond_json(fd, 405, error_json("Method not allowed."));
+            return;
+        }
+        // JSON only: browsers can't send that cross-site without asking first,
+        // so other web pages can't post to this form.
+        if (req.content_type.find("application/json") == std::string::npos) {
+            respond_json(fd, 400, error_json("Bad request."));
             return;
         }
         handle_save_key(fd, req);
@@ -589,7 +618,7 @@ int main(int argc, char** argv) {
             ::usleep(100000);
             continue;
         }
-        timeval timeout{5, 0};
+        timeval timeout{2, 0};
         ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
         ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
 

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -213,7 +213,7 @@ HttpResponse HttpClient::request(const char* method,
     request += path;
     request += " HTTP/1.1\r\nHost: ";
     request += host_;
-    request += "\r\nUser-Agent: ZeroTune/1.0\r\nAccept: application/json\r\nConnection: close\r\n";
+    request += "\r\nUser-Agent: ZeroSpot/1.0\r\nAccept: application/json\r\nConnection: close\r\n";
     if (std::strcmp(method, "POST") == 0) {
         request += "Content-Type: application/json\r\nContent-Length: ";
         request += std::to_string(body.size());

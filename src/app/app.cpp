@@ -231,7 +231,7 @@ int Application::run() {
                                                   quit_requested_observer,
                                                   &running);
 
-    LOG_INFO("ZeroTune started at {}x{}", lv_display_get_horizontal_resolution(display),
+    LOG_INFO("ZeroSpot started at {}x{}", lv_display_get_horizontal_resolution(display),
              lv_display_get_vertical_resolution(display));
     while (running
 #if USE_DESKTOP

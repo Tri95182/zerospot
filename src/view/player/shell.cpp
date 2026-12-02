@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -680,7 +680,7 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
 bool Shell::esc_at_top() {
     const uint64_t now = spotify::monotonic_ms();
     if (exit_armed_ && now - exit_armed_at_ms_ <= 1500) {
-        // Second Esc: close ZeroTune, Spotify keeps playing.
+        // Second Esc: close ZeroSpot, Spotify keeps playing.
         exit_armed_ = false;
         toast_->hide();
         ctx_.view_model.request_quit();
@@ -697,7 +697,7 @@ void Shell::stop_and_quit() {
     quitting_ = true;
     exit_armed_ = false;
     ctx_.engine.pause();
-    toast_->show("Music stopped. Closing ZeroTune\xE2\x80\xA6", ToastTone::Warning, 2000);
+    toast_->show("Music stopped. Closing ZeroSpot\xE2\x80\xA6", ToastTone::Warning, 2000);
     // Give the pause command and the message a moment before exiting.
     lv_timer_t* timer = lv_timer_create(
         [](lv_timer_t* t) {

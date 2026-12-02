@@ -1,7 +1,7 @@
-// SPDX-FileCopyrightText: 2026 ZeroTune contributors
+// SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 // SPDX-License-Identifier: MIT
 //
-// Headless driver for the ZeroTune UI: off-screen display, scripted keys,
+// Headless driver for the ZeroSpot UI: off-screen display, scripted keys,
 // PNG frames. See CMakeLists.txt in this directory.
 
 #include "art_cache.h"

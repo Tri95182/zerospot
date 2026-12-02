@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -285,12 +285,12 @@ public:
             } else if (row < current_) {
                 ctx_.shell->toast("Already played");
             } else {
-                // Soloist can't remove queue entries: ZeroTune hides the song
-                // and skips it when it starts, while ZeroTune is running.
+                // Soloist can't remove queue entries: ZeroSpot hides the song
+                // and skips it when it starts, while ZeroSpot is running.
                 ctx_.engine.hide_from_queue(*item);
                 ctx_.shell->toast(ctx_.engine.soloist_mode()
                                       ? "Removed \xE2\x80\x9C" + item->title +
-                                            "\xE2\x80\x9D.\nIt's skipped while ZeroTune is running."
+                                            "\xE2\x80\x9D.\nIt's skipped while ZeroSpot is running."
                                       : "Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D",
                                   false, 2500);
                 reload();

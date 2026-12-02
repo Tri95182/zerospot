@@ -13,6 +13,7 @@ RestartSec=3
 # Runs as a throwaway system user with access to the sound card only.
 # Credentials and state live in /var/lib/@PROJECT_NAME@ (-> /var/lib/private).
 DynamicUser=yes
+User=zerotune-engine
 SupplementaryGroups=audio
 StateDirectory=@PROJECT_NAME@
 StateDirectoryMode=0700

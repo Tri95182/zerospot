@@ -4,19 +4,25 @@ set -e
 if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable zerotune-engine.service zerotune-soloist.service zerotune-soloist-update.timer \
-        zerotune-setup.service zerotune-soloist-key.path zerotune-engine-relogin.path >/dev/null 2>&1 || true
+        zerotune-setup.service zerotune-soloist-key.path zerotune-engine-relogin.path \
+        zerotune-soloist-installed.path >/dev/null 2>&1 || true
     systemctl restart zerotune-setup.service || true
-    systemctl start zerotune-soloist-key.path zerotune-engine-relogin.path || true
+    systemctl start zerotune-soloist-key.path zerotune-engine-relogin.path zerotune-soloist-installed.path || true
     systemctl restart zerotune-engine.service || true
     systemctl start zerotune-soloist-update.timer || true
-    if [ -x /opt/zerotune/soloist/soloist ]; then
+    # Older builds kept a root-owned copy of Soloist in /opt; it now lives in
+    # Soloist's own folder, downloaded by its own unprivileged user.
+    rm -rf /opt/zerotune/soloist
+    rmdir /opt/zerotune 2>/dev/null || true
+    if [ -x /var/lib/private/zerotune-soloist/bin/soloist ]; then
         systemctl restart zerotune-soloist.service || true
     else
-        # First install: fetch Soloist from Spotify in the background.
+        # First install: fetch Soloist from Spotify in the background; the
+        # installed.path unit starts Soloist when it lands.
         systemctl start --no-block zerotune-soloist-update.service || true
     fi
     if ! grep -q '^API_KEY=.' /etc/zerotune/soloist.env /var/lib/private/zerotune-setup/soloist.env 2>/dev/null; then
-        echo "ZeroTune: to play music, open ZeroTune on the Cardputer and scan the QR code"
+        echo "ZeroSpot: to play music, open ZeroSpot on the Cardputer and scan the QR code"
         echo "  with your phone to add your Spotify Soloist API key."
     fi
 fi

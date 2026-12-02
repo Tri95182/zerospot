@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 """
-Mock go-librespot API server for developing ZeroTune without a Spotify
+Mock go-librespot API server for developing ZeroSpot without a Spotify
 account or a Cardputer. Implements the subset of the go-librespot REST API
-(api-spec.yml at the pinned commit) that ZeroTune uses, with fake data.
+(api-spec.yml at the pinned commit) that ZeroSpot uses, with fake data.
 
     python3 tools/mock_engine.py --port 3678 [--start-state pairing|ready|offline]
 
@@ -506,7 +506,7 @@ def entity(t, kind="track"):
     return {"uri": t["uri"], "entity_type": kind, "decorations": {
         "identity": {"name": t["name"]},
         # As documented: related entities wrapped in "entity". Like the real
-        # Soloist, these may omit "uri" (ZeroTune then looks the song up).
+        # Soloist, these may omit "uri" (ZeroSpot then looks the song up).
         "creators": [{"entity": {"entity_type": "artist",
                                  "decorations": {"identity": {"name": a}}}} for a in t["artist_names"]],
         "parent": {"entity": {"entity_type": "album",

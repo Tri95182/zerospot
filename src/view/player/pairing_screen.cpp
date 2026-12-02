@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -120,7 +120,7 @@ public:
             case EngineState::LoggingIn: return "Connecting";
             case EngineState::PlaybackOffline: return "Playback setup";
             case EngineState::PlaybackNeedsConnect: return "Connect Soloist";
-            default: return "ZeroTune";
+            default: return "ZeroSpot";
         }
     }
 
@@ -595,7 +595,7 @@ private:
         }
         if (std::time(nullptr) - relogin_at_ > 30) {
             relogin_at_ = 0;
-            if (ctx_.shell) ctx_.shell->toast("Sign-out didn't happen. Update ZeroTune and try again.", true, 3000);
+            if (ctx_.shell) ctx_.shell->toast("Sign-out didn't happen. Update ZeroSpot and try again.", true, 3000);
             render_account();
             if (ctx_.shell) ctx_.shell->refresh_chrome();
         }

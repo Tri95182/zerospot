@@ -1,6 +1,6 @@
-# ZeroTune — notes for Claude Code
+# ZeroSpot — notes for Claude Code
 
-ZeroTune is a native Spotify player for the M5Stack CardputerZero: a C++17/LVGL
+ZeroSpot is a native Spotify player for the M5Stack CardputerZero: a C++17/LVGL
 UI (`src/view/player`, `src/spotify`). Playback goes through Spotify Soloist
 (official client, WebSocket API on `127.0.0.1:9878`, `zerotune-soloist.service`,
 plays via the bundled Pulse-to-ALSA shim). Sign-in, library and search come
@@ -17,8 +17,8 @@ architecture, controls and configuration.
 | Sound | card 0 `vc4hdmi` (HDMI, not used), card 1 `ES8389Audio` (speaker / 3.5 mm jack). The launcher picks `plughw:CARD=ES8389Audio` |
 | Keyboard | evdev device `tca8418c`. Arrow legends on F/Z/X/C, media keys on Q/W/E/A/S/D (Fn layer), OK = Enter, DEL = Backspace, side TAB button |
 | Engine service | `zerotune-engine.service` (go-librespot, DynamicUser), state in `/var/lib/private/zerotune`, cache in `/var/cache/private/zerotune` |
-| Soloist | `zerotune-soloist.service` (DynamicUser), binary `/opt/zerotune/soloist/soloist` (downloaded by `zerotune-soloist update`, timer `zerotune-soloist-update.timer`), key in `/etc/zerotune/soloist.env` (root, 0600), state `/var/lib/private/zerotune-soloist` |
-| Phone setup | `zerotune-setup.service` (DynamicUser, port 8088): page for the Soloist API key, opened from the Cardputer screen (PIN in the QR). Saves to `/var/lib/private/zerotune-setup/soloist.env`; `zerotune-soloist-key.path` restarts Soloist. `POST /local/relogin` (loopback) writes `relogin.request`; `zerotune-engine-relogin.path` deletes the engine's `state.json`/`credentials.json` and restarts it (sign-in QR again) |
+| Soloist | `zerotune-soloist.service` (DynamicUser), binary `/var/lib/private/zerotune-soloist/bin/soloist` (downloaded by `zerotune-soloist-update.service` as Soloist's own unprivileged user — `sudo zerotune-soloist update` starts it; timer `zerotune-soloist-update.timer`; `zerotune-soloist-installed.path` starts Soloist when a build lands), key in `/etc/zerotune/soloist.env` (root, 0600), state `/var/lib/private/zerotune-soloist` |
+| Phone setup | `zerotune-setup.service` (DynamicUser, port 8088): page for the Soloist API key, opened from the Cardputer screen (PIN in the QR). Saves to `/var/lib/private/zerotune-setup/soloist.env`; `zerotune-soloist-key.path` restarts Soloist (via a non-root unit that Conflicts= with Soloist and starts it again with OnSuccess=). `POST /local/relogin` (loopback) writes `relogin.request`; `zerotune-engine-relogin.path` stops the engine, deletes its `state.json`/`credentials.json` as the engine's own dynamic user, and starts it again (sign-in QR again). No ZeroSpot service runs as root |
 
 The development PC is Windows (PowerShell). Use `ssh -o BatchMode=yes` so a
 missing key fails instead of waiting for a password prompt.
@@ -34,7 +34,7 @@ missing key fails instead of waiting for a password prompt.
    `gh run watch --exit-status` (or `gh run list -L 1`).
 3. Install on the device and get the health report:
    `ssh -o BatchMode=yes -t tea@192.168.50.34 zerotune-update`
-   (`zerotune-update --check` = report only). Before `zerotune-update` exists
+   (`zerotune-update --check` = report only). The app's name is ZeroSpot; package, services and paths keep the `zerotune` id. Before `zerotune-update` exists
    on the device, use:
    `ssh -t tea@192.168.50.34 "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash"`
 4. Useful device commands (all over ssh):
@@ -42,7 +42,7 @@ missing key fails instead of waiting for a password prompt.
    - `systemctl status zerotune-engine --no-pager`
    - `curl -s localhost:3678/status`, `curl -s localhost:3678/auth/code`
    - `sudo zerotune-soloist status`, `journalctl -u zerotune-soloist -n 50 --no-pager`
-   - Soloist's own CLI: `/opt/zerotune/soloist/soloist ctl status` may need its
+   - Soloist's own CLI: `/var/lib/private/zerotune-soloist/bin/soloist ctl status` may need its
      data dir; the health report (`zerotune-update --check`) probes the WebSocket.
    - `cat /var/lib/private/zerotune/config.yml` (needs sudo)
    - `free -m`, `aplay -l`
@@ -72,7 +72,7 @@ missing key fails instead of waiting for a password prompt.
   the phone setup page, or runs `sudo zerotune-soloist set-key` themselves).
 - Never type or store passwords. The user approves the Spotify pairing
   (`/auth/code` URL / spotify.com/pair) on their phone; ask them to.
-- Ask the user before changing anything on the device outside ZeroTune
+- Ask the user before changing anything on the device outside ZeroSpot
   (other packages, system config, sudoers, reboots).
 - Bump nothing by hand: CI sets the package revision. Keep commits small and
   push only when local checks pass.

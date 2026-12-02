@@ -150,7 +150,7 @@ temp/
 TODO
 
 # =========================
-# ZeroTune
+# ZeroSpot
 # =========================
 # Engine binary produced by tools/build-engine.sh (docs stay tracked)
 /third_party/go-librespot/go-librespot

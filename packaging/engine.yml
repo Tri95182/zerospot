@@ -1,4 +1,4 @@
-# ZeroTune engine configuration (go-librespot).
+# ZeroSpot engine configuration (go-librespot).
 #
 # Installed as /etc/zerotune/engine.yml. On every start the engine service
 # copies it into its private state directory (/var/lib/zerotune), resolving
@@ -15,13 +15,13 @@ device_type: computer
 log_level: info
 log_disable_timestamp: true
 
-# Sign in once with a short code at spotify.com/pair (ZeroTune shows it as a
+# Sign in once with a short code at spotify.com/pair (ZeroSpot shows it as a
 # QR code). Credentials are then stored in /var/lib/zerotune/state.json.
 credentials:
   type: device_auth
 zeroconf_enabled: false
 
-# Local control API used by the ZeroTune UI. Keep it on localhost.
+# Local control API used by the ZeroSpot UI. Keep it on localhost.
 server:
   enabled: true
   address: 127.0.0.1

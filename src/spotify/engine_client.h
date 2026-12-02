@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 ZeroTune contributors
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
  *
  * SPDX-License-Identifier: MIT
  */
@@ -76,7 +76,7 @@ public:
     void queue(PageCallback done);
     // Soloist can't remove queue entries: hide this one from Up Next and
     // skip it when it starts. Kept in memory only, so nothing is left
-    // behind once ZeroTune exits.
+    // behind once ZeroSpot exits.
     void hide_from_queue(const ListItem& item);
 
     // --- Playback -----------------------------------------------------------

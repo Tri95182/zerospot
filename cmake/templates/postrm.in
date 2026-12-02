@@ -7,7 +7,7 @@ if [ "$1" = "purge" ]; then
            /var/lib/private/zerotune-soloist /var/lib/zerotune-soloist \
            /var/cache/private/zerotune-soloist /var/cache/zerotune-soloist \
            /var/lib/private/zerotune-setup /var/lib/zerotune-setup \
-           /opt/zerotune /etc/zerotune/soloist.env
+           /etc/zerotune/soloist.env
 fi
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true

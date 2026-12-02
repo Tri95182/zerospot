@@ -1,7 +1,7 @@
-# SPDX-FileCopyrightText: 2026 ZeroTune contributors
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Headless UI harness: builds the real ZeroTune UI + engine client against
+# Headless UI harness: builds the real ZeroSpot UI + engine client against
 # the *device* LVGL configuration (lv_conf_cm0.h) for the host CPU, renders
 # into an off-screen 320x170 buffer and drives it with scripted key presses
 # against tools/mock_engine.py, writing PNG frames. No SDL, no device needed.
