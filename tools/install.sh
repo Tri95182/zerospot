@@ -88,6 +88,9 @@ section "Spotify Soloist (playback)"
 if command -v zerospot-soloist >/dev/null 2>&1; then
     sudo zerospot-soloist status 2>/dev/null || zerospot-soloist status
 fi
+# Owners and modes (numeric) of Soloist's folder and binary.
+sudo ls -lnd /var/lib/private/zerospot-soloist /var/lib/private/zerospot-soloist/bin \
+    /var/lib/private/zerospot-soloist/bin/soloist 2>&1 | sed 's/^/  /' || true
 sudo journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min" 2>/dev/null ||
     journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min"
 python3 - <<'PY' 2>/dev/null || echo "Soloist API: not reachable"

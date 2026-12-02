@@ -30,6 +30,11 @@ if [ "$1" = "configure" ]; then
                /var/cache/private/zerospot /var/cache/private/zerospot-soloist; do
         [ -d "$dir" ] && [ ! -L "$dir" ] && chown -R --no-dereference --reference="$dir" "$dir" || true
     done
+    # Soloist's binary must be runnable whatever UID Soloist gets.
+    if [ -d /var/lib/private/zerospot-soloist/bin ]; then
+        chmod 755 /var/lib/private/zerospot-soloist/bin
+        [ -f /var/lib/private/zerospot-soloist/bin/soloist ] && chmod 755 /var/lib/private/zerospot-soloist/bin/soloist
+    fi
     # Older builds kept a root-owned copy of Soloist in /opt; it now lives in
     # Soloist's own folder, downloaded by its own unprivileged user.
     rm -rf /opt/zerotune

@@ -128,13 +128,18 @@ fetch)
     tar -xzf "$tmp/soloist.tar.gz" -C "$tmp/x" --no-same-owner --no-same-permissions
     new=$(find "$tmp/x" -type f -name soloist | head -n 1)
     [ -n "$new" ] || { echo "No soloist binary in the download" >&2; exit 1; }
-    chmod 700 "$new"
+    chmod 755 "$new"
     if ! version=$(timeout 20 "$new" --version 2>&1 | head -n 1); then
         echo "Downloaded Soloist does not run here: $version" >&2
         exit 1
     fi
+    # bin/ and the binary are readable/runnable by any user (it's Spotify's
+    # public download, not a secret): Soloist runs it even when its dynamic
+    # UID differs from the one that downloaded it. The key and Soloist's data
+    # stay private (the state folder itself is 0700).
     mkdir -p "$DIR"
-    install -m 700 "$new" "$BIN.new"
+    chmod 755 "$DIR"
+    install -m 755 "$new" "$BIN.new"
     touch -r "$tmp/soloist.tar.gz" "$BIN.new"
     printf '%s\n' "$version" > "$DIR/VERSION"
     # Moving it into place wakes zerospot-soloist-installed.path, which starts

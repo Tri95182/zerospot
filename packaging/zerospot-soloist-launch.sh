@@ -16,7 +16,7 @@ WS_PORT="${SOLOIST_WS_PORT:-9878}"
 
 if [ ! -x "$BIN" ]; then
     if [ -e "$BIN" ]; then
-        echo "zerospot-soloist: $BIN exists but can't be run by $(id -un) (owner $(stat -c %U "$BIN" 2>/dev/null || echo unknown)); reinstall ZeroSpot or run: sudo zerospot-soloist update" >&2
+        echo "zerospot-soloist: $BIN exists but can't be run by uid $(id -u) ($(stat -c 'owner uid %u, mode %a' "$BIN" 2>/dev/null || echo 'stat failed')); reinstall ZeroSpot or run: sudo zerospot-soloist update" >&2
     else
         echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
     fi
