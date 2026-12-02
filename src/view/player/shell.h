@@ -49,6 +49,7 @@ public:
     void toggle_hints();
     void apply_content_height();
     void open_playlist_add(Screen* screen = nullptr);
+    void open_playing_context(); // P on Now Playing / Up Next
     void open_album_or_artist(bool album, Screen* screen); // 0 / 2
     void find_album_or_artist(bool album, const spotify::Track& track);
     void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist

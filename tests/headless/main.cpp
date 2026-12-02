@@ -308,6 +308,19 @@ int main(int argc, char** argv) {
         shot("now_playing_2_artist");
         press(LV_KEY_ESC);
         run_for(300);
+        // P: the playlist the song plays from (Now Playing, then Up Next).
+        press('p');
+        run_for(1500);
+        shot("now_playing_p_playlist");
+        press(LV_KEY_ESC);
+        press('1'); // Up Next
+        run_for(800);
+        press('p');
+        run_for(1500);
+        shot("up_next_p_playlist");
+        press(LV_KEY_ESC);
+        press('1');
+        run_for(300);
         press('l');
         run_for(1500);
         shot("lyrics_synced");

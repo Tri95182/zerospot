@@ -279,6 +279,27 @@ void Shell::find_album_or_artist(bool album, const spotify::Track& track) {
     });
 }
 
+void Shell::open_playing_context() {
+    const auto& status = ctx_.engine.status();
+    if (!status.has_track) {
+        toast("Nothing playing");
+        return;
+    }
+    if (status.context_uri.empty()) {
+        toast("Not playing from a playlist or album");
+        return;
+    }
+    spotify::ListItem context;
+    context.uri = status.context_uri;
+    context.kind = spotify::kind_from_uri(status.context_uri);
+    if (context.kind == spotify::ItemKind::Track || context.kind == spotify::ItemKind::Episode) {
+        toast("Not playing from a playlist or album");
+        return;
+    }
+    context.title = status.context_name.empty() ? "Playing from" : status.context_name;
+    open_item(ctx_, context);
+}
+
 void Shell::open_playlist_add(Screen* screen) {
     // The song selected in a list, else the one playing.
     if (const spotify::ListItem* song = screen ? screen->selected_song() : nullptr) {

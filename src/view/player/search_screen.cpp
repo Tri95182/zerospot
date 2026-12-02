@@ -271,6 +271,11 @@ public:
             reload();
             return true;
         }
+        // P: open the playlist / album the music plays from.
+        if (key == 'p' || key == 'P') {
+            ctx_.shell->open_playing_context();
+            return true;
+        }
         const ListItem* item = list_->selected_item();
         const int row = list_->selected();
         // Backspace / Del: take an upcoming song out of Up Next.

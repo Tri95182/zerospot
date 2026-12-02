@@ -104,6 +104,11 @@ public:
             open_item(ctx_, album);
             return true;
         }
+        // P: open the playlist / album this song plays from.
+        if ((key == 'p' || key == 'P') && ctx_.shell) {
+            ctx_.shell->open_playing_context();
+            return true;
+        }
         if ((key == 'o' || key == 'O') && ctx_.shell) {
             ctx_.shell->show_cover(art_src_, art_color_); // full-screen cover
             return true;

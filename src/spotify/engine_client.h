@@ -175,6 +175,7 @@ private:
     // Soloist mode: the list a "track + queue" play came from, shown as the
     // context while one of its songs plays (Soloist reports none).
     std::string list_context_name_;
+    std::string list_context_uri_;
     std::vector<std::string> list_context_uris_;
 };
 

@@ -236,7 +236,9 @@ void EngineClient::merge_soloist() {
     status_.context_name = s.context_name;
     if (s.context_uri.empty() && s.has_item && !list_context_name_.empty() &&
         std::find(list_context_uris_.begin(), list_context_uris_.end(), s.item.uri) != list_context_uris_.end()) {
+        // Started from a list as "song + queue": Soloist has no context.
         status_.context_name = list_context_name_;
+        status_.context_uri = list_context_uri_;
     }
     if (!s.device_name.empty()) status_.device_name = s.device_name;
     status_.has_next = !s.upcoming.empty();
@@ -874,6 +876,7 @@ void EngineClient::play_from_list(const std::string& context_uri,
     constexpr size_t kQueueAhead = 15;
     play(uris[index], "", std::move(done));
     list_context_name_ = context_name;
+    list_context_uri_ = context_uri;
     list_context_uris_.assign(uris.begin() + static_cast<long>(index),
                               uris.begin() + static_cast<long>(std::min(uris.size(), index + kQueueAhead + 1)));
     for (size_t i = index + 1; i < uris.size() && i <= index + kQueueAhead; ++i) {
