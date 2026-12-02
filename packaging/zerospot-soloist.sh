@@ -9,8 +9,10 @@
 #
 # Soloist is downloaded from Spotify on this device (its license does not
 # allow redistributing it). Builds expire after 90 days; a timer updates it.
-# Installed in /opt/zerospot/soloist (root-owned) by root: the update timer
-# and `sudo zerospot-soloist update`.
+# Installed in /opt/zerospot/soloist, owned by the unprivileged `zerospot`
+# system user: zerospot-soloist-update.service runs `zerospot-soloist fetch`
+# as that user (timer, OnFailure, or `sudo zerospot-soloist update`). No
+# ZeroSpot service runs as root; the download is never run as root.
 set -eu
 
 ENV_FILE="${ZEROSPOT_SOLOIST_ENV:-/etc/zerospot/soloist.env}"
@@ -85,6 +87,23 @@ set-key)
     ;;
 update)
     need_root update
+    # systemd runs the download as the zerospot user; this waits for it.
+    if ! systemctl start zerospot-soloist-update.service; then
+        journalctl -u zerospot-soloist-update.service -n 15 --no-pager >&2 || true
+        exit 1
+    fi
+    "$0" status | head -n 1
+    # Use the new build now (the timer doesn't restart a running Soloist).
+    if systemctl is-active --quiet zerospot-soloist.service; then
+        systemctl restart zerospot-soloist.service || true
+    fi
+    ;;
+fetch)
+    # Internal: zerospot-soloist-update.service (User=zerospot). Never as root.
+    if [ "$(id -u)" = 0 ]; then
+        echo "Not as root. Use: sudo zerospot-soloist update" >&2
+        exit 1
+    fi
     case "$(dpkg --print-architecture)" in
         arm64) arch=arm64 ;; armhf) arch=arm32 ;; amd64) arch=x86_64 ;;
         *) echo "unsupported architecture" >&2; exit 1 ;;
@@ -112,16 +131,15 @@ update)
         echo "Downloaded Soloist does not run here: $version" >&2
         exit 1
     fi
-    mkdir -p "$DIR"
+    # Readable/runnable by Soloist's own (dynamic) user.
     install -m 755 "$new" "$BIN.new"
     touch -r "$tmp/soloist.tar.gz" "$BIN.new"
-    printf '%s\n' "$version" > "$DIR/VERSION"
+    printf '%s\n' "$version" > "$DIR/VERSION.new"
+    mv "$DIR/VERSION.new" "$DIR/VERSION"
+    # Moving it into place wakes zerospot-soloist-installed.path, which starts
+    # Soloist if it isn't running; a running Soloist picks it up when it restarts.
     mv "$BIN.new" "$BIN"
     echo "Installed $version"
-    if systemctl is-enabled --quiet zerospot-soloist.service 2>/dev/null; then
-        systemctl reset-failed zerospot-soloist.service 2>/dev/null || true
-        systemctl restart zerospot-soloist.service || true
-    fi
     ;;
 status)
     # The version comes from the note the update wrote next to the binary.

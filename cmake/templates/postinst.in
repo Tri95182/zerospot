@@ -22,19 +22,31 @@ if [ "$1" = "configure" ]; then
         done
     done
     migrate /etc/zerotune/soloist.env /etc/zerospot/soloist.env
+    # The unprivileged account that owns Soloist's folder and runs its updater.
+    if command -v systemd-sysusers >/dev/null 2>&1; then
+        systemd-sysusers zerospot.conf || true
+    fi
+    if ! getent passwd zerospot >/dev/null 2>&1; then
+        adduser --system --group --no-create-home --home /nonexistent zerospot >/dev/null 2>&1 || true
+    fi
+    mkdir -p /opt/zerospot/soloist
     # Builds ci46-ci50 kept Soloist in its own state folder (not runnable
-    # there on some images); it lives in /opt/zerospot/soloist again.
+    # there on some images); it lives in /opt/zerospot/soloist.
     old_bin=/var/lib/private/zerospot-soloist/bin
     if [ -f "$old_bin/soloist" ] && [ ! -e /opt/zerospot/soloist/soloist ]; then
-        mkdir -p /opt/zerospot/soloist
-        install -o root -g root -m 755 "$old_bin/soloist" /opt/zerospot/soloist/soloist
-        [ -f "$old_bin/VERSION" ] && install -o root -g root -m 644 "$old_bin/VERSION" /opt/zerospot/soloist/VERSION
+        install -m 755 "$old_bin/soloist" /opt/zerospot/soloist/soloist
+        [ -f "$old_bin/VERSION" ] && install -m 644 "$old_bin/VERSION" /opt/zerospot/soloist/VERSION
         touch -r "$old_bin/soloist" /opt/zerospot/soloist/soloist
     fi
     rm -rf "$old_bin"
+    # Builds up to ci54 installed it as root; the updater now runs as zerospot.
+    if getent passwd zerospot >/dev/null 2>&1; then
+        chown -R zerospot:zerospot /opt/zerospot/soloist
+    fi
+    chmod 755 /opt/zerospot /opt/zerospot/soloist
     # Units those builds had: the app now asks for your password instead.
     for unit in zerospot-soloist-key.path zerospot-soloist-key.service zerospot-engine-relogin.path \
-                zerospot-engine-relogin.service zerospot-soloist-installed.path; do
+                zerospot-engine-relogin.service; do
         rm -f "/etc/systemd/system/multi-user.target.wants/$unit"
     done
 fi
@@ -42,15 +54,15 @@ fi
 if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable zerospot-engine.service zerospot-soloist.service zerospot-soloist-update.timer \
-        zerospot-setup.service >/dev/null 2>&1 || true
+        zerospot-soloist-installed.path zerospot-setup.service >/dev/null 2>&1 || true
     systemctl restart zerospot-setup.service || true
     systemctl restart zerospot-engine.service || true
-    systemctl start zerospot-soloist-update.timer || true
+    systemctl start zerospot-soloist-update.timer zerospot-soloist-installed.path || true
     if [ -x /opt/zerospot/soloist/soloist ]; then
         systemctl restart zerospot-soloist.service || true
     else
-        # First install: fetch Soloist from Spotify in the background (the
-        # update restarts Soloist when it lands).
+        # First install: fetch Soloist from Spotify in the background;
+        # zerospot-soloist-installed.path starts it when it lands.
         systemctl start --no-block zerospot-soloist-update.service || true
     fi
     if ! grep -q '^API_KEY=.' /etc/zerospot/soloist.env /var/lib/private/zerospot-setup/soloist.env 2>/dev/null; then

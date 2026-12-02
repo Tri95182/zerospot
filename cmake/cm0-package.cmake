@@ -12,7 +12,7 @@ set(APP_DEBIAN_REVISION "rev1" CACHE STRING "Debian package revision/vendor suff
 set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 # Deliberately a placeholder: the store rejects packages whose Maintainer is
 # still a template/M5Stack identity, so set your own name and email here.
-set(APP_MAINTAINER "TODO Your Name <todo@example.invalid>" CACHE STRING "Debian package maintainer")
+set(APP_MAINTAINER "Tri95182 <Tri95182@users.noreply.github.com>" CACHE STRING "Debian package maintainer")
 set(APP_PACKAGE_DESCRIPTION "Standalone Spotify player for CardputerZero" CACHE STRING "Debian package summary")
 # Off: the launcher starts the UI. (The optional boot service would run it as root.)
 set(APP_INSTALL_SYSTEMD_SERVICE OFF CACHE BOOL "Install a systemd service that starts the UI at boot (runs as root)")
@@ -126,8 +126,12 @@ if(EXISTS "${ZEROSPOT_SOLOIST_SHIM}")
 elseif(ZEROSPOT_REQUIRE_ENGINE)
     message(FATAL_ERROR "Soloist shim not found at ${ZEROSPOT_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot.sysusers"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/sysusers.d"
+    RENAME "zerospot.conf"
+)
 foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
-                             zerospot-setup.service)
+                             zerospot-soloist-installed.path zerospot-setup.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

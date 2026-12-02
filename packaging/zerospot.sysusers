@@ -1,0 +1,3 @@
+# Unprivileged account that owns /opt/zerospot/soloist and runs the Soloist
+# updater (zerospot-soloist-update.service). Created by systemd-sysusers.
+u zerospot - "ZeroSpot Soloist updates" /nonexistent /usr/sbin/nologin

@@ -17,7 +17,7 @@ architecture, controls and configuration.
 | Sound | card 0 `vc4hdmi` (HDMI, not used), card 1 `ES8389Audio` (speaker / 3.5 mm jack). The launcher picks `plughw:CARD=ES8389Audio` |
 | Keyboard | evdev device `tca8418c`. Arrow legends on F/Z/X/C, media keys on Q/W/E/A/S/D (Fn layer), OK = Enter, DEL = Backspace, side TAB button |
 | Engine service | `zerospot-engine.service` (go-librespot, DynamicUser), state in `/var/lib/private/zerospot`, cache in `/var/cache/private/zerospot` |
-| Soloist | `zerospot-soloist.service` (DynamicUser), binary `/opt/zerospot/soloist/soloist` (root-installed by `zerospot-soloist update`: timer `zerospot-soloist-update.timer` and OnFailure; the state-dir location of ci46–50 wasn't executable on the device), key in `/etc/zerospot/soloist.env` (root, 0600), state `/var/lib/private/zerospot-soloist` |
+| Soloist | `zerospot-soloist.service` (DynamicUser), binary `/opt/zerospot/soloist/soloist`, owned by the unprivileged `zerospot` system user (sysusers.d), downloaded by `zerospot-soloist-update.service` (`User=zerospot`; timer, OnFailure, or `sudo zerospot-soloist update`); `zerospot-soloist-installed.path` starts Soloist when a build lands. The DynamicUser state dir (ci46–50) wasn't executable on the device, /opt is. No service may run as root: the store rejects it, key in `/etc/zerospot/soloist.env` (root, 0600), state `/var/lib/private/zerospot-soloist` |
 | Phone setup | `zerospot-setup.service` (DynamicUser, port 8088): page for the Soloist API key, opened from the Cardputer screen (20-character setup code in the QR fragment; the phone encrypts the key with it; other devices are dropped while closed). Saves to `/var/lib/private/zerospot-setup/soloist.env`; After a save the app asks for the user's Linux password (in-app prompt, `src/view/player/sudo_prompt.*`) and runs `sudo /usr/lib/zerospot/zerospot-privileged restart-soloist`; sign-out runs `... relogin` the same way (`src/platform/privileged.*`). R on the key page retries the restart |
 
 The development PC is Windows (PowerShell). Use `ssh -o BatchMode=yes` so a
@@ -80,3 +80,6 @@ missing key fails instead of waiting for a password prompt.
   (`ENGINE_COMMIT`); if you change the pin, verify the API endpoints the
   client uses still exist (`api-spec.yml` in that repo).
 - Spotify's terms: no feature that saves decrypted audio or bypasses Premium.
+- Store contract (CardputerZero Template/AppBuilder): no systemd service may run
+  as root; `tools/validate_app_builder.py --deb dist/*.deb` (also in CI) must pass.
+  Bump `project(VERSION)` and `app-builder.json` `version` together.

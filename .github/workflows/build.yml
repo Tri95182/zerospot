@@ -92,6 +92,9 @@ jobs:
           dpkg-deb -I dist/*.deb
           dpkg-deb -c dist/*.deb
 
+      - name: Store rules (app-builder.json + package, as czdev publish checks)
+        run: python3 tools/validate_app_builder.py --deb dist/*.deb
+
       - uses: actions/upload-artifact@v4
         with:
           name: zerospot-deb

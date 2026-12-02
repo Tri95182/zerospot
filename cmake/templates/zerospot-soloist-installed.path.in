@@ -1,0 +1,9 @@
+[Unit]
+Description=Start Spotify Soloist when a new build has been downloaded
+
+[Path]
+PathChanged=/opt/zerospot/soloist/soloist
+Unit=zerospot-soloist.service
+
+[Install]
+WantedBy=multi-user.target

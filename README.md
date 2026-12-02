@@ -134,11 +134,15 @@ with any plain-HTTP page. Do setup on a Wi-Fi you trust.
 
 ### Privileges
 
-The engine, Soloist and the phone setup page run as throwaway system users
-(systemd `DynamicUser`). Soloist itself is installed by root into
-`/opt/zerospot/soloist` (the update timer, or `sudo zerospot-soloist update`).
+No ZeroSpot service runs as root (the CardputerZero store rejects packages
+whose systemd services do). The engine, Soloist and the phone setup page run
+as throwaway system users (systemd `DynamicUser`). Soloist itself is
+downloaded into `/opt/zerospot/soloist` by the unprivileged `zerospot`
+system user (`zerospot-soloist-update.service`: a timer, or
+`sudo zerospot-soloist update`); `zerospot-soloist-installed.path` starts
+Soloist when a new build lands.
 
-Two things ZeroSpot does need root for, and it asks you first:
+Two things you trigger in the app do need root, and it asks you first:
 
 - **Restarting Soloist** with a key you just saved from the phone (or with
   **R** on the API key page).
@@ -337,6 +341,38 @@ python3 tests/setup_server_test.py /tmp/zerospot-setup
 
 (The headless harness expects LVGL v9.5.0 and fmt 10.1.1 checked out under
 `.cache/lvgl` and `.cache/fmt`.)
+
+## Publishing to the CardputerZero store
+
+ZeroSpot follows the [CardputerZero Template](https://github.com/CardputerZero/Template)
+layout and its release contract, and is published with the `czdev` CLI from
+[CardputerZero/AppBuilder](https://github.com/CardputerZero/AppBuilder):
+
+1. CI builds `dist/ZeroSpot_<version>_<revision>_arm64.deb` (preset
+   `cp0-cross` + `cp0-cross-deb`) and runs
+   `tools/validate_app_builder.py --deb` on it: the template's manifest checks
+   (package name and version match `project()`, 320x170 screenshots, square
+   128-512 px icon, 1-2 store categories, all 7 permissions, 4-character share
+   code, summary of 80 characters or less, no placeholders) plus the store's
+   preflight (a `.desktop` file, no systemd service running as root, arm64,
+   maintainer set). Run it locally the same way.
+2. Download the `.deb` from the `latest` release (or the run's artifacts).
+3. From this directory, with AppBuilder checked out next to it:
+
+   ```bash
+   ../AppBuilder/czdev login                     # once (GitHub device flow)
+   ../AppBuilder/czdev publish --deb ZeroSpot_1.0.0_rev1+ciNN_arm64.deb
+   ../AppBuilder/czdev publish --meta-only       # store text / screenshots only
+   ```
+
+   The first release needs a short video of ZeroSpot running on a Cardputer,
+   posted on the publish pull request. Bump `project(... VERSION ...)` and
+   `version` in `app-builder.json` together for every store update.
+
+Store listing: `app-builder.json` (`store` section; share code `ZSPO`),
+screenshots in `screenshot/` and the 256 px icon
+`assets/images/zerospot_256.png` (both made by `tools/make_store_assets.py`
+from the headless harness).
 
 ## Project layout (additions to the template)
 
