@@ -9,7 +9,9 @@ OnFailure=zerospot-soloist-update.service
 [Service]
 Type=simple
 # Settings and API key from `sudo zerospot-soloist set-key` (root-readable only), then
-# a key saved from the phone setup page (zerospot-setup), which wins.
+# a key saved from the phone setup page (zerospot-setup), which wins. After a
+# phone save, ZeroSpot asks for your password and restarts this service via
+# sudo /usr/lib/zerospot/zerospot-privileged restart-soloist.
 EnvironmentFile=-/etc/zerospot/soloist.env
 EnvironmentFile=-/var/lib/private/zerospot-setup/soloist.env
 # Skipped (not failed) until Soloist is downloaded and a key is set.
@@ -25,9 +27,6 @@ SupplementaryGroups=audio
 StateDirectory=zerospot-soloist
 StateDirectoryMode=0700
 CacheDirectory=zerospot-soloist
-# (No ReadOnlyPaths on bin/: a read-only mount there stops systemd from
-# re-owning the folder when the dynamic user's UID changes, e.g. after the
-# ZeroTune -> ZeroSpot rename, and Soloist then can't run its own binary.)
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -9,20 +9,14 @@
 #
 # Soloist is downloaded from Spotify on this device (its license does not
 # allow redistributing it). Builds expire after 90 days; a timer updates it.
-# The download runs as Soloist's own unprivileged user (zerospot-soloist-
-# update.service runs `zerospot-soloist fetch`), never as root.
+# Installed in /opt/zerospot/soloist (root-owned) by root: the update timer
+# and `sudo zerospot-soloist update`.
 set -eu
 
 ENV_FILE="${ZEROSPOT_SOLOIST_ENV:-/etc/zerospot/soloist.env}"
 # Key saved from the phone setup page (zerospot-setup.service); it wins over ENV_FILE.
 PHONE_KEY="${ZEROSPOT_PHONE_KEY:-/var/lib/private/zerospot-setup/soloist.env}"
-# Soloist's state folder as root sees it (/var/lib/private/...), or as the
-# service sees it ($STATE_DIRECTORY, inside the update unit).
-if [ -n "${STATE_DIRECTORY:-}" ]; then
-    DIR="${ZEROSPOT_SOLOIST_DIR:-$STATE_DIRECTORY/bin}"
-else
-    DIR="${ZEROSPOT_SOLOIST_DIR:-/var/lib/private/zerospot-soloist/bin}"
-fi
+DIR="${ZEROSPOT_SOLOIST_DIR:-/opt/zerospot/soloist}"
 BIN="$DIR/soloist"
 CDN="${SOLOIST_CDN:-https://soloist-builds.spotifycdn.com}"
 
@@ -83,7 +77,7 @@ set-key)
     # A key typed here replaces one saved from the phone.
     rm -f "$PHONE_KEY"
     echo "Saved to $ENV_FILE."
-    [ -x "$BIN" ] || "$0" update || true
+    [ -x "$BIN" ] || "$0" update
     systemctl reset-failed zerospot-soloist.service 2>/dev/null || true
     systemctl restart zerospot-soloist.service
     echo "Soloist restarted. Now open Spotify on a phone on the same Wi-Fi, tap the"
@@ -91,21 +85,6 @@ set-key)
     ;;
 update)
     need_root update
-    # systemd runs the download as Soloist's unprivileged user; this waits for it.
-    if systemctl start zerospot-soloist-update.service; then
-        "$0" status | head -n 1
-    else
-        journalctl -u zerospot-soloist-update.service -n 15 --no-pager >&2 || true
-        exit 1
-    fi
-    ;;
-fetch)
-    # Internal: run by zerospot-soloist-update.service. Never as root: the
-    # downloaded binary is test-run here.
-    if [ "$(id -u)" = 0 ]; then
-        echo "Not as root. Use: sudo zerospot-soloist update" >&2
-        exit 1
-    fi
     case "$(dpkg --print-architecture)" in
         arm64) arch=arm64 ;; armhf) arch=arm32 ;; amd64) arch=x86_64 ;;
         *) echo "unsupported architecture" >&2; exit 1 ;;
@@ -133,26 +112,20 @@ fetch)
         echo "Downloaded Soloist does not run here: $version" >&2
         exit 1
     fi
-    # bin/ and the binary are readable/runnable by any user (it's Spotify's
-    # public download, not a secret): Soloist runs it even when its dynamic
-    # UID differs from the one that downloaded it. The key and Soloist's data
-    # stay private (the state folder itself is 0700).
     mkdir -p "$DIR"
-    chmod 755 "$DIR"
     install -m 755 "$new" "$BIN.new"
     touch -r "$tmp/soloist.tar.gz" "$BIN.new"
     printf '%s\n' "$version" > "$DIR/VERSION"
-    # Moving it into place wakes zerospot-soloist-installed.path, which starts
-    # Soloist if it isn't running; a running Soloist picks it up on its next start.
     mv "$BIN.new" "$BIN"
     echo "Installed $version"
+    if systemctl is-enabled --quiet zerospot-soloist.service 2>/dev/null; then
+        systemctl reset-failed zerospot-soloist.service 2>/dev/null || true
+        systemctl restart zerospot-soloist.service || true
+    fi
     ;;
 status)
-    # Never runs the downloaded binary (status may run as root): the version
-    # comes from the note the unprivileged update wrote next to it.
-    if [ "$(id -u)" != 0 ] && [ -z "${STATE_DIRECTORY:-}" ]; then
-        echo "soloist:  run with sudo to see the installed build"
-    elif [ -f "$BIN" ]; then
+    # The version comes from the note the update wrote next to the binary.
+    if [ -f "$BIN" ]; then
         echo "soloist:  $(cat "$DIR/VERSION" 2>/dev/null || echo unknown version) ($(date -r "$BIN" '+built %Y-%m-%d'))"
     else
         echo "soloist:  not downloaded (sudo zerospot-soloist update)"

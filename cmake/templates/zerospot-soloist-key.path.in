@@ -1,9 +1,0 @@
-[Unit]
-Description=Restart Spotify Soloist when a new API key is saved from the phone
-
-[Path]
-PathChanged=/var/lib/private/zerospot-setup/soloist.env
-Unit=zerospot-soloist-key.service
-
-[Install]
-WantedBy=multi-user.target

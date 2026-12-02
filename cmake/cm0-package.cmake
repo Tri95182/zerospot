@@ -90,6 +90,11 @@ endif()
 # Spotify Soloist (official playback client): downloaded on the device by
 # zerospot-soloist (not redistributable); we ship the launcher, the manager,
 # the systemd units and the MIT Pulse-to-ALSA shim it plays through.
+# The only command ZeroSpot runs with sudo (after asking for the password).
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-privileged.sh"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
+    RENAME "zerospot-privileged"
+)
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.sh"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
     RENAME "zerospot-soloist-launch"
@@ -122,9 +127,7 @@ elseif(ZEROSPOT_REQUIRE_ENGINE)
     message(FATAL_ERROR "Soloist shim not found at ${ZEROSPOT_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
 foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
-                             zerospot-setup.service zerospot-soloist-key.path zerospot-soloist-key.service
-                             zerospot-engine-relogin.path zerospot-engine-relogin.service
-                             zerospot-soloist-installed.path)
+                             zerospot-setup.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

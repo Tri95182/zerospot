@@ -7,7 +7,7 @@ if [ "$1" = "purge" ]; then
            /var/lib/private/zerospot-soloist /var/lib/zerospot-soloist \
            /var/cache/private/zerospot-soloist /var/cache/zerospot-soloist \
            /var/lib/private/zerospot-setup /var/lib/zerospot-setup \
-           /etc/zerospot/soloist.env
+           /opt/zerospot /etc/zerospot/soloist.env
 fi
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true

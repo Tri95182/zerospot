@@ -34,6 +34,7 @@ Shell::Shell(UiContext& ctx) : ctx_(ctx) {
 }
 
 Shell::~Shell() {
+    sudo_.reset();
     if (timer_) {
         lv_timer_delete(timer_);
         timer_ = nullptr;
@@ -425,6 +426,11 @@ void Shell::refresh_chrome() {
     }
 }
 
+void Shell::run_privileged(const std::string& action, const std::string& reason, std::function<void(bool)> done) {
+    if (!sudo_) sudo_ = std::make_unique<SudoPrompt>(ctx_);
+    sudo_->ask(action, reason, std::move(done));
+}
+
 void Shell::open_setup() {
     if (setup_requested_) return;
     setup_requested_ = true;
@@ -463,11 +469,17 @@ void Shell::update_overlay() {
 }
 
 void Shell::sync_text_entry() {
+    if (sudo_ && sudo_->typing()) { // password field: every letter types
+        platform::set_raw_text_entry(true);
+        return;
+    }
+    platform::set_raw_text_entry(false);
     Screen* screen = overlay_active_ ? nullptr : visible_screen();
     platform::set_text_entry_active(screen && screen->wants_text_input());
 }
 
 void Shell::on_timer() {
+    if (sudo_) sudo_->tick();
     sync_text_entry();
     ctx_.engine.pump();
     ctx_.art.pump();
@@ -616,6 +628,12 @@ bool Shell::handle_key(uint32_t key, bool long_pressed) {
 }
 
 bool Shell::route_key(uint32_t key, bool long_pressed) {
+    // The password prompt takes every key while it is up.
+    if (sudo_ && sudo_->active()) {
+        if (!long_pressed) sudo_->handle_key(key);
+        sync_text_entry();
+        return true;
+    }
     // Full-screen cover: O or Esc close it; playback and brightness keys still work.
     if (cover_open()) {
         if (key == 'o' || key == 'O' || key == LV_KEY_ESC) {

@@ -190,6 +190,7 @@ bool fn_down = false;
 bool ctrl_down = false;
 bool alt_down = false;            // only if the keyboard reports Fn as a key
 bool text_entry_active = false;  // a text field (Search) has focus
+bool raw_text_active = false;    // password field: Z/F/X/C are plain letters
 uint32_t pressed_as[KEY_MAX + 1] = {}; // key delivered for each held code
 
 bool is_fn_code(uint16_t code) {
@@ -241,10 +242,10 @@ uint32_t map_evdev_key(uint16_t code) {
     if (code == KEY_TAB && alt_down) return kKeyToggleHints;
     // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn.
     switch (code) {
-        case KEY_F: return (fn_down && text_entry_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
-        case KEY_X: return (fn_down && text_entry_active) ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
-        case KEY_Z: return (fn_down && text_entry_active) ? map_letter('z') : static_cast<uint32_t>(LV_KEY_LEFT);
-        case KEY_C: return (fn_down && text_entry_active) ? map_letter('c') : static_cast<uint32_t>(LV_KEY_RIGHT);
+        case KEY_F: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
+        case KEY_X: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
+        case KEY_Z: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('z') : static_cast<uint32_t>(LV_KEY_LEFT);
+        case KEY_C: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('c') : static_cast<uint32_t>(LV_KEY_RIGHT);
         default: break;
     }
     // Fn + Z/F/X/C reaches us as the kernel's arrow codes: in a text field
@@ -544,6 +545,15 @@ void set_nav_shortcut_mode(bool enabled) {
 void set_text_entry_active(bool active) {
 #if !USE_DESKTOP
     text_entry_active = active;
+#else
+    (void)active;
+#endif
+}
+
+void set_raw_text_entry(bool active) {
+#if !USE_DESKTOP
+    raw_text_active = active;
+    if (active) text_entry_active = true;
 #else
     (void)active;
 #endif

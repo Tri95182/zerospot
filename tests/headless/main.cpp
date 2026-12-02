@@ -24,6 +24,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -625,8 +626,25 @@ int main(int argc, char** argv) {
         std::printf("wrong code -> %d\n", wrong.status);
         auto saved = setup.post("/api/key", seal(code, key));
         std::printf("right code -> %d\n", saved.status);
+        // The app now asks for the Linux password to restart Soloist (fake
+        // sudo from ZEROSPOT_SUDO accepts "letmein").
         run_for(2600);
-        shot("setup_saved");
+        shot("sudo_prompt");
+        for (char c : std::string("nope")) press(static_cast<uint32_t>(c));
+        shot("sudo_typed");
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        shot("sudo_wrong");
+        for (char c : std::string("letmein")) press(static_cast<uint32_t>(c));
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        shot("sudo_ok");
+        {
+            // sudo runs with a clean environment, so the fake logs to its default path.
+            std::ifstream in("/tmp/fake_sudo.log");
+            std::string line;
+            while (std::getline(in, line)) std::printf("fake sudo %s\n", line.c_str());
+        }
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);

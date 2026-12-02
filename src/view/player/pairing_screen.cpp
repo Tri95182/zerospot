@@ -73,7 +73,6 @@ public:
     Info open() { return parse(http_.post("/local/open")); }
     Info info() { return parse(http_.get("/local/info")); }
     void close() { http_.post("/local/close"); }
-    bool relogin() { return http_.post("/local/relogin").ok(); }
 
 private:
     static Info parse(const spotify::HttpResponse& response) {
@@ -134,11 +133,12 @@ public:
                    key_hint("K", "Close") + "  " + key_hint("Esc", "Back");
         }
         if (mode_ == Mode::Key) {
+            const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") + "  " : "";
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("Enter", "New code") + "  " + key_hint("K", "Spotify account") + "  " +
+                return key_hint("Enter", "New code") + "  " + restart + key_hint("K", "Account") + "  " +
                        key_hint("Esc", "Back");
             }
-            return key_hint("Enter", "New code") + "  " + key_hint("Esc", "Hold to exit");
+            return key_hint("Enter", "New code") + "  " + restart + key_hint("Esc", "Hold to exit");
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
             return key_hint("K", "Pair") + "  " + key_hint("Esc", "Hold to exit");
@@ -173,12 +173,16 @@ public:
             if (is_enter_key(key) && !relogin_at_) {
                 if (!relogin_armed_) {
                     relogin_armed_ = true; // ask once more: this signs the library out
-                } else if (setup_.relogin()) {
+                } else if (ctx_.shell) {
                     relogin_armed_ = false;
-                    relogin_at_ = std::time(nullptr);
-                } else {
-                    relogin_armed_ = false;
-                    if (ctx_.shell) ctx_.shell->toast("Couldn't sign out: setup service not running", true, 2500);
+                    // Signing out deletes the engine's saved login: needs root.
+                    ctx_.shell->run_privileged("relogin", "Sign Spotify out on this Cardputer, so you can sign in again or use another account.",
+                                               [this](bool ok) {
+                                                   if (ok) relogin_at_ = std::time(nullptr);
+                                                   else if (ctx_.shell) ctx_.shell->toast("Not signed out", true, 2000);
+                                                   render_account();
+                                                   if (ctx_.shell) ctx_.shell->refresh_chrome();
+                                               });
                 }
                 render_account();
                 if (ctx_.shell) ctx_.shell->refresh_chrome();
@@ -197,6 +201,11 @@ public:
                 locked_ = false;
                 setup_.close(); // the service keeps an open window's code
                 start_window(); // a fresh setup code and QR code
+                return true;
+            }
+            // R: restart Soloist with the key already saved (asks for the password).
+            if ((key == 'r' || key == 'R') && info_.key_file && ctx_.shell) {
+                restart_soloist();
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
@@ -485,7 +494,26 @@ private:
         render_key();
     }
 
+    // Soloist reads the key only when it starts; restarting it needs root.
+    void restart_soloist() {
+        if (!ctx_.shell || restarting_) return;
+        restarting_ = true; // don't reopen the phone page meanwhile
+        ctx_.shell->run_privileged("restart-soloist", "Restart Spotify Soloist so it uses your API key.", [this](bool ok) {
+            restarting_ = false;
+            if (!ctx_.shell) return;
+            if (ok) {
+                saved_at_ = std::time(nullptr); // give Soloist time to start
+                ctx_.shell->toast("Starting Spotify Soloist\xE2\x80\xA6", false, 3000);
+                ctx_.shell->close_setup();
+            } else {
+                ctx_.shell->toast("Key saved. Press R here to restart Soloist with it.", true, 3500);
+            }
+            on_status();
+        });
+    }
+
     void tick_key() {
+        if (restarting_) return;
         const time_t now = std::time(nullptr);
         if (now >= next_poll_) {
             next_poll_ = now + 2;
@@ -496,13 +524,9 @@ private:
                 if (saved_seen_ < 0) saved_seen_ = info.saved;
                 if (info.saved > saved_seen_) {
                     saved_seen_ = info.saved;
-                    saved_at_ = now;
                     window_wanted_ = false;
-                    if (ctx_.shell) {
-                        ctx_.shell->toast("API key saved. Starting Spotify Soloist\xE2\x80\xA6", false, 3000);
-                        ctx_.shell->close_setup();
-                    }
-                    on_status();
+                    info_.key_file = true;
+                    restart_soloist();
                     return;
                 }
                 if (!info.open && !locked_) {
@@ -637,6 +661,7 @@ private:
     lv_obj_t* key_heading_{nullptr};
     lv_obj_t* key_step_{nullptr};
     lv_obj_t* key_address_{nullptr};
+    bool restarting_{false}; // waiting for the password prompt / restart
     lv_obj_t* key_pin_caption_{nullptr};
     lv_obj_t* key_pin_{nullptr};
     lv_obj_t* key_status_{nullptr};

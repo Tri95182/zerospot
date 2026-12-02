@@ -1,9 +1,0 @@
-[Unit]
-Description=Sign the Spotify library engine out when the Cardputer asks
-
-[Path]
-PathChanged=/var/lib/private/zerospot-setup/relogin.request
-Unit=zerospot-engine-relogin.service
-
-[Install]
-WantedBy=multi-user.target

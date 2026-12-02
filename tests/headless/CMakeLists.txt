@@ -58,6 +58,7 @@ target_include_directories(zerospot_headless PRIVATE
     "${ROOT}/src/view/widgets" "${ROOT}/src/viewmodel" "${ROOT}/src/model"
     "${ROOT}/src/reactive" "${ROOT}/src/logger" "${ROOT}/src/platform" "${ROOT}/src/setup")
 target_compile_definitions(zerospot_headless PRIVATE
+    ZEROSPOT_TESTING=1
     APP_NAME="zerospot"
     APP_CMAKE_ASSETS_ROOT=""
     APP_SOURCE_ASSETS_ROOT="${ROOT}/assets"

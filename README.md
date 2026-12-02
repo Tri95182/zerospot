@@ -134,21 +134,23 @@ with any plain-HTTP page. Do setup on a Wi-Fi you trust.
 
 ### Privileges
 
-None of ZeroSpot's services run as root. The library engine, Soloist, the
-phone setup page and the Soloist downloader each run as their own throwaway
-system user (systemd `DynamicUser`) with a read-only system and no home
-access. The helpers that restart Soloist after a new key and sign the engine
-out ask systemd to stop and start the service (`Conflicts=` / `OnSuccess=`)
-instead of running `systemctl` as root. Soloist is downloaded from Spotify's
-CDN over HTTPS into Soloist's own folder (`/var/lib/private/zerospot-soloist/bin`)
-and is never run as root. Only installing the package and the optional
-`sudo zerospot-soloist set-key | update | status` commands use root.
+The engine, Soloist and the phone setup page run as throwaway system users
+(systemd `DynamicUser`). Soloist itself is installed by root into
+`/opt/zerospot/soloist` (the update timer, or `sudo zerospot-soloist update`).
 
-To sign in again or use another account: press **K**, then **Tab** to the
-**Spotify account** page and press **Enter** twice. ZeroSpot signs out and shows
-the sign-in QR code. For playback with another account, pick "Cardputer Zero"
-in that account's Spotify app; if Soloist then won't log in, enter that
-account's own API key (**K**).
+Two things ZeroSpot does need root for, and it asks you first:
+
+- **Restarting Soloist** with a key you just saved from the phone (or with
+  **R** on the API key page).
+- **Signing out** (Spotify account page, Enter twice).
+
+ZeroSpot then shows **Password needed** with what it's for, and you type your
+Linux password (the one you use for `sudo`). It's handed to `sudo` and
+wiped from memory: never stored, logged or sent anywhere. `sudo` only ever runs
+`/usr/lib/zerospot/zerospot-privileged restart-soloist|relogin`, nothing else.
+If sudo needs no password for your user, or ZeroSpot runs as root, you won't
+be asked. Cancel (Esc) and nothing changes; the key stays saved and **R**
+restarts Soloist later (so does a reboot).
 
 ## Lyrics
 

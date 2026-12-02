@@ -8,7 +8,7 @@
 set -eu
 
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot-soloist}"
-BIN="${ZEROSPOT_SOLOIST_BIN:-$STATE_DIR/bin/soloist}"
+BIN="${ZEROSPOT_SOLOIST_BIN:-/opt/zerospot/soloist/soloist}"
 SHIM="${ZEROSPOT_SOLOIST_SHIM:-/usr/lib/zerospot/soloist-shim/libpulse.so.0}"
 CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerospot-soloist}"
 CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"

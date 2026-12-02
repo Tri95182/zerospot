@@ -5,29 +5,9 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-# Runs as Soloist's own unprivileged user and only writes Soloist's own folder
-# (/var/lib/zerospot-soloist/bin): the download is never handled or run as
-# root. zerospot-soloist-installed.path starts Soloist when a build lands.
-ExecStart=/usr/bin/zerospot-soloist fetch
+# Runs as root: installs Soloist into /opt/zerospot/soloist and restarts it.
+ExecStart=/usr/bin/zerospot-soloist update
 TimeoutStartSec=15min
-DynamicUser=yes
-User=zerospot-soloist
-StateDirectory=zerospot-soloist
-StateDirectoryMode=0700
-UMask=0077
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
 PrivateTmp=yes
-PrivateDevices=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictNamespaces=yes
-RestrictRealtime=yes
-LockPersonality=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-CapabilityBoundingSet=
+ProtectHome=yes
+NoNewPrivileges=yes

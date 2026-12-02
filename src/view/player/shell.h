@@ -7,9 +7,11 @@
 #pragma once
 
 #include "screen.h"
+#include "sudo_prompt.h"
 #include "ui_context.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -67,6 +69,9 @@ public:
     // playback needs a key; K opens it any time to change the key.
     void open_setup();
     void close_setup();
+    // Runs a root-only action (see zerospot-privileged) via sudo, asking for
+    // the user's Linux password first if sudo needs it.
+    void run_privileged(const std::string& action, const std::string& reason, std::function<void(bool)> done);
     bool setup_requested() const { return setup_requested_; }
     void refresh_chrome();
 
@@ -102,6 +107,7 @@ private:
     std::array<lv_obj_t*, kDotCount> dots_{};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::Toast> toast_;
+    std::unique_ptr<SudoPrompt> sudo_;
     std::array<std::unique_ptr<Screen>, kTabCount> tabs_;
     std::vector<std::unique_ptr<Screen>> stack_;
     std::unique_ptr<Screen> overlay_;
