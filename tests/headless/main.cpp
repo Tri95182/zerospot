@@ -379,9 +379,22 @@ int main(int argc, char** argv) {
         press(' ');
         press('7'); // play on, so there is a played song
         run_for(1200);
+        // Tab only switches Library / Search now; 1 twice opens Up Next.
         press(LV_KEY_NEXT);
+        run_for(300);
+        shot("tab_library_dot");
         press(LV_KEY_NEXT);
-        press(LV_KEY_NEXT);
+        run_for(300);
+        shot("tab_search_dot");
+        press(platform::kKeyHelp); // Fn + H opens the help from anywhere
+        run_for(300);
+        shot("fn_h_help");
+        press(platform::kKeyHelp); // and closes it
+        run_for(300);
+        shot("fn_h_closed");
+        press(LV_KEY_NEXT); // back to Library (1 types in the search box)
+        press('1');
+        press('1');
         run_for(1200);
         shot("soloist_queue");
         // Played songs sit above the current one: scroll up to see them.
@@ -684,7 +697,8 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("search_albums");
 
-        press(LV_KEY_NEXT);
+        press('1');
+        press('1');
         run_for(1500);
         shot("queue");
 

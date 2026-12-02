@@ -8,6 +8,7 @@
 
 #include "screens.h"
 #include "shell.h"
+#include "linux_input.h"
 #include "ui_const.h"
 
 namespace player {
@@ -20,8 +21,9 @@ struct Tip {
 
 constexpr Tip kTips[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
-    {"Tab", "Next section: Now Playing, Library, Search, Up Next."},
+    {"Tab", "Switch between Library and Search (the two dots at the top)."},
     {"1", "Now Playing. Press 1 again for Up Next."},
+    {"Fn + H", "Show / hide this help, from anywhere."},
     {"Space", "Play / pause, on any screen."},
     {"- / = +", "Volume down / up."},
     {"4 \xE2\x80\x93 9", "Playback buttons everywhere except Search: 4 shuffle, 5 previous, 6 play/pause, "
@@ -57,13 +59,16 @@ public:
 
     std::string hints() const override {
         return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("Y", "Close") + "  " +
+               key_hint("Fn+H", "Close") + "  " +
                key_hint("Esc", "Back");
     }
 
-    bool captures_key(uint32_t key) const override { return key == 'y' || key == 'Y'; }
+    bool captures_key(uint32_t key) const override {
+        return key == 'y' || key == 'Y' || key == platform::kKeyHelp;
+    }
 
     bool handle_key(uint32_t key) override {
-        if (key == 'y' || key == 'Y') {
+        if (key == 'y' || key == 'Y' || key == platform::kKeyHelp) {
             ctx_.shell->pop_soon();
             return true;
         }

@@ -91,8 +91,9 @@ void Shell::build() {
 
     // Section dots in the middle of the title bar, between the title (at most
     // x=150) and the status icons (from about x=190 with the battery shown).
-    tab_dots_ = make_box(root_, 156, 0, 28, kTitleH);
-    for (int i = 0; i < kTabCount; ++i) {
+    // Two dots: Library and Search, the pages Tab switches between.
+    tab_dots_ = make_box(root_, 164, 0, 12, kTitleH);
+    for (int i = 0; i < kDotCount; ++i) {
         lv_obj_t* dot = make_box(tab_dots_, i * 8, (kTitleH - 4) / 2, 4, 4);
         lv_obj_set_style_radius(dot, 2, 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
@@ -417,8 +418,8 @@ void Shell::refresh_chrome() {
         lv_label_set_text(hint_label_, hints.c_str());
     }
     set_hidden(tab_dots_, overlay_active_);
-    for (int i = 0; i < kTabCount; ++i) {
-        const bool active = i == static_cast<int>(tab_);
+    for (int i = 0; i < kDotCount; ++i) {
+        const bool active = (i == 0 && tab_ == Tab::Library) || (i == 1 && tab_ == Tab::Search);
         lv_obj_set_style_bg_color(dots_[static_cast<size_t>(i)],
                                   lv_color_hex(active ? colors::kAccent : colors::kTextFaint), 0);
     }
@@ -508,8 +509,16 @@ void Shell::timer_cb(lv_timer_t* timer) {
 
 bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     const bool typing = screen && screen->wants_text_input();
-    if (key == LV_KEY_NEXT || key == '\t') {
-        switch_tab(static_cast<Tab>((static_cast<int>(tab_) + 1) % kTabCount));
+    // Tab: Library <-> Search (from Now Playing / Up Next: Library). 1 is
+    // Now Playing, 1 again Up Next.
+    if (key == LV_KEY_NEXT || key == LV_KEY_PREV || key == '\t') {
+        switch_tab(tab_ == Tab::Library && stack_.empty() ? Tab::Search : Tab::Library);
+        return true;
+    }
+    // Fn + H: show / hide the help (Keys & tips), as the CardputerZero key spec asks.
+    if (key == platform::kKeyHelp) {
+        if (screen && screen->captures_key(key)) return false; // the help page closes itself
+        push(make_help_screen(ctx_));
         return true;
     }
     // Hardware media keys work everywhere, even while typing a search.

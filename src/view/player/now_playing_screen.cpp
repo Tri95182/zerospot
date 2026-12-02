@@ -19,6 +19,9 @@ namespace {
 using spotify::PlayerStatus;
 
 constexpr int kArt = 84;
+// Controls sit right above the keys that press them: 4 shuffle, 5 previous,
+// 6 play/pause, 7 next, 8 repeat (centres from the CardputerZero key spec).
+constexpr int kKeyX[5] = {49, 105, 161, 217, 273};
 constexpr int kTextX = 8 + kArt + 10; // 102
 constexpr int kVolW = 4;                                 // vertical volume bar
 constexpr int kVolX = kWidth - 8 - kVolW;
@@ -32,7 +35,7 @@ public:
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
-            return key_hint("Tab", "Library, Search, Up Next");
+            return key_hint("Tab", "Library / Search") + "  " + key_hint("1", "Up Next");
         }
         std::string text = key_hint("3", "Add") + " " + key_hint("4", "Shuf") + " " + key_hint("6", "Play") + " " +
                            key_hint("5 7", "Skip") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
@@ -301,22 +304,22 @@ protected:
         controls_ = controls;
 
         shuffle_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_SHUFFLE);
-        lv_obj_align(shuffle_, LV_ALIGN_CENTER, -88, 0);
+        lv_obj_align(shuffle_, LV_ALIGN_CENTER, kKeyX[0] - kWidth / 2, 0);
         lv_obj_t* prev = make_label(controls, f.icon, colors::kText, view::ICON_SKIP_BACK);
-        lv_obj_align(prev, LV_ALIGN_CENTER, -44, 0);
+        lv_obj_align(prev, LV_ALIGN_CENTER, kKeyX[1] - kWidth / 2, 0);
 
         lv_obj_t* play_button = make_box(controls, 0, 0, 26, 26);
         lv_obj_set_style_radius(play_button, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_opa(play_button, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(play_button, lv_color_hex(colors::kText), 0);
-        lv_obj_align(play_button, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_align(play_button, LV_ALIGN_CENTER, kKeyX[2] - kWidth / 2, 0);
         play_icon_ = make_label(play_button, f.icon_small, 0x000000, view::ICON_PLAY);
         lv_obj_center(play_icon_);
 
         lv_obj_t* next = make_label(controls, f.icon, colors::kText, view::ICON_SKIP_FORWARD);
-        lv_obj_align(next, LV_ALIGN_CENTER, 44, 0);
+        lv_obj_align(next, LV_ALIGN_CENTER, kKeyX[3] - kWidth / 2, 0);
         repeat_ = make_label(controls, f.icon, colors::kTextDim, view::ICON_REPEAT);
-        lv_obj_align(repeat_, LV_ALIGN_CENTER, 88, 0);
+        lv_obj_align(repeat_, LV_ALIGN_CENTER, kKeyX[4] - kWidth / 2, 0);
 
         // Add to playlist (+) at the left end, mirroring the heart.
         lv_obj_t* add = make_label(controls, f.icon, colors::kTextDim, view::ICON_PLUS);

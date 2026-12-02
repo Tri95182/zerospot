@@ -32,7 +32,7 @@ public:
     std::string hints() const override {
         if (editing_) {
             std::string text = key_hint("Enter", "Search") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
-                               " " + key_hint(LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Next");
+                               " " + key_hint(LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Library");
             return text;
         }
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +

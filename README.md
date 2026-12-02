@@ -133,8 +133,10 @@ have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
 
 ## Controls
 
-Sections: **1** Now Playing (press **1** again for Up Next) · **Tab** cycles
-through Now Playing, Library, Search and Up Next. The bottom bar always shows the keys for the current
+Sections: **1** Now Playing (press **1** again for Up Next) · **Tab** switches
+between Library and Search (the two dots at the top) · **Fn+H** shows / hides
+the help. On Now Playing the controls sit right above the 4–8 keys that press
+them. The bottom bar always shows the keys for the current
 screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on them), no Fn
 needed; **; . , /** also work as up, down, left, right. In the Search box,
 hold **Fn** with Z, F, X or C to type those letters.
