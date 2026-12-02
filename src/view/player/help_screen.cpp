@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// "Keys & tips" (Y on Library): everything the key bar doesn't explain.
+// "Keys & tips" (H): everything the key bar doesn't explain.
 
 #include "screens.h"
 #include "shell.h"
@@ -21,17 +21,27 @@ struct Tip {
 
 constexpr Tip kTips[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
-    {"4 Shuffle", "Works while a whole playlist or album plays. A song picked from the middle of a list plays on its own with the rest queued, so Spotify can't shuffle it: press 4 twice to shuffle-play its playlist (dimmed icon = not available)."},
+    {"Typing", "In the search box every letter types, z f x c too. Fn + Z F X C are the arrows there: "
+               "Fn + \xE2\x97\x80 \xE2\x96\xB6 switch Songs / Albums / Artists / Playlists, Fn + \xE2\x96\xBC goes to the results. "
+               "Enter searches, Esc goes back to typing."},
     {"Tab", "Switch between Library and Search (the two dots at the top)."},
     {"1", "Now Playing. Press 1 again for Up Next."},
-    {"H / Fn+H", "Show / hide this help: H on Your Library, Fn+H from anywhere."},
+    {"H", "Show / hide this help, from any screen (Fn + H while typing)."},
+    {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 add to playlist, 4 shuffle, 5 previous, "
+                     "6 play/pause, 7 next, 8 repeat, 9 like. The small digits on Now Playing show which "
+                     "is which; they work on every screen except Search."},
+    {"4 Shuffle", "Works while a whole playlist or album plays. A song picked from the middle of a list plays on "
+                  "its own with the rest queued, so Spotify can't shuffle it: press 4 twice to shuffle-play its "
+                  "playlist (dimmed icon = not available)."},
+    {"P", "Play: the selected item in a list, play / pause on Now Playing."},
+    {"0 Go to", "A menu for the selected song (or the one playing): its album, its artist, or the playlist "
+                "you're playing from. Nothing starts playing."},
+    {"A / 2", "Shortcuts: A the album, 2 the playlist you're playing from."},
     {"Space", "Play / pause, on any screen."},
-    {"- / = +", "Volume down / up."},
-    {"4 \xE2\x80\x93 9", "Playback buttons everywhere except Search: 4 shuffle, 5 previous, 6 play/pause, "
-                     "7 next, 8 repeat, 9 like."},
-    {"0 / 2", "Album / artist of the selected song, or of the one playing. Opens it to browse; "
-              "nothing starts playing."},
-    {"3", "Add the song to a playlist, or a new one. If it's already there, Enter again removes it."},
+    {"- / = +", "Volume down / up (\xE2\x96\xB2 \xE2\x96\xBC on Now Playing too)."},
+    {"R", "Refresh or retry. It never deletes anything."},
+    {"Del", "In your playlist: Del, Del removes the song. In Liked Songs: Del, Del unsaves it. "
+            "In Up Next: takes a song out."},
     {"U / I", "Screen brightness down / up. The lowest step turns the screen off; music keeps "
               "playing and I turns it back on."},
     {"Ctrl + H", "Hide / show the key bar at the bottom. Screens use the extra space."},
@@ -39,16 +49,13 @@ constexpr Tip kTips[] = {
             "stop the music and exit."},
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
     {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
-    {"Fn + Z F X C", "In the search box: type z, f, x, c (on their own they are arrows)."},
-    {"O / L / A", "On Now Playing: full-screen cover, lyrics, open the album."},
-    {"P", "On Now Playing and Up Next: open the playlist you're playing from (only when it's a playlist)."},
-    {"Up Next", "Scroll up to see songs that already played. Backspace takes a song out "
+    {"L / O", "On Now Playing: lyrics, full-screen cover."},
+    {"Up Next", "Scroll up to see songs that already played. Del takes a song out "
                 "(Spotify Soloist can't remove it, so ZeroSpot skips it when it comes up, "
                 "while ZeroSpot is running)."},
-    {"K", "From Library: Soloist API key page (scan the QR with your phone), K again for the "
-          "Spotify account page, K again to close."},
+    {"K", "From Library: Spotify setup. Pick Soloist API key (scan the QR with your phone) or "
+          "Spotify account (sign out / switch). Esc goes back, K closes."},
     {"N", "Library, Playlists: make a new playlist."},
-    {"R", "In your playlist: R, R removes a song. In Liked Songs: R, R unsaves it."},
     {"Fn + J", "PrtSc: save a screenshot."},
 };
 

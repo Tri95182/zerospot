@@ -240,17 +240,20 @@ uint32_t map_letter(char letter) {
 
 uint32_t map_evdev_key(uint16_t code) {
     if (code == KEY_H && ctrl_down) return kKeyToggleHints; // Ctrl + H
-    // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn.
+    // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn. In a text
+    // field (Search) they type their letters, and Fn + Z/F/X/C are the arrows;
+    // in a password field they are always letters.
+    const bool letters_first = raw_text_active || (text_entry_active && !fn_down);
     switch (code) {
-        case KEY_F: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
-        case KEY_X: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
-        case KEY_Z: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('z') : static_cast<uint32_t>(LV_KEY_LEFT);
-        case KEY_C: return ((fn_down && text_entry_active) || raw_text_active) ? map_letter('c') : static_cast<uint32_t>(LV_KEY_RIGHT);
+        case KEY_F: return letters_first ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
+        case KEY_X: return letters_first ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
+        case KEY_Z: return letters_first ? map_letter('z') : static_cast<uint32_t>(LV_KEY_LEFT);
+        case KEY_C: return letters_first ? map_letter('c') : static_cast<uint32_t>(LV_KEY_RIGHT);
         default: break;
     }
-    // Fn + Z/F/X/C reaches us as the kernel's arrow codes: in a text field
-    // they type the letter printed on the key.
-    if (text_entry_active) {
+    // Fn + Z/F/X/C may reach us as the kernel's arrow codes: arrows, also in
+    // a text field; only the password field types the printed letter.
+    if (raw_text_active) {
         if (const char letter = letter_for_arrow_legend(code)) {
             return map_letter(letter);
         }

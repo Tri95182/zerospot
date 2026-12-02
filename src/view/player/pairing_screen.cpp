@@ -112,8 +112,8 @@ public:
     }
 
     std::string title() const override {
-        if (mode_ == Mode::Key) return "Pair: Soloist API key";
-        if (mode_ == Mode::Account) return "Pair: Spotify account";
+        if (mode_ == Mode::Key) return "Soloist API key";
+        if (mode_ == Mode::Account) return "Spotify account";
         switch (ctx_.engine.state()) {
             case EngineState::NeedsPairing: return "Link Spotify";
             case EngineState::LoggingIn: return "Connecting";
@@ -130,13 +130,13 @@ public:
         if (mode_ == Mode::Account) {
             if (relogin_at_) return key_hint("Esc", "Back");
             return key_hint("Enter", relogin_armed_ ? "Confirm sign out" : "Sign out") + "  " +
-                   key_hint("K", "Close") + "  " + key_hint("Esc", "Back");
+                   key_hint("Esc", "Back") + "  " + key_hint("K", "Close");
         }
         if (mode_ == Mode::Key) {
             const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") + "  " : "";
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("Enter", "New code") + "  " + restart + key_hint("K", "Account") + "  " +
-                       key_hint("Esc", "Back");
+                return key_hint("Enter", "New code") + "  " + restart + key_hint("Esc", "Back") + "  " +
+                       key_hint("K", "Close");
             }
             return key_hint("Enter", "New code") + "  " + restart + key_hint("Esc", "Hold to exit");
         }
@@ -149,24 +149,11 @@ public:
     bool handle_key(uint32_t key) override {
         const bool k = key == 'k' || key == 'K';
         const bool requested = ctx_.shell && ctx_.shell->setup_requested();
-        // Tab flips between the two pair pages (opened with K).
-        if (key == LV_KEY_NEXT && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
-            account_page_ = !account_page_;
+        // Opened from K's "Spotify setup" menu: Esc goes back to the menu,
+        // K closes both.
+        if (k && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
             relogin_armed_ = false;
-            on_status();
-            return true;
-        }
-        // K cycles the pair menu: API key -> Spotify account -> closed.
-        if (k && requested && mode_ == Mode::Key) {
-            account_page_ = true;
-            relogin_armed_ = false;
-            on_status();
-            return true;
-        }
-        if (k && requested && mode_ == Mode::Account) {
-            account_page_ = false;
-            relogin_armed_ = false;
-            ctx_.shell->close_setup();
+            ctx_.shell->close_setup(true);
             return true;
         }
         if (mode_ == Mode::Account) {
@@ -189,7 +176,6 @@ public:
                 return true;
             }
             if (key == LV_KEY_ESC && requested) {
-                account_page_ = false;
                 relogin_armed_ = false;
                 ctx_.shell->close_setup();
                 return true;
@@ -209,7 +195,6 @@ public:
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
-                account_page_ = false;
                 ctx_.shell->close_setup();
                 return true;
             }
@@ -456,7 +441,7 @@ private:
         }
         // While signing out, keep the account page until the engine drops the
         // login; then the sign-in QR (Pair) takes over.
-        if (requested) return account_page_ ? Mode::Account : Mode::Key;
+        if (requested) return ctx_.shell->setup_account_page() || relogin_at_ ? Mode::Account : Mode::Key;
         if (!ctx_.engine.soloist_mode()) return Mode::Wait;
         // Give Soloist time to start with a key that was just saved.
         if (saved_at_ && now - saved_at_ < 25) return Mode::Wait;
@@ -616,9 +601,8 @@ private:
         if (state != EngineState::Ready) {
             // The engine let go of the login: hand over to the sign-in QR.
             relogin_at_ = 0;
-            account_page_ = false;
             lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kTextDim), 0);
-            if (ctx_.shell) ctx_.shell->close_setup();
+            if (ctx_.shell) ctx_.shell->close_setup(true); // and K's menu: the sign-in QR is next
             return;
         }
         if (std::time(nullptr) - relogin_at_ > 30) {
@@ -643,7 +627,6 @@ private:
     SetupLink::Info info_;
     Mode mode_{Mode::None}; // None until the first update shows a panel
     bool window_wanted_{false};
-    bool account_page_{false};
     bool relogin_armed_{false};
     time_t relogin_at_{0};
     lv_obj_t* spinner_{nullptr};

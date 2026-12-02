@@ -9,8 +9,10 @@
 #include "models.h"
 #include "screen.h"
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace player {
 
@@ -22,6 +24,19 @@ std::unique_ptr<Screen> make_pairing_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_lyrics_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_help_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_playlist_add_screen(UiContext& ctx, const spotify::Track& track);
+
+// A short menu (Go to, Spotify setup). Enter runs the selected item's action,
+// after closing the menu unless keep_menu; `shortcut` (a key) runs it directly.
+// close_key (if set) closes the menu, like Esc.
+struct MenuItem {
+    std::string title;
+    std::string subtitle;
+    std::function<void()> action;
+    uint32_t shortcut{0};
+    bool keep_menu{false};
+};
+std::unique_ptr<Screen> make_menu_screen(UiContext& ctx, std::string title, std::vector<MenuItem> items,
+                                         uint32_t close_key = 0);
 
 // A context's songs. list_uri is what /context/tracks enumerates, play_uri
 // what /player/play starts (they differ only for Liked Songs).

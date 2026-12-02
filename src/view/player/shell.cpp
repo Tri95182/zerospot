@@ -46,6 +46,7 @@ Shell::~Shell() {
     // Screens own LVGL objects under root_: destroy them before the root.
     overlay_.reset();
     stack_.clear();
+    setup_menu_ = nullptr;
     for (auto& tab : tabs_) tab.reset();
     toast_.reset();
     title_bar_.reset();
@@ -172,6 +173,7 @@ void Shell::show_visible() {
 
 void Shell::switch_tab(Tab tab) {
     stack_.clear();
+    setup_menu_ = nullptr;
     tab_ = tab;
     show_visible();
 }
@@ -185,6 +187,7 @@ void Shell::push(std::unique_ptr<Screen> screen) {
 
 void Shell::pop() {
     if (stack_.empty()) return;
+    if (stack_.back().get() == setup_menu_) setup_menu_ = nullptr;
     stack_.pop_back();
     show_visible();
 }
@@ -220,9 +223,14 @@ void Shell::change_brightness(int direction) {
 }
 
 void Shell::open_album_or_artist(bool album, Screen* screen) {
+    const spotify::ListItem* song = screen ? screen->selected_song() : nullptr;
+    open_album_or_artist_for(album, song ? std::optional<spotify::ListItem>(*song) : std::nullopt);
+}
+
+void Shell::open_album_or_artist_for(bool album, std::optional<spotify::ListItem> song) {
     spotify::ListItem target;
     target.kind = album ? spotify::ItemKind::Album : spotify::ItemKind::Artist;
-    if (const spotify::ListItem* song = screen ? screen->selected_song() : nullptr) {
+    if (song) {
         target.uri = album ? song->album_uri : song->artist_uri;
         target.title = album ? song->album_name : song->artist_name;
     } else if (ctx_.engine.status().has_track) {
@@ -368,8 +376,27 @@ bool Shell::cover_open() const {
     return cover_ && !lv_obj_has_flag(cover_, LV_OBJ_FLAG_HIDDEN);
 }
 
+std::string Shell::title_text() {
+    Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
+    return screen ? screen->title() : std::string();
+}
+
 void Shell::pop_soon() {
     lv_async_call([](void* user) { static_cast<Shell*>(user)->pop(); }, this);
+}
+
+void Shell::pop_then(std::function<void()> then) {
+    struct Job {
+        Shell* shell;
+        std::function<void()> then;
+    };
+    lv_async_call(
+        [](void* user) {
+            std::unique_ptr<Job> job(static_cast<Job*>(user));
+            job->shell->pop();
+            if (job->then) job->then();
+        },
+        new Job{this, std::move(then)});
 }
 
 
@@ -431,15 +458,62 @@ void Shell::run_privileged(const std::string& action, const std::string& reason,
     sudo_->ask(action, reason, std::move(done));
 }
 
-void Shell::open_setup() {
-    if (setup_requested_) return;
+void Shell::open_setup_menu() {
+    const auto& status = ctx_.engine.status();
+    std::vector<MenuItem> items;
+    items.push_back({"Soloist API key", "Add or change it from your phone (QR code)",
+                     [this] { open_setup(false); }, 0, true});
+    items.push_back({"Spotify account",
+                     status.username.empty() ? "Sign out, or switch account"
+                                             : "Signed in as " + status.username + ": sign out or switch",
+                     [this] { open_setup(true); }, 0, true});
+    auto menu = make_menu_screen(ctx_, "Spotify setup", std::move(items), 'k');
+    setup_menu_ = menu.get();
+    push(std::move(menu));
+}
+
+void Shell::open_goto_menu(Screen* screen) {
+    std::optional<spotify::ListItem> song;
+    if (const spotify::ListItem* selected = screen ? screen->selected_song() : nullptr) song = *selected;
+    const auto& status = ctx_.engine.status();
+    if (!song && !status.has_track) {
+        toast("Nothing playing");
+        return;
+    }
+    const std::string album = song ? song->album_name : status.track.album;
+    const std::string artist = song ? song->artist_name : status.track.artists.substr(0, status.track.artists.find(", "));
+    std::vector<MenuItem> items;
+    items.push_back({"Album", album.empty() ? "The song's album" : album,
+                     [this, song] { open_album_or_artist_for(true, song); }, 'a'});
+    items.push_back({"Artist", artist.empty() ? "The song's artist" : artist,
+                     [this, song] { open_album_or_artist_for(false, song); }, 0});
+    // The playlist you're playing from (only playlists and Liked Songs).
+    const auto kind = spotify::kind_from_uri(status.context_uri);
+    if (status.has_track && !status.context_uri.empty() &&
+        (kind == spotify::ItemKind::Playlist || kind == spotify::ItemKind::Liked)) {
+        items.push_back({"Playlist", status.context_name.empty() ? "Playing from" : status.context_name,
+                         [this] { open_playing_context(); }, '2'});
+    }
+    push(make_menu_screen(ctx_, "Go to", std::move(items), '0'));
+}
+
+void Shell::open_setup(bool account_page) {
+    setup_account_ = account_page;
+    if (setup_requested_) {
+        overlay_->on_status();
+        refresh_chrome();
+        return;
+    }
     setup_requested_ = true;
     update_overlay();
     overlay_->on_status();
     refresh_chrome();
 }
 
-void Shell::close_setup() {
+void Shell::close_setup(bool close_menu) {
+    if (close_menu && setup_menu_ && !stack_.empty() && stack_.back().get() == setup_menu_) {
+        pop();
+    }
     if (!setup_requested_) return;
     setup_requested_ = false;
     update_overlay();
@@ -460,6 +534,7 @@ void Shell::update_overlay() {
             // Nothing playing yet: start in the library rather than an empty player.
             if (!status.has_track) {
                 stack_.clear();
+                setup_menu_ = nullptr;
                 tab_ = Tab::Library;
             }
         }
@@ -558,7 +633,6 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         return false;
     }
     // 1 = Now Playing; pressing 1 again on Now Playing goes to Up Next.
-    // 2 = Library, 3 = Search. Tab cycles all four. '4' stays free for Shuffle.
     if (key == '1' && tab_ == Tab::NowPlaying && stack_.empty()) {
         switch_tab(Tab::Queue);
         return true;
@@ -568,10 +642,25 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(Tab::NowPlaying);
         return true;
     }
-    // 0: album, 2: artist of the selected song (or the one playing), to
-    // browse; nothing starts playing.
-    if (key == '0' || key == '2') {
-        open_album_or_artist(key == '0', screen);
+    const bool captured = screen && screen->captures_key(key);
+    // H: Keys & tips, from any screen (Fn + H works while typing too).
+    if ((key == 'h' || key == 'H') && !captured) {
+        push(make_help_screen(ctx_));
+        return true;
+    }
+    // Go to (nothing starts playing): 0 the menu (album / artist / playlist),
+    // A the album of the selected song (or the one playing), 2 the playlist
+    // you're playing from.
+    if (key == '0' && !captured) {
+        open_goto_menu(screen);
+        return true;
+    }
+    if ((key == 'a' || key == 'A') && !captured) {
+        open_album_or_artist(true, screen);
+        return true;
+    }
+    if (key == '2' && !captured) {
+        open_playing_context();
         return true;
     }
     // 3 adds the song playing now to a playlist (not on Search).
@@ -596,9 +685,10 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         change_brightness(key == 'i' || key == 'I' ? +1 : -1);
         return true;
     }
-    // K (pair: API key, then Spotify account) only from the Library page.
-    if ((key == 'k' || key == 'K') && ctx_.engine.soloist_mode() && tab_ == Tab::Library && stack_.empty()) {
-        open_setup();
+    // K: the "Spotify setup" menu (API key / account), from Your Library.
+    if ((key == 'k' || key == 'K') && !captured && ctx_.engine.soloist_mode() && tab_ == Tab::Library &&
+        stack_.empty()) {
+        open_setup_menu();
         return true;
     }
     auto& engine = ctx_.engine;

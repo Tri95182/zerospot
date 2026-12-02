@@ -55,10 +55,9 @@ public:
 
     std::string hints() const override {
         std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " " + key_hint("3", "+") + " ";
-        if (kind_ == ItemKind::Playlist && editable_) text += key_hint("R", "Del") + " ";
-        if (kind_ == ItemKind::Liked) text += key_hint("R", "Unsave") + " ";
-        if (kind_ != ItemKind::Album) text += key_hint("0", "Album") + " ";
-        if (kind_ != ItemKind::Artist) text += key_hint("2", "Artist") + " ";
+        if (kind_ == ItemKind::Playlist && editable_) text += key_hint("Del", "Remove") + " ";
+        if (kind_ == ItemKind::Liked) text += key_hint("Del", "Unsave") + " ";
+        text += key_hint("0", "Go to") + " " + key_hint("R", "Refresh") + " ";
         return text + key_hint("Esc", "Back");
     }
 
@@ -69,12 +68,22 @@ public:
 
     bool handle_key(uint32_t key) override {
         if (list_->handle_key(key)) {
-            remove_armed_ = -1; // moved: R has to be pressed twice again
+            remove_armed_ = -1; // moved: Del has to be pressed twice again
+            return true;
+        }
+        // R only does safe things: reload the list.
+        if (key == 'r' || key == 'R') {
+            remove_armed_ = -1;
+            polls_ = 0;
+            request();
+            ctx_.shell->toast("Refreshing\xE2\x80\xA6", false, 800);
             return true;
         }
         const ListItem* item = list_->selected_item();
         if (!item) return false;
-        if (key == 'r' || key == 'R') {
+        // Del (Backspace): remove from your playlist / unsave from Liked Songs,
+        // after a second press.
+        if (key == LV_KEY_BACKSPACE || key == LV_KEY_DEL) {
             remove_key(*item);
             return true;
         }
@@ -195,7 +204,7 @@ private:
         }
     }
 
-    // R once warns, R again removes the song from this playlist.
+    // Del once warns, Del again removes the song from this playlist.
     void remove_key(const ListItem& item) {
         if (kind_ == ItemKind::Liked) {
             unsave_key(item);
@@ -213,7 +222,7 @@ private:
         const int row = list_->selected();
         if (remove_armed_ != row) {
             remove_armed_ = row;
-            ctx_.shell->toast("Remove \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from this playlist?\nPress R again to delete it.",
+            ctx_.shell->toast("Remove \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from this playlist?\nPress Del again to remove it.",
                               true, 2500);
             return;
         }
@@ -245,13 +254,13 @@ private:
                                          position);
     }
 
-    // Liked Songs: R once warns, R again removes the song from Liked Songs.
+    // Liked Songs: Del once warns, Del again removes the song from Liked Songs.
     void unsave_key(const ListItem& item) {
         if (item.kind != ItemKind::Track && item.kind != ItemKind::Episode) return;
         const int row = list_->selected();
         if (remove_armed_ != row) {
             remove_armed_ = row;
-            ctx_.shell->toast("Unsave \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from Liked Songs?\nPress R again to unsave it.",
+            ctx_.shell->toast("Unsave \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from Liked Songs?\nPress Del again to unsave it.",
                               true, 2500);
             return;
         }
@@ -320,7 +329,7 @@ private:
     std::string name_;
     ItemKind kind_;
     bool editable_{false};
-    int remove_armed_{-1}; // row R was pressed on once
+    int remove_armed_{-1}; // row Del was pressed on once
     std::unique_ptr<ItemList> list_;
     lv_obj_t* name_label_{nullptr};
     lv_obj_t* count_label_{nullptr};

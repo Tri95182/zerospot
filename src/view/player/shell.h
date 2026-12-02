@@ -12,6 +12,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,11 +50,15 @@ public:
     // Closes the top screen on the next UI tick: for a screen closing itself
     // from its own key handler.
     void pop_soon();
+    // Closes the top screen, then runs `then` (e.g. open what a menu picked).
+    void pop_then(std::function<void()> then);
     void toggle_hints();
     void apply_content_height();
     void open_playlist_add(Screen* screen = nullptr);
-    void open_playing_context(); // P on Now Playing / Up Next
-    void open_album_or_artist(bool album, Screen* screen); // 0 / 2
+    void open_playing_context(); // 2: the playlist you're playing from
+    void open_album_or_artist(bool album, Screen* screen); // A (album), Go to menu
+    // Same, for a copy of the selected song (nullopt: the song playing).
+    void open_album_or_artist_for(bool album, std::optional<spotify::ListItem> song);
     void find_album_or_artist(bool album, const spotify::Track& track);
     void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist
     // Full-screen album cover (O on Now Playing; O or Esc close it).
@@ -67,12 +72,21 @@ public:
 
     // The phone setup screen (Soloist API key). It opens on its own while
     // playback needs a key; K opens it any time to change the key.
-    void open_setup();
-    void close_setup();
+    void open_setup(bool account_page = false);
+    // K on Your Library: the "Spotify setup" menu (API key / account).
+    void open_setup_menu();
+    // 0: the "Go to" menu for the selected song (or the one playing).
+    void open_goto_menu(Screen* screen);
+    // close_menu: also close K's setup menu under it.
+    void close_setup(bool close_menu = false);
     // Runs a root-only action (see zerospot-privileged) via sudo, asking for
     // the user's Linux password first if sudo needs it.
     void run_privileged(const std::string& action, const std::string& reason, std::function<void(bool)> done);
     bool setup_requested() const { return setup_requested_; }
+    // The title shown in the title bar now (for tests).
+    std::string title_text();
+    // Which setup page K's menu asked for: the Spotify account page, else the API key page.
+    bool setup_account_page() const { return setup_account_; }
     void refresh_chrome();
 
     // Key entry point (from the platform key router). Returns true if used.
@@ -117,6 +131,8 @@ private:
     uint32_t tick_count_{0};
     bool overlay_active_{true};
     bool setup_requested_{false};
+    bool setup_account_{false};
+    Screen* setup_menu_{nullptr}; // K's "Spotify setup" menu, while open
     bool was_ready_{false};
     bool exit_armed_{false};
     uint64_t exit_armed_at_ms_{0};

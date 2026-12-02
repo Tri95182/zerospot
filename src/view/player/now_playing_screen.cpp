@@ -37,11 +37,11 @@ public:
         if (!ctx_.engine.status().has_track) {
             return key_hint("Tab", "Library / Search") + "  " + key_hint("1", "Up Next");
         }
-        std::string text = key_hint("3", "Add") + " " + key_hint("4", "Shuf") + " " + key_hint("6", "Play") + " " +
-                           key_hint("5 7", "Skip") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " +
-                           key_hint("8", "Rep") + " " + key_hint("9", "Like") + " " + key_hint("L", "Lyrics") + " " +
-                           key_hint("O", "Cover");
-        return text;
+        // The controls carry their keys (3-9) on screen; the bar lists what
+        // has no icon.
+        return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") +
+               " " + key_hint("L", "Lyrics") + " " + key_hint("O", "Cover") + " " + key_hint("0", "Go to") + " " +
+               key_hint("A", "Album") + " " + key_hint("2", "Playlist");
     }
 
     bool handle_key(uint32_t key) override {
@@ -121,17 +121,11 @@ public:
             toggle_like();
             return true;
         }
-        if ((key == 'a' || key == 'A') && !status.track.album_uri.empty()) {
-            spotify::ListItem album;
-            album.kind = spotify::ItemKind::Album;
-            album.uri = status.track.album_uri;
-            album.title = status.track.album;
-            open_item(ctx_, album);
-            return true;
-        }
-        // P: open the playlist / album this song plays from.
-        if ((key == 'p' || key == 'P') && ctx_.shell) {
-            ctx_.shell->open_playing_context();
+        // P is Play everywhere: here, play / pause. (A album, 0 Go to and 2
+        // playlist are the shell's.)
+        if (key == 'p' || key == 'P') {
+            engine.play_pause();
+            on_status();
             return true;
         }
         if ((key == 'o' || key == 'O') && ctx_.shell) {
@@ -398,6 +392,22 @@ protected:
         // Like (heart) at the right end of the controls row.
         like_ = make_label(controls, f.icon, colors::kTextFaint, view::ICON_HEART);
         lv_obj_align(like_, LV_ALIGN_RIGHT_MID, -1, 0);
+
+        // The key for each control, small at its lower right (the heart's in
+        // the empty corner under its right lobe: the screen ends there).
+        // Positions from the key centres, not from the icons' laid-out
+        // coordinates (not known until LVGL's layout pass).
+        auto digit = [&](const char* text, int x) {
+            lv_obj_t* label = make_label(controls, f.tiny, colors::kTextFaint, text);
+            lv_obj_set_pos(label, x, 14);
+        };
+        digit("3", 22);
+        digit("4", kKeyX[0] + 11);
+        digit("5", kKeyX[1] + 11);
+        digit("6", kKeyX[2] + 14);
+        digit("7", kKeyX[3] + 11);
+        digit("8", kKeyX[4] + 11);
+        digit("9", kWidth - 7);
 
         on_status();
     }

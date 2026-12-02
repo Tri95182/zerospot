@@ -169,52 +169,50 @@ have viewed are kept in `~/.cache/zerospot/lyrics` and work offline. Needs
 ## Controls
 
 Sections: **1** Now Playing (press **1** again for Up Next) · **Tab** switches
-between Library and Search (the two dots at the top) · **Fn+H** shows / hides
-the help. On Now Playing the controls sit right above the 4–8 keys that press
-them. The bottom bar always shows the keys for the current
-screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on them), no Fn
-needed; **; . , /** also work as up, down, left, right. In the Search box,
-hold **Fn** with Z, F, X or C to type those letters.
+between Library and Search (the two dots at the top) · **H** shows / hides the
+help on any screen (**Fn+H** while typing). The bottom bar always shows the keys
+for the current screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on
+them); **; . , /** also work as up, down, left, right.
+
+**The playback row.** On Now Playing the controls sit right above the keys
+that press them, each with its digit: **3** add to playlist, **4** shuffle,
+**5** previous, **6** play/pause, **7** next, **8** repeat, **9** like. They work
+on every screen except Search.
 
 | Anywhere (not while typing) | |
 | --- | --- |
 | `Space` | Play / pause |
 | `-` / `=` `+` | Volume down / up |
-| `0` / `2` | Open the album / artist of the selected song (or of the one playing) to browse it; nothing starts playing |
-| `3` | Add the song playing now to one of your playlists, or a new one (not on Search; `3` again closes). If it's already there, **Enter** again removes it |
+| `P` | Play: the selected item in a list; play / pause on Now Playing |
+| `0` | **Go to** menu for the selected song (or the one playing): album, artist, or the playlist you're playing from. Nothing starts playing |
+| `A` | Go to the album (shortcut) |
+| `2` | Go to the playlist you're playing from (shortcut; only playlists and Liked Songs) |
+| `3` | Add the song (selected, or playing) to one of your playlists, or a new one. If it's already there, **Enter** again removes it |
+| `R` | Refresh / retry. Never deletes anything |
+| `Del` | Remove: in your playlist **Del, Del** removes the song; in Liked Songs **Del, Del** unsaves it; in Up Next it takes a song out |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
-| `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
-| `K` (Library) | Pair: first press opens the Soloist API key page (**Enter** makes a new code), the second the Spotify account page (sign out / other account), the third closes it |
+| `H` | Keys & tips |
+| `K` (Library) | **Spotify setup**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist) or Spotify account (sign out / switch). **Esc** goes back to the menu, **K** closes |
 | `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroSpot exits) |
 | `Ctrl` + `H` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
-| `PrtSc` | Screenshot |
-| Media keys (▶‖ ◀◀ ▶▶ on Q W E, mute and volume on A S D) | Play/pause, previous, next, mute, volume; also while typing |
+| `PrtSc` (Fn+J) | Screenshot |
+| Media keys (▶‖ ◀◀ ▶▶ on Fn+Q W E, mute and volume on Fn+A S D) | Play/pause, previous, next, mute, volume; also while typing |
 
-| Now Playing | | Lists (Library, playlists, search) | |
+| Now Playing | | Lists (Library, playlists, search, Up Next) | |
 | --- | --- | --- | --- |
-| `6` / `Enter` | Play / pause | `↑` `↓` | Move |
-| `5` / `7` | Previous / next track | `Enter` | Open / play |
-| `↑` `↓` | Volume | `P` | Play the item now |
-| `←` `→` | Seek −1 s / +1 s | `Q` | Add song to queue |
-| `4` | Shuffle | `<` `>` | Page up / down |
-| `8` | Repeat: off → all → one | `←` `→` | Library shelf / search type |
-| `9` | Like / unlike (Liked Songs) | `R` | Refresh (Library, Up Next) |
-| | | `Q` (Up Next) | Queue that song next |
-| `L` | Lyrics (`L` again closes them) | | |
-| `O` | Full-screen album cover (`O` or `Esc` closes it) | | |
-| `A` | Open the album | | |
-| `P` (also Up Next) | Open the playlist you're playing from (only playlists and Liked Songs) | | |
+| `↑` `↓` | Volume | `↑` `↓` | Move |
+| `←` `→` | Seek −1 s / +1 s | `Enter` / `P` | Open / play |
+| `6` / `Enter` / `P` | Play / pause | `Q` | Add song to queue (Up Next: queue it next) |
+| `L` | Lyrics (`L` again closes them) | `<` `>` | Page up / down |
+| `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
 | | | `Enter` (playlist) | On the song that's playing: pause / resume |
-| | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
-| | | `R` (Liked Songs) | Unsave the song: `R` warns, `R` again unsaves |
 | | | `N` (Library, Playlists) | Make a new playlist |
-| | | `H` (Library), `Fn+H` (anywhere) | Keys & tips: everything the key bar doesn't explain |
-| | | Up Next | Scroll up for songs already played; `Backspace` takes a song out (Soloist can't remove queue entries, so ZeroSpot skips it when it comes up, while ZeroSpot is running; nothing is kept after it exits) |
-| | | `3` (lists) | Add the selected song to a playlist |
+| | | Up Next | Scroll up for songs already played; `Del` takes a song out (Soloist can't remove queue entries, so ZeroSpot skips it when it comes up, while ZeroSpot is running) |
 
-In **Search**, type your query and press `Enter`; `←`/`→` switch between
-Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`
-returns to the text box.
+**Search.** Type your query (every letter types, **z f x c** too) and press
+**Enter**: the results get the focus. While typing, **Fn + Z / C** (◀ ▶) switch
+between Songs, Albums, Artists and Playlists and **Fn + X** (▼) goes to the
+results; there, the plain arrows work again and **Esc** goes back to typing.
 
 ## Configuration
 

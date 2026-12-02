@@ -45,10 +45,6 @@ public:
             select_shelf(static_cast<Shelf>((static_cast<int>(shelf_) + delta) % kShelfCount));
             return true;
         }
-        if (key == 'h' || key == 'H') { // keys & tips
-            ctx_.shell->push(make_help_screen(ctx_));
-            return true;
-        }
         // N on the Playlists shelf: make a new (empty) playlist.
         if ((key == 'n' || key == 'N') && shelf_ == Shelf::Playlists) {
             loaded_[static_cast<size_t>(Shelf::Playlists)] = false; // reload on return

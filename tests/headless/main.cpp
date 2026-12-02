@@ -246,14 +246,14 @@ int main(int argc, char** argv) {
         press(LV_KEY_ENTER);
         run_for(1500);
         shot("library_new_playlist_created");
-        // Y: keys & tips.
-        press('y');
+        // H: keys & tips.
+        press('h');
         run_for(400);
         shot("help_page");
         for (int i = 0; i < 6; ++i) press(LV_KEY_DOWN);
         run_for(600);
         shot("help_page_scrolled");
-        press('y');
+        press('h');
         run_for(300);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
@@ -270,12 +270,12 @@ int main(int argc, char** argv) {
         press(LV_KEY_ENTER);
         run_for(500);
         std::printf("enter again: paused=%s\n", engine.status().paused ? "yes" : "no");
-        // R once warns, R again removes (Road Trip is the user's playlist).
+        // Del once warns, Del again removes (Road Trip is the user's playlist).
         press(LV_KEY_DOWN);
-        press('r');
+        press(LV_KEY_BACKSPACE);
         run_for(300);
         shot("track_list_remove_warning");
-        press('r');
+        press(LV_KEY_BACKSPACE);
         run_for(800);
         shot("track_list_removed");
         // 3 on a list adds the selected song (not the playing one).
@@ -284,40 +284,46 @@ int main(int argc, char** argv) {
         shot("track_list_3_add_selected");
         press('3');
         run_for(300);
-        // 0: the selected song's album, 2: its artist (nothing starts playing).
+        // Go to (0): the selected song's album (A), its artist (menu row 2);
+        // nothing starts playing.
         const std::string playing_before = engine.status().track.uri;
         press('0');
+        press('a');
         run_for(1500);
         shot("album_from_song");
         press(LV_KEY_ESC);
-        press('2');
+        press('0');
+        press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
         run_for(1500);
         shot("artist_from_song");
-        std::printf("0/2 kept playing the same song: %s\n",
+        std::printf("go to kept playing the same song: %s\n",
                     engine.status().track.uri == playing_before ? "yes" : "no");
         press(LV_KEY_ESC);
         run_for(300);
         press('1');
         run_for(2200);
         shot("soloist_now_playing");
-        // 0 / 2 on Now Playing: Soloist gave no album/artist URIs -> looked up.
-        press('0');
+        // A / Go to artist on Now Playing: Soloist gave no URIs -> looked up.
+        press('a');
         run_for(1800);
-        shot("now_playing_0_album");
+        shot("now_playing_a_album");
         press(LV_KEY_ESC);
-        press('2');
+        press('0');
+        press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
         run_for(1800);
-        shot("now_playing_2_artist");
+        shot("now_playing_goto_artist");
         press(LV_KEY_ESC);
         run_for(300);
-        // P: the playlist the song plays from (Now Playing, then Up Next).
-        press('p');
+        // 2: the playlist the song plays from (Now Playing, then Up Next).
+        press('2');
         run_for(1500);
-        shot("now_playing_p_playlist");
+        shot("now_playing_2_playlist");
         press(LV_KEY_ESC);
         press('1'); // Up Next
         run_for(800);
-        press('p');
+        press('2');
         run_for(1500);
         shot("up_next_p_playlist");
         press(LV_KEY_ESC);
@@ -423,17 +429,17 @@ int main(int argc, char** argv) {
         press('q'); // queue this one next
         run_for(800);
         shot("queue_next_toast");
-        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
+        shell.switch_tab(player::Tab::Library);
         press(LV_KEY_HOME);
         press('p'); // Liked Songs: opens the list under Soloist
         run_for(1500);
         shot("soloist_liked_list");
-        // Liked Songs: R warns, R again unsaves.
+        // Liked Songs: Del warns, Del again unsaves.
         press(LV_KEY_DOWN); press(LV_KEY_DOWN);
-        press('r');
+        press(LV_KEY_BACKSPACE);
         run_for(300);
         shot("liked_unsave_warning");
-        press('r');
+        press(LV_KEY_BACKSPACE);
         run_for(800);
         shot("liked_unsaved");
         press(LV_KEY_UP); press(LV_KEY_UP);
@@ -553,7 +559,7 @@ int main(int argc, char** argv) {
         run_for(600);
         shot("cover_scaled");
     } else if (scenario == "p_playlist_only") {
-        // P opens the playlist being played, but not an album.
+        // 2 opens the playlist being played, but not an album (library-engine mode: no --soloist-port).
         mock_post(port, "/mock/approve", "{}");
         run_for(2000);
         shell.switch_tab(player::Tab::Library);
@@ -565,7 +571,7 @@ int main(int argc, char** argv) {
         run_for(1200);
         press('1');
         run_for(800);
-        press('p');
+        press('2'); // the playlist you're playing from: an album isn't one
         run_for(400);
         shot("p_on_album_toast");
         std::printf("album: context=%s screen=%s\n", engine.status().context_uri.c_str(),
@@ -580,9 +586,75 @@ int main(int argc, char** argv) {
         run_for(1200);
         press('1');
         run_for(800);
-        press('p');
+        press('2');
         run_for(1500);
         shot("p_on_playlist_opens");
+        std::printf("2 on a playlist: %s\n", shell.title_text().c_str());
+    } else if (scenario == "keys") {
+        // The key layout: 0 Go to menu, A album, 2 playlist, H help anywhere,
+        // K's Spotify setup menu, R refresh and Del Del in a playlist.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist/demo", "{}");
+        run_for(1500);
+        press('1');
+        run_for(800);
+        press('0');
+        run_for(500);
+        shot("goto_menu");
+        std::printf("goto: %s\n", shell.title_text().c_str());
+        press('a'); // the menu's Album shortcut
+        run_for(1500);
+        std::printf("after a: %s\n", shell.title_text().c_str());
+        shot("goto_album");
+        press(LV_KEY_ESC); // straight back to Now Playing (the menu closed)
+        run_for(500);
+        std::printf("after esc: %s\n", shell.title_text().c_str());
+        press('2');
+        run_for(1500);
+        std::printf("after 2: %s\n", shell.title_text().c_str());
+        shot("goto_playlist");
+        press(LV_KEY_ESC);
+        run_for(400);
+        press('h');
+        run_for(400);
+        std::printf("h: %s\n", shell.title_text().c_str());
+        press('h');
+        run_for(400);
+        shell.switch_tab(player::Tab::Library);
+        run_for(800);
+        press('k');
+        run_for(600);
+        std::printf("k: %s\n", shell.title_text().c_str());
+        shot("setup_menu");
+        press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1200);
+        std::printf("account: %s\n", shell.title_text().c_str());
+        shot("setup_account");
+        press(LV_KEY_ESC); // back to the menu
+        run_for(600);
+        std::printf("esc: %s\n", shell.title_text().c_str());
+        press(LV_KEY_ENTER); // Spotify account again
+        run_for(800);
+        press('k'); // closes the page and the menu
+        run_for(600);
+        std::printf("k close: %s\n", shell.title_text().c_str());
+        // Road Trip (yours): R refreshes, Del Del removes a song.
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press('r');
+        run_for(800);
+        press(LV_KEY_BACKSPACE);
+        run_for(300);
+        shot("del_warn");
+        press(LV_KEY_BACKSPACE);
+        run_for(1200);
+        shot("del_done");
     } else if (scenario == "relayout_early") {
         // Key bar hidden before the first layout pass (as at start-up when
         // the hidden key bar is remembered): Now Playing must keep its rows.

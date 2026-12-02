@@ -31,8 +31,9 @@ public:
 
     std::string hints() const override {
         if (editing_) {
-            std::string text = key_hint("Enter", "Search") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
-                               " " + key_hint(LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Library");
+            // Every letter types (z f x c too); Fn + Z/C/X are the arrows here.
+            std::string text = key_hint("Enter", "Search") + " " + key_hint("Fn+" LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
+                               " " + key_hint("Fn+" LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Library");
             return text;
         }
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
@@ -50,9 +51,9 @@ public:
     }
 
     bool handle_key(uint32_t key) override {
-        // Real arrow keys switch the result type in both modes. The
-        // Cardputer arrow legends (, /) do so only while browsing results,
-        // since they are ordinary characters while typing.
+        // Arrow keys switch the result type in both modes (while typing, the
+        // arrows are Fn + Z / C: plain Z F X C type letters). The other
+        // legends (, /) do so only while browsing results.
         const bool real_left_right = key == LV_KEY_LEFT || key == LV_KEY_RIGHT;
         if (real_left_right || (!editing_ && is_left_key(key)) || (!editing_ && is_right_key(key))) {
             const int delta = is_left_key(key) ? 3 : 1;
@@ -256,7 +257,7 @@ public:
 
     std::string hints() const override {
         return key_hint("Enter", "Play") + " " + key_hint("Q", "Queue next") + " " + key_hint("Del", "Remove") +
-               " " + key_hint("R", "Refresh") + " " + key_hint("Esc", "Back");
+               " " + key_hint("R", "Refresh") + " " + key_hint("2", "Playlist") + " " + key_hint("Esc", "Back");
     }
 
     const ListItem* selected_song() const override {
@@ -269,11 +270,6 @@ public:
         if (list_->handle_key(key)) return true;
         if (key == 'r' || key == 'R') {
             reload();
-            return true;
-        }
-        // P: open the playlist / album the music plays from.
-        if (key == 'p' || key == 'P') {
-            ctx_.shell->open_playing_context();
             return true;
         }
         const ListItem* item = list_->selected_item();
@@ -311,7 +307,8 @@ public:
             }));
             return true;
         }
-        if (item && is_enter_key(key)) {
+        // Enter / P: play this song (P is Play everywhere).
+        if (item && (is_enter_key(key) || key == 'p' || key == 'P')) {
             if (row == current_) {
                 ctx_.shell->switch_tab(Tab::NowPlaying);
                 return true;
