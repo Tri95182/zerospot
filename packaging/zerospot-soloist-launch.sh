@@ -14,12 +14,8 @@ CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerospot-soloist}"
 CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"
 WS_PORT="${SOLOIST_WS_PORT:-9878}"
 
-if [ ! -x "$BIN" ]; then
-    if [ -e "$BIN" ]; then
-        echo "zerospot-soloist: $BIN exists but can't be run by uid $(id -u) ($(stat -c 'owner uid %u, mode %a' "$BIN" 2>/dev/null || echo 'stat failed')); reinstall ZeroSpot or run: sudo zerospot-soloist update" >&2
-    else
-        echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
-    fi
+if [ ! -f "$BIN" ]; then
+    echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
     exit 1
 fi
 if [ -z "${API_KEY:-}" ]; then
@@ -31,6 +27,21 @@ if [ ! -f "$SHIM" ]; then
     exit 1
 fi
 [ "${1:-}" = "--check" ] && exit 0
+
+# Run Soloist in place if this folder allows running programs. Some images
+# mount the services' state folders no-exec; then run a copy from the
+# service's private /var/tmp (disk, removed when the service stops).
+if [ ! -x "$BIN" ]; then
+    echo "zerospot-soloist: can't run $BIN in place (uid $(id -u); $(stat -c 'owner uid %u, mode %a' "$BIN" 2>/dev/null); mount: $(findmnt -no OPTIONS -T "$BIN" 2>/dev/null || echo unknown)); running a copy from /var/tmp" >&2
+    run_dir=$(mktemp -d /var/tmp/soloist.XXXXXX)
+    cp "$BIN" "$run_dir/soloist"
+    chmod 700 "$run_dir/soloist"
+    BIN="$run_dir/soloist"
+    if [ ! -x "$BIN" ]; then
+        echo "zerospot-soloist: the copy can't run either (mount: $(findmnt -no OPTIONS -T "$BIN" 2>/dev/null || echo unknown))" >&2
+        exit 1
+    fi
+fi
 
 list_cards() {
     [ -r "$CARDS" ] || return 0
