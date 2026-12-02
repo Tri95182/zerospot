@@ -583,6 +583,22 @@ int main(int argc, char** argv) {
         press('p');
         run_for(1500);
         shot("p_on_playlist_opens");
+    } else if (scenario == "relayout_early") {
+        // Key bar hidden before the first layout pass (as at start-up when
+        // the hidden key bar is remembered): Now Playing must keep its rows.
+        press(platform::kKeyToggleHints);
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist/demo", "{}");
+        run_for(1500);
+        press('1');
+        run_for(1500);
+        shot("now_playing_hidden_bar_from_start");
+        press(platform::kKeyToggleHints);
+        run_for(600);
+        shot("now_playing_bar_back");
     } else if (scenario == "shuffle") {
         // Shuffle/repeat with Soloist: works when a playlist plays; a song
         // started with a queue can't shuffle (offer: 4 again shuffles the list).

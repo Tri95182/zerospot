@@ -264,7 +264,10 @@ protected:
         if (player_) lv_obj_set_height(player_, h);
         if (base_y_.empty()) {
             auto keep = [this](lv_obj_t* obj, int share) {
-                if (obj) base_y_.push_back({obj, static_cast<int>(lv_obj_get_y(obj)), share});
+                // The y we set (style), not the on-screen y: that one only
+                // updates on LVGL's next layout pass, and reading it before
+                // then gave 0 and piled every row at the top.
+                if (obj) base_y_.push_back({obj, static_cast<int>(lv_obj_get_style_y(obj, LV_PART_MAIN)), share});
             };
             for (lv_obj_t* obj : {art_box_, context_, title_, artist_, album_, volume_bar_}) keep(obj, 1);
             for (lv_obj_t* obj : {elapsed_, total_, progress_}) keep(obj, 2);
