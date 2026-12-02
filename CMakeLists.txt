@@ -385,6 +385,8 @@ else()
             ${LVGL_INCLUDE_DIR}
             ${PLATFORM_INCLUDE_DIR}
     )
+    # Stand-in <jpegint.h> for LVGL's libjpeg-turbo decoder (album covers).
+    target_include_directories(lvgl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/config/compat")
 
     target_link_libraries(lvgl
         PUBLIC
