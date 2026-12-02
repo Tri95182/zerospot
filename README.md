@@ -166,7 +166,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `L` | Lyrics (`L` again closes them) | | |
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | | |
 | `A` | Open the album | | |
-| `P` (also Up Next) | Open the playlist / album that's playing | | |
+| `P` (also Up Next) | Open the playlist you're playing from (only playlists and Liked Songs) | | |
 | | | `Enter` (playlist) | On the song that's playing: pause / resume |
 | | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
 | | | `R` (Liked Songs) | Unsave the song: `R` warns, `R` again unsaves |

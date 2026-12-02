@@ -537,6 +537,37 @@ int main(int argc, char** argv) {
         shell.show_cover("A:" + out_dir + (std::getenv("COVER_JPG") ? "/test_cover.jpg" : "/test_cover.png"), 0x333333);
         run_for(600);
         shot("cover_scaled");
+    } else if (scenario == "p_playlist_only") {
+        // P opens the playlist being played, but not an album.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(2000);
+        shell.switch_tab(player::Tab::Library);
+        press(LV_KEY_RIGHT); // Albums shelf
+        run_for(1500);
+        press(LV_KEY_ENTER); // open the first album
+        run_for(1500);
+        press(LV_KEY_ENTER); // "Play"
+        run_for(1200);
+        press('1');
+        run_for(800);
+        press('p');
+        run_for(400);
+        shot("p_on_album_toast");
+        std::printf("album: context=%s screen=%s\n", engine.status().context_uri.c_str(),
+                    shell.has_pushed() ? "pushed" : "now playing");
+        shell.switch_tab(player::Tab::Library);
+        press(LV_KEY_LEFT); // Playlists shelf
+        run_for(1500);
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); // Road Trip
+        press(LV_KEY_ENTER);
+        run_for(1500);
+        press(LV_KEY_ENTER); // "Play"
+        run_for(1200);
+        press('1');
+        run_for(800);
+        press('p');
+        run_for(1500);
+        shot("p_on_playlist_opens");
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
         // appears; a "phone" then posts the key with the PIN from the panel.

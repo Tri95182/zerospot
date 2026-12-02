@@ -38,7 +38,7 @@ constexpr Tip kTips[] = {
     {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
     {"Fn + Z F X C", "In the search box: type z, f, x, c (on their own they are arrows)."},
     {"O / L / A", "On Now Playing: full-screen cover, lyrics, open the album."},
-    {"P", "On Now Playing and Up Next: open the playlist or album that's playing."},
+    {"P", "On Now Playing and Up Next: open the playlist you're playing from (only when it's a playlist)."},
     {"Up Next", "Scroll up to see songs that already played. Backspace takes a song out "
                 "(Spotify Soloist can't remove it, so ZeroTune skips it when it comes up, "
                 "while ZeroTune is running)."},

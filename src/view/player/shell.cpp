@@ -285,15 +285,13 @@ void Shell::open_playing_context() {
         toast("Nothing playing");
         return;
     }
-    if (status.context_uri.empty()) {
-        toast("Not playing from a playlist or album");
-        return;
-    }
+    // Only a playlist (or Liked Songs): not an album, artist or single song.
     spotify::ListItem context;
     context.uri = status.context_uri;
     context.kind = spotify::kind_from_uri(status.context_uri);
-    if (context.kind == spotify::ItemKind::Track || context.kind == spotify::ItemKind::Episode) {
-        toast("Not playing from a playlist or album");
+    if (status.context_uri.empty() ||
+        (context.kind != spotify::ItemKind::Playlist && context.kind != spotify::ItemKind::Liked)) {
+        toast("Not playing from a playlist");
         return;
     }
     context.title = status.context_name.empty() ? "Playing from" : status.context_name;
