@@ -52,7 +52,7 @@ time_t parse_rfc3339(const std::string& text) {
     return value;
 }
 
-// Talks to zerotune-setup on this device: the phone setup page for the
+// Talks to zerospot-setup on this device: the phone setup page for the
 // Spotify Soloist API key. Only the device itself can open it (loopback).
 class SetupLink {
 public:
@@ -62,7 +62,7 @@ public:
         bool key_file{false}; // a key was saved from the phone before
         int saved{0};
         int expires_in{0};
-        std::string pin;
+        std::string code; // 20-character setup code (also in the QR)
         std::string url;
         std::string address; // "192.168.1.20:8088"
         std::string message;
@@ -86,7 +86,7 @@ private:
         info.key_file = v["key_file"].boolean();
         info.saved = v["saved"].i32();
         info.expires_in = v["expires_in"].i32();
-        info.pin = v["pin"].str();
+        info.code = v["code"].str();
         info.url = v["url"].str();
         info.message = v["message"].str();
         const auto& addresses = v["addresses"];
@@ -195,8 +195,8 @@ public:
         if (mode_ == Mode::Key) {
             if (is_enter_key(key)) {
                 locked_ = false;
-                setup_.close(); // the service keeps an open window's PIN
-                start_window(); // a fresh PIN and QR code
+                setup_.close(); // the service keeps an open window's code
+                start_window(); // a fresh setup code and QR code
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
@@ -260,7 +260,7 @@ public:
             lv_label_set_text(wait_title_, "Starting the Spotify engine\xE2\x80\xA6");
             lv_label_set_text(wait_detail_,
                               "If this stays here, check the service:\n"
-                              "systemctl status zerotune-engine");
+                              "systemctl status zerospot-engine");
         } else {
             lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Connecting to Spotify\xE2\x80\xA6");
@@ -383,18 +383,20 @@ protected:
         lv_obj_set_width(key_address_, text_w);
         lv_obj_set_pos(key_address_, text_x, 56);
 
-        key_pin_caption_ = make_label(key_box_, f.small, colors::kTextDim, "PIN");
+        key_pin_caption_ = make_label(key_box_, f.small, colors::kTextDim, "CODE", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_pin_caption_, text_w);
-        lv_obj_set_pos(key_pin_caption_, text_x, 74);
+        lv_obj_set_pos(key_pin_caption_, text_x, 72);
 
-        key_pin_ = make_label(key_box_, f.big, colors::kText, "", LV_LABEL_LONG_CLIP);
+        // Two lines of two 5-character groups.
+        key_pin_ = make_label(key_box_, f.body, colors::kText, "", LV_LABEL_LONG_CLIP);
         lv_obj_set_width(key_pin_, text_w);
-        lv_obj_set_style_text_letter_space(key_pin_, 2, 0);
-        lv_obj_set_pos(key_pin_, text_x, 90);
+        lv_obj_set_style_text_letter_space(key_pin_, 1, 0);
+        lv_obj_set_style_text_line_space(key_pin_, -1, 0);
+        lv_obj_set_pos(key_pin_, text_x, 86);
 
         key_status_ = make_label(key_box_, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_status_, text_w);
-        lv_obj_set_pos(key_status_, text_x, 118);
+        lv_obj_set_pos(key_status_, text_x, 121);
 
         // --- Waiting -------------------------------------------------------------
         wait_box_ = make_box(root, 0, 0, kWidth, kContentH);
@@ -508,7 +510,7 @@ private:
                         locked_ = true;
                         info_ = info;
                     } else {
-                        start_window(); // timed out: fresh PIN, keep going
+                        start_window(); // timed out: fresh code, keep going
                         return;
                     }
                 } else if (info.open) {
@@ -545,7 +547,7 @@ private:
             lv_label_set_text(key_address_, "");
             lv_label_set_text(key_pin_, "");
         } else if (locked_) {
-            lv_label_set_text(key_step_, "Too many wrong PINs, so setup closed.");
+            lv_label_set_text(key_step_, "Too many wrong codes, so setup closed.");
             lv_label_set_text(key_address_, "Press Enter for a new code");
             lv_label_set_text(key_pin_, "");
         } else if (info_.address.empty()) {
@@ -553,11 +555,13 @@ private:
             lv_label_set_text(key_address_, "");
             lv_label_set_text(key_pin_, "");
         } else {
-            lv_label_set_text(key_step_, "Scan with a phone on this Wi-Fi, or open:");
+            lv_label_set_text(key_step_, "Scan with a phone on this Wi-Fi, or open this and type the code:");
             lv_label_set_text(key_address_, info_.address.c_str());
-            std::string pin = info_.pin;
-            if (pin.size() == 6) pin.insert(3, " ");
-            lv_label_set_text(key_pin_, pin.c_str());
+            std::string code = info_.code;
+            if (code.size() == 20) {
+                code = code.substr(0, 5) + " " + code.substr(5, 5) + "\n" + code.substr(10, 5) + " " + code.substr(15, 5);
+            }
+            lv_label_set_text(key_pin_, code.c_str());
         }
         render_status();
     }

@@ -2,6 +2,6 @@
 # @APP_DISPLAY_NAME@: stop the engine services before removal.
 set -e
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl disable --now zerotune-soloist-installed.path zerotune-soloist-update.timer zerotune-soloist-key.path zerotune-engine-relogin.path zerotune-setup.service zerotune-soloist.service zerotune-engine.service >/dev/null 2>&1 || true
+    systemctl disable --now zerospot-soloist-installed.path zerospot-soloist-update.timer zerospot-soloist-key.path zerospot-engine-relogin.path zerospot-setup.service zerospot-soloist.service zerospot-engine.service >/dev/null 2>&1 || true
 fi
 exit 0

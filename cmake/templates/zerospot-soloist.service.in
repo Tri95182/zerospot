@@ -4,29 +4,29 @@ Documentation=https://developer.spotify.com/documentation/soloist
 Wants=network-online.target
 After=network-online.target sound.target
 # A failure (e.g. an expired build, exit code 10) triggers a Soloist update.
-OnFailure=zerotune-soloist-update.service
+OnFailure=zerospot-soloist-update.service
 
 [Service]
 Type=simple
-# Settings and API key from `sudo zerotune-soloist set-key` (root-readable only), then
-# a key saved from the phone setup page (zerotune-setup), which wins.
-EnvironmentFile=-/etc/zerotune/soloist.env
-EnvironmentFile=-/var/lib/private/zerotune-setup/soloist.env
+# Settings and API key from `sudo zerospot-soloist set-key` (root-readable only), then
+# a key saved from the phone setup page (zerospot-setup), which wins.
+EnvironmentFile=-/etc/zerospot/soloist.env
+EnvironmentFile=-/var/lib/private/zerospot-setup/soloist.env
 # Skipped (not failed) until Soloist is downloaded and a key is set.
-ExecCondition=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch --check
-ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-soloist-launch
+ExecCondition=/usr/lib/@PROJECT_NAME@/zerospot-soloist-launch --check
+ExecStart=/usr/lib/@PROJECT_NAME@/zerospot-soloist-launch
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=10
 
 DynamicUser=yes
-User=zerotune-soloist
+User=zerospot-soloist
 SupplementaryGroups=audio
-StateDirectory=zerotune-soloist
+StateDirectory=zerospot-soloist
 StateDirectoryMode=0700
-CacheDirectory=zerotune-soloist
+CacheDirectory=zerospot-soloist
 # Soloist may not change its own binary (only the update unit writes it).
-ReadOnlyPaths=-/var/lib/private/zerotune-soloist/bin
+ReadOnlyPaths=-/var/lib/private/zerospot-soloist/bin
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

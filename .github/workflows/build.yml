@@ -29,8 +29,8 @@ jobs:
           ./lyrics_test 3999
       - name: Phone setup service tests
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o zerotune-setup
-          python3 tests/setup_server_test.py ./zerotune-setup
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o zerospot-setup
+          python3 tests/setup_server_test.py ./zerospot-setup
 
   engine:
     # Native arm64 runner: the engine is built in a debian:trixie container,
@@ -86,7 +86,7 @@ jobs:
       - name: Build and package ZeroSpot
         run: |
           # Unique, increasing revision per build so apt always upgrades.
-          cmake --preset cp0-cross -DZEROTUNE_REQUIRE_ENGINE=ON -DAPP_DEBIAN_REVISION="rev1+ci${{ github.run_number }}"
+          cmake --preset cp0-cross -DZEROSPOT_REQUIRE_ENGINE=ON -DAPP_DEBIAN_REVISION="rev1+ci${{ github.run_number }}"
           cmake --build --preset cp0-cross-rel
           cpack --preset cp0-cross-deb
           dpkg-deb -I dist/*.deb
@@ -94,7 +94,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: zerotune-deb
+          name: zerospot-deb
           path: dist/*.deb
 
   release:
@@ -108,7 +108,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: zerotune-deb
+          name: zerospot-deb
           path: dist
 
       - name: Publish "latest" release
@@ -116,14 +116,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          cp dist/*.deb zerospot_arm64.deb
+          # Same file under the pre-rename name, so a device's old
+          # `zerotune-update` can still upgrade itself to ZeroSpot.
           cp dist/*.deb zerotune_arm64.deb
           notes="Automatic build of ${{ github.sha }} ($(basename dist/*.deb)). Install on the Cardputer with: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/tools/install.sh | bash"
           # Replace the asset in place: deleting and recreating the release
           # left a window where downloads returned 404.
           if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload latest zerotune_arm64.deb --repo "$REPO" --clobber
+            gh release upload latest zerospot_arm64.deb zerotune_arm64.deb --repo "$REPO" --clobber
             gh release edit latest --repo "$REPO" --notes "$notes"
           else
-            gh release create latest zerotune_arm64.deb --repo "$REPO" --target "${{ github.sha }}" \
+            gh release create latest zerospot_arm64.deb zerotune_arm64.deb --repo "$REPO" --target "${{ github.sha }}" \
               --prerelease --title "Latest build" --notes "$notes"
           fi

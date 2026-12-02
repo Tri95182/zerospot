@@ -40,7 +40,7 @@ std::filesystem::path screenshot_directory() {
     }
 #endif
     // Private per-user folder (checked by ensure_private_dir below).
-    return std::filesystem::path("/tmp") / ("zerotune-screenshots-" + std::to_string(::geteuid()));
+    return std::filesystem::path("/tmp") / ("zerospot-screenshots-" + std::to_string(::geteuid()));
 }
 
 std::string timestamp_filename() {
@@ -60,7 +60,7 @@ std::string timestamp_filename() {
     char buffer[96]{};
     std::snprintf(buffer,
                   sizeof(buffer),
-                  "zerotune_%04d%02d%02d_%02d%02d%02d_%03d.png",
+                  "zerospot_%04d%02d%02d_%02d%02d%02d_%03d.png",
                   local_time.tm_year + 1900,
                   local_time.tm_mon + 1,
                   local_time.tm_mday,

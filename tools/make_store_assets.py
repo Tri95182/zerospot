@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Make the App Builder store assets.
 
-- assets/images/zerotune_256.png: the launcher icon redrawn at 256x256
+- assets/images/zerospot_256.png: the launcher icon redrawn at 256x256
   (the store wants a square icon of 128-512 px; the launcher keeps 100x100).
 - screenshot/*.png: 320x170 store screenshots, downscaled from the headless
   harness frames (rendered at 2x, 640x340).
 
 Usage: python3 tools/make_store_assets.py <tour-frames-dir>
-  (frames from `zerotune_headless --out DIR`, the default tour scenario)
+  (frames from `zerospot_headless --out DIR`, the default tour scenario)
 """
 import glob
 import os
@@ -48,7 +48,7 @@ SHOTS = {
 
 
 def main():
-    make_icon().save(os.path.join(ROOT, "assets/images/zerotune_256.png"))
+    make_icon().save(os.path.join(ROOT, "assets/images/zerospot_256.png"))
     if len(sys.argv) < 2:
         print("icon written; pass a tour frames dir to make screenshots")
         return

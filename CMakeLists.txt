@@ -7,7 +7,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(zerotune VERSION 1.0.0 LANGUAGES C CXX)
+project(zerospot VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(USE_DESKTOP ON CACHE BOOL "Build the desktop emulator target with LVGL SDL support")
 set(APP_NAME "${PROJECT_NAME}" CACHE STRING "Application name used for installed asset lookup")
 set(APP_ASSETS_ROOT "" CACHE PATH "Optional runtime assets root. Expected subdirectories include fonts/")
-set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/zerotune/zerotune.conf on device")
+set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/zerospot/zerospot.conf on device")
 set(APP_KEY_INPUT_DEVICE "" CACHE STRING "Optional Linux evdev keyboard/keypad device path, e.g. /dev/input/event0")
 set(APP_FRAMEBUFFER_DEVICE "/dev/fb0" CACHE STRING "Linux framebuffer device path used by embedded builds")
 set(APP_DRM_DEVICE "/dev/dri/card0" CACHE STRING "Linux DRM device path used when APP_USE_DRM=ON")
@@ -34,9 +34,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL "Export compile_commands.json" F
 
 if(NOT APP_CONFIG_FILE)
     if(USE_DESKTOP)
-        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/zerotune.conf")
+        set(APP_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/zerospot.conf")
     else()
-        set(APP_CONFIG_FILE "/etc/zerotune/zerotune.conf")
+        set(APP_CONFIG_FILE "/etc/zerospot/zerospot.conf")
     endif()
 endif()
 
@@ -668,12 +668,12 @@ target_link_libraries(${PROJECT_NAME}
 )
 
 # Phone setup page for the Soloist API key (no LVGL, tiny)
-add_executable(zerotune-setup
+add_executable(zerospot-setup
     src/setup/setup_server.cpp
     src/spotify/json.cpp
 )
-target_include_directories(zerotune-setup PRIVATE src/spotify)
-target_compile_features(zerotune-setup PRIVATE cxx_std_17)
+target_include_directories(zerospot-setup PRIVATE src/spotify)
+target_compile_features(zerospot-setup PRIVATE cxx_std_17)
 
 # Package deb
 include(cmake/cm0-package.cmake)

@@ -74,7 +74,7 @@ struct UiContext {
     Shell* shell{nullptr};
     bool album_art{true};
     int setup_port{8088};
-    spotify::LyricsService* lyrics{nullptr}; // null when lyrics are off // zerotune-setup.service (phone setup page)
+    spotify::LyricsService* lyrics{nullptr}; // null when lyrics are off // zerospot-setup.service (phone setup page)
 };
 
 // Weak "is the screen still alive" token for async callbacks: screens hold

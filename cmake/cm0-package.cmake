@@ -19,9 +19,9 @@ set(APP_INSTALL_SYSTEMD_SERVICE OFF CACHE BOOL "Install a systemd service that s
 
 # The go-librespot engine binary bundled into the package (arm64). Build it
 # with tools/build-engine.sh; see README "Building the engine".
-set(ZEROTUNE_ENGINE_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/third_party/go-librespot/go-librespot"
+set(ZEROSPOT_ENGINE_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/third_party/go-librespot/go-librespot"
     CACHE FILEPATH "go-librespot arm64 binary to bundle in the Debian package")
-set(ZEROTUNE_REQUIRE_ENGINE OFF CACHE BOOL "Fail packaging when the engine binary is missing")
+set(ZEROSPOT_REQUIRE_ENGINE OFF CACHE BOOL "Fail packaging when the engine binary is missing")
 
 set(APP_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/package")
 configure_file(
@@ -42,83 +42,83 @@ install(TARGETS ${PROJECT_NAME}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/zerotune.conf"
-    DESTINATION "/etc/zerotune"
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/config/zerospot.conf"
+    DESTINATION "/etc/zerospot"
 )
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/engine.yml"
-    DESTINATION "/etc/zerotune"
+    DESTINATION "/etc/zerospot"
 )
 
-# `zerotune-update`: reinstall the latest build and print a health report.
+# `zerospot-update`: reinstall the latest build and print a health report.
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    RENAME "zerotune-update"
+    RENAME "zerospot-update"
 )
 
 # Spotify engine: launcher + bundled go-librespot + systemd unit.
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-engine-launch.sh"
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-engine-launch.sh"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
-    RENAME "zerotune-engine-launch"
+    RENAME "zerospot-engine-launch"
 )
-if(EXISTS "${ZEROTUNE_ENGINE_BINARY}")
-    message(STATUS "Bundling go-librespot engine: ${ZEROTUNE_ENGINE_BINARY}")
-    install(PROGRAMS "${ZEROTUNE_ENGINE_BINARY}"
+if(EXISTS "${ZEROSPOT_ENGINE_BINARY}")
+    message(STATUS "Bundling go-librespot engine: ${ZEROSPOT_ENGINE_BINARY}")
+    install(PROGRAMS "${ZEROSPOT_ENGINE_BINARY}"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
         RENAME "go-librespot"
     )
-    get_filename_component(ZEROTUNE_ENGINE_DIR "${ZEROTUNE_ENGINE_BINARY}" DIRECTORY)
+    get_filename_component(ZEROSPOT_ENGINE_DIR "${ZEROSPOT_ENGINE_BINARY}" DIRECTORY)
     foreach(engine_note IN ITEMS LICENSE VERSION DEPENDS)
-        if(EXISTS "${ZEROTUNE_ENGINE_DIR}/${engine_note}")
-            install(FILES "${ZEROTUNE_ENGINE_DIR}/${engine_note}"
+        if(EXISTS "${ZEROSPOT_ENGINE_DIR}/${engine_note}")
+            install(FILES "${ZEROSPOT_ENGINE_DIR}/${engine_note}"
                 DESTINATION "${CMAKE_INSTALL_DOCDIR}"
                 RENAME "go-librespot-${engine_note}"
             )
         endif()
     endforeach()
-elseif(ZEROTUNE_REQUIRE_ENGINE)
-    message(FATAL_ERROR "go-librespot engine not found at ${ZEROTUNE_ENGINE_BINARY}. Run tools/build-engine.sh first.")
+elseif(ZEROSPOT_REQUIRE_ENGINE)
+    message(FATAL_ERROR "go-librespot engine not found at ${ZEROSPOT_ENGINE_BINARY}. Run tools/build-engine.sh first.")
 elseif(NOT USE_DESKTOP)
-    message(WARNING "go-librespot engine not found at ${ZEROTUNE_ENGINE_BINARY}: the package will not "
+    message(WARNING "go-librespot engine not found at ${ZEROSPOT_ENGINE_BINARY}: the package will not "
                     "play music until go-librespot is installed (tools/build-engine.sh).")
 endif()
 # Spotify Soloist (official playback client): downloaded on the device by
-# zerotune-soloist (not redistributable); we ship the launcher, the manager,
+# zerospot-soloist (not redistributable); we ship the launcher, the manager,
 # the systemd units and the MIT Pulse-to-ALSA shim it plays through.
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist-launch.sh"
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.sh"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
-    RENAME "zerotune-soloist-launch"
+    RENAME "zerospot-soloist-launch"
 )
-# Phone setup page for the Soloist API key (zerotune-setup.service).
-install(TARGETS zerotune-setup
+# Phone setup page for the Soloist API key (zerospot-setup.service).
+install(TARGETS zerospot-setup
     RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
 )
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerotune-soloist.sh"
+install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    RENAME "zerotune-soloist"
+    RENAME "zerospot-soloist"
 )
-set(ZEROTUNE_SOLOIST_SHIM "${CMAKE_CURRENT_SOURCE_DIR}/third_party/soloist-shim/libpulse.so.0"
+set(ZEROSPOT_SOLOIST_SHIM "${CMAKE_CURRENT_SOURCE_DIR}/third_party/soloist-shim/libpulse.so.0"
     CACHE FILEPATH "Pulse-to-ALSA shim (libpulse.so.0) for Spotify Soloist")
-if(EXISTS "${ZEROTUNE_SOLOIST_SHIM}")
-    message(STATUS "Bundling Soloist ALSA shim: ${ZEROTUNE_SOLOIST_SHIM}")
-    install(FILES "${ZEROTUNE_SOLOIST_SHIM}"
+if(EXISTS "${ZEROSPOT_SOLOIST_SHIM}")
+    message(STATUS "Bundling Soloist ALSA shim: ${ZEROSPOT_SOLOIST_SHIM}")
+    install(FILES "${ZEROSPOT_SOLOIST_SHIM}"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}/soloist-shim"
     )
-    get_filename_component(ZEROTUNE_SHIM_DIR "${ZEROTUNE_SOLOIST_SHIM}" DIRECTORY)
+    get_filename_component(ZEROSPOT_SHIM_DIR "${ZEROSPOT_SOLOIST_SHIM}" DIRECTORY)
     foreach(shim_note IN ITEMS LICENSE VERSION)
-        if(EXISTS "${ZEROTUNE_SHIM_DIR}/${shim_note}")
-            install(FILES "${ZEROTUNE_SHIM_DIR}/${shim_note}"
+        if(EXISTS "${ZEROSPOT_SHIM_DIR}/${shim_note}")
+            install(FILES "${ZEROSPOT_SHIM_DIR}/${shim_note}"
                 DESTINATION "${CMAKE_INSTALL_DOCDIR}"
                 RENAME "soloist-shim-${shim_note}"
             )
         endif()
     endforeach()
-elseif(ZEROTUNE_REQUIRE_ENGINE)
-    message(FATAL_ERROR "Soloist shim not found at ${ZEROTUNE_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
+elseif(ZEROSPOT_REQUIRE_ENGINE)
+    message(FATAL_ERROR "Soloist shim not found at ${ZEROSPOT_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
-foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.service zerotune-soloist-update.timer
-                             zerotune-setup.service zerotune-soloist-key.path zerotune-soloist-key.service
-                             zerotune-engine-relogin.path zerotune-engine-relogin.service
-                             zerotune-soloist-installed.path)
+foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
+                             zerospot-setup.service zerospot-soloist-key.path zerospot-soloist-key.service
+                             zerospot-engine-relogin.path zerospot-engine-relogin.service
+                             zerospot-soloist-installed.path)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"
@@ -130,11 +130,11 @@ foreach(soloist_unit IN ITEMS zerotune-soloist.service zerotune-soloist-update.s
 endforeach()
 
 configure_file(
-    "${CMAKE_CURRENT_LIST_DIR}/templates/zerotune-engine.service.in"
-    "${APP_GENERATED_DIR}/zerotune-engine.service"
+    "${CMAKE_CURRENT_LIST_DIR}/templates/zerospot-engine.service.in"
+    "${APP_GENERATED_DIR}/zerospot-engine.service"
     @ONLY
 )
-install(FILES "${APP_GENERATED_DIR}/zerotune-engine.service"
+install(FILES "${APP_GENERATED_DIR}/zerospot-engine.service"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
 )
 
@@ -153,7 +153,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/share/images"
     FILES_MATCHING
-    PATTERN "zerotune*.png"
+    PATTERN "zerospot*.png"
 )
 
 install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
@@ -199,18 +199,22 @@ set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
 # curl downloads album covers; Noto CJK renders non-Latin track names.
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "curl, fonts-noto-cjk")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+# Renamed from ZeroTune: installing ZeroSpot removes the old package; the
+# postinst moves its state over.
+set(CPACK_DEBIAN_PACKAGE_CONFLICTS "zerotune")
+set(CPACK_DEBIAN_PACKAGE_REPLACES "zerotune")
 set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, systemd")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()
 # Shared libraries of the bundled engine (ALSA, FLAC, mpg123, Ogg/Vorbis), as detected
 # by tools/build-engine.sh inside Debian trixie.
-if(ZEROTUNE_ENGINE_DIR AND EXISTS "${ZEROTUNE_ENGINE_DIR}/DEPENDS")
-    file(READ "${ZEROTUNE_ENGINE_DIR}/DEPENDS" ZEROTUNE_ENGINE_DEPENDS)
-    string(STRIP "${ZEROTUNE_ENGINE_DEPENDS}" ZEROTUNE_ENGINE_DEPENDS)
-    if(ZEROTUNE_ENGINE_DEPENDS)
-        string(APPEND APP_DEBIAN_DEPENDS ", ${ZEROTUNE_ENGINE_DEPENDS}")
-        message(STATUS "Engine runtime packages: ${ZEROTUNE_ENGINE_DEPENDS}")
+if(ZEROSPOT_ENGINE_DIR AND EXISTS "${ZEROSPOT_ENGINE_DIR}/DEPENDS")
+    file(READ "${ZEROSPOT_ENGINE_DIR}/DEPENDS" ZEROSPOT_ENGINE_DEPENDS)
+    string(STRIP "${ZEROSPOT_ENGINE_DEPENDS}" ZEROSPOT_ENGINE_DEPENDS)
+    if(ZEROSPOT_ENGINE_DEPENDS)
+        string(APPEND APP_DEBIAN_DEPENDS ", ${ZEROSPOT_ENGINE_DEPENDS}")
+        message(STATUS "Engine runtime packages: ${ZEROSPOT_ENGINE_DEPENDS}")
     endif()
 endif()
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "${APP_DEBIAN_DEPENDS}")

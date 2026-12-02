@@ -30,7 +30,7 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
 ```text
  ┌──────────────────────── CardputerZero (Raspberry Pi CM0) ────────────────────────┐
  │                                                                                   │
- │  zerotune (this app, C++/LVGL)          zerotune-engine.service (go-librespot)    │
+ │  zerospot (this app, C++/LVGL)          zerospot-engine.service (go-librespot)    │
  │  ┌──────────────────────────┐   HTTP    ┌──────────────────────────────────────┐  │
  │  │ Pairing / Now Playing /  │ ───────▶  │ Spotify session, decoding (Vorbis),  │  │
  │  │ Library / Search / Queue │ 127.0.0.1 │ ALSA output ─▶ ES8389 ─▶ speaker/jack│  │
@@ -40,7 +40,7 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
 ```
 
 * **Playback** is [Spotify Soloist](https://developer.spotify.com/documentation/soloist),
-  Spotify's official Linux client (`zerotune-soloist.service`). It plays through
+  Spotify's official Linux client (`zerospot-soloist.service`). It plays through
   the MIT-licensed Pulse-to-ALSA shim from
   [alsa_soloist_connect](https://github.com/foonerd/alsa_soloist_connect)
   straight into the ES8389 codec, so no PulseAudio/PipeWire is needed. Music
@@ -48,9 +48,9 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
   Connect speaker in your other Spotify apps. Soloist may not be redistributed,
   so the device downloads it from Spotify and a timer keeps it current
   (builds expire after 90 days).
-* **Sign-in, library and search** come from go-librespot (`zerotune-engine.service`),
+* **Sign-in, library and search** come from go-librespot (`zerospot-engine.service`),
   which shows up in Spotify as "Cardputer Zero (library)". Set
-  `playback=librespot` in `zerotune.conf` to let go-librespot play as well.
+  `playback=librespot` in `zerospot.conf` to let go-librespot play as well.
 * The **UI** talks to the engine's local HTTP API (`127.0.0.1:3678`) from two
   background threads, so the screen never blocks on the network.
 * Library, search and track lists come from go-librespot's internal-API
@@ -67,8 +67,8 @@ curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/instal
 
 It installs the latest build from this repository's "latest" release and
 prints a health report (engine, sound card, pairing). Add `-s -- --check`
-after `bash` to print only the report. Once installed, `zerotune-update`
-does the same (`zerotune-update --check` for the report only).
+after `bash` to print only the report. Once installed, `zerospot-update`
+does the same (`zerospot-update --check` for the report only).
 
 Or manually:
 
@@ -85,7 +85,7 @@ Or manually:
    sudo apt install curl fonts-noto-cjk   # optional: album art, CJK titles
    ```
 
-   Installing enables and starts `zerotune-engine.service`.
+   Installing enables and starts `zerospot-engine.service`.
 3. Open **ZeroSpot** from the launcher and follow the screen (next section).
    Installing also downloads Spotify Soloist from Spotify in the background.
 
@@ -96,7 +96,7 @@ shown on the Cardputer screen:
 
 1. **Sign in:** ZeroSpot shows a QR code and a short code. Scan it with your
    phone (or open **spotify.com/pair**), sign in and approve.
-2. **Soloist API key:** ZeroSpot shows a second QR code and a 6-digit PIN.
+2. **Soloist API key:** ZeroSpot shows a second QR code and a setup code.
    Scan it with a phone **on the same Wi-Fi**. The page that opens links to
    Spotify for Developers Soloist (developer.spotify.com/dashboard/soloist), where you generate your Spotify Soloist API key
    (Premium account), then you paste the key and tap **Save to Cardputer**.
@@ -110,14 +110,27 @@ helper (go-librespot) signs in too but stays hidden from the device list,
 via a small ZeroSpot patch in `packaging/engine-patches/`.
 To change the API key later, press **K** in ZeroSpot.
 
-The setup page (`zerotune-setup.service`, port 8088) only accepts a key while
-the key screen is open on the Cardputer, needs the PIN shown there (it is in
-the QR code), closes after 10 minutes, after a save or after 5 wrong PINs,
-and never logs the key. The key is stored on the device only, readable by
-root. `sudo zerotune-soloist set-key` still works for typing it in over SSH.
-The page is plain HTTP on your local network (there is no certificate a
-phone would trust for a Cardputer's address), so set it up on a Wi-Fi you
-trust.
+The setup page (`zerospot-setup.service`, port 8088) is locked down:
+
+- **Closed unless you open it on the Cardputer.** While closed, other devices
+  on the network get no answer at all (the connection is dropped unread). It
+  closes after 10 minutes, after a save, or after 5 wrong codes.
+- **A 20-character setup code** (100 random bits) is shown on the Cardputer
+  and carried in the QR code's `#` fragment, which browsers never send over
+  the network. If you type the address instead, type the code too.
+- **The key is encrypted on the phone** with that code before it is sent
+  (HMAC-SHA256 stream + HMAC tag; WebCrypto needs HTTPS, which a Cardputer on
+  a home network can't offer). Someone listening on the Wi-Fi sees neither
+  the key nor the code, and a changed or replayed request is refused.
+- Only the page's own script may run (Content-Security-Policy with its
+  SHA-256), other web pages can't post to it (JSON only), and requests must
+  use an IP address, not a host name (blocks DNS rebinding).
+- The key is stored on the device only (0600, readable by root) and is never
+  logged. `sudo zerospot-soloist set-key` still works for typing it in over SSH.
+
+What it can't stop: someone who can change traffic between your phone and the
+Cardputer (not just watch it) could swap the page itself before it runs, as
+with any plain-HTTP page. Do setup on a Wi-Fi you trust.
 
 ### Privileges
 
@@ -127,9 +140,9 @@ system user (systemd `DynamicUser`) with a read-only system and no home
 access. The helpers that restart Soloist after a new key and sign the engine
 out ask systemd to stop and start the service (`Conflicts=` / `OnSuccess=`)
 instead of running `systemctl` as root. Soloist is downloaded from Spotify's
-CDN over HTTPS into Soloist's own folder (`/var/lib/private/zerotune-soloist/bin`)
+CDN over HTTPS into Soloist's own folder (`/var/lib/private/zerospot-soloist/bin`)
 and is never run as root. Only installing the package and the optional
-`sudo zerotune-soloist set-key | update | status` commands use root.
+`sudo zerospot-soloist set-key | update | status` commands use root.
 
 To sign in again or use another account: press **K**, then **Tab** to the
 **Spotify account** page and press **Enter** twice. ZeroSpot signs out and shows
@@ -143,8 +156,8 @@ Press **L** on Now Playing. Timed lyrics follow the song, with the line being
 sung in green; **↑**/**↓** scroll (the page follows the song again after a
 few seconds, or press **P**), **←**/**→** seek 1 s and **Enter** plays / pauses. Lyrics come from [LRCLIB](https://lrclib.net),
 a free, open lyrics database, so newer or rare songs may have none. Lyrics you
-have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
-`curl`; set `lyrics=no` under `[ui]` in `zerotune.conf` to turn it off.
+have viewed are kept in `~/.cache/zerospot/lyrics` and work offline. Needs
+`curl`; set `lyrics=no` under `[ui]` in `zerospot.conf` to turn it off.
 
 ## Controls
 
@@ -200,8 +213,8 @@ returns to the text box.
 
 | File | Purpose |
 | --- | --- |
-| `/etc/zerotune/engine.yml` | Engine: device name, audio device, bitrate, search, data-saver cache. Restart with `sudo systemctl restart zerotune-engine`. |
-| `/etc/zerotune/zerotune.conf` | UI: engine address and port, album art. Per-user overrides: `~/.config/zerotune/zerotune.conf`. |
+| `/etc/zerospot/engine.yml` | Engine: device name, audio device, bitrate, search, data-saver cache. Restart with `sudo systemctl restart zerospot-engine`. |
+| `/etc/zerospot/zerospot.conf` | UI: engine address and port, album art. Per-user overrides: `~/.config/zerospot/zerospot.conf`. |
 
 Audio output defaults to `audio_device: auto`. On start, the engine
 launcher picks the CardputerZero's ES8389 codec (built-in speaker, or the
@@ -214,7 +227,7 @@ e.g. `plughw:CARD=ES8389` or `bluealsa` for Bluetooth headphones.
 Songs you play are cached on the SD card, so replaying them does not download
 them again. The cache is limited to 2 GB (about 25 hours at 160 kbps); the
 least recently played songs are dropped first. Album covers are cached in
-`~/.cache/zerotune/art`. Change the limit with `cache.size_limit` in
+`~/.cache/zerospot/art`. Change the limit with `cache.size_limit` in
 `engine.yml`, or turn the cache off with `cache.enabled: false`.
 
 This is **not offline mode**: cached songs stay encrypted, and Spotify must
@@ -224,9 +237,9 @@ true offline downloads only in its official apps.
 To free the space:
 
 ```shell
-sudo systemctl stop zerotune-engine
-sudo rm -rf /var/cache/private/zerotune/*
-sudo systemctl start zerotune-engine
+sudo systemctl stop zerospot-engine
+sudo rm -rf /var/cache/private/zerospot/*
+sudo systemctl start zerospot-engine
 ```
 
 ## Troubleshooting
@@ -234,13 +247,13 @@ sudo systemctl start zerotune-engine
 * **"Starting Spotify Soloist…" stays on screen:** after a few seconds the
   API key screen appears; enter the key from your phone. If it keeps coming
   back, the key is wrong or expired: generate a new one and press **K**.
-  Details: `sudo zerotune-soloist status`, `journalctl -u zerotune-soloist -e`.
+  Details: `sudo zerospot-soloist status`, `journalctl -u zerospot-soloist -e`.
 * **The phone can't open the setup page:** the phone must be on the same
   Wi-Fi as the Cardputer (not mobile data or a guest network). Check
-  `systemctl status zerotune-setup`.
+  `systemctl status zerospot-setup`.
 
 * **"Starting the Spotify engine…" stays on screen:**
-  `systemctl status zerotune-engine` and `journalctl -u zerotune-engine -e`.
+  `systemctl status zerospot-engine` and `journalctl -u zerospot-engine -e`.
   "go-librespot binary not found" means the package was built without the
   engine (see [Building the engine](#building-the-engine)).
 * **No sound:** check the launcher's log line `audio device …` in the journal,
@@ -267,8 +280,8 @@ tools/build-engine.sh --native   # or directly on the Cardputer (slow, needs swa
 ```
 
 It writes `third_party/go-librespot/go-librespot`. CMake bundles it into the
-package as `/usr/lib/zerotune/go-librespot`. Configure with
-`-DZEROTUNE_REQUIRE_ENGINE=ON` to make packaging fail if it is missing.
+package as `/usr/lib/zerospot/go-librespot`. Configure with
+`-DZEROSPOT_REQUIRE_ENGINE=ON` to make packaging fail if it is missing.
 
 ### Building the package
 
@@ -292,7 +305,7 @@ account:
 ```shell
 python3 tools/mock_engine.py --port 3678 &         # starts in the pairing state
 curl -X POST localhost:3678/mock/approve           # "approve" the pairing
-./build/linux-x86-64/Debug/zerotune
+./build/linux-x86-64/Debug/zerospot
 ```
 
 ### Tests
@@ -304,7 +317,7 @@ g++ -std=c++17 -Isrc/spotify tests/engine_client_test.cpp src/spotify/*.cpp -lpt
 
 # Headless UI tour: real UI code + device LVGL config, scripted keys, PNG frames
 cmake -S tests/headless -B build/headless -G Ninja && cmake --build build/headless
-./build/headless/zerotune_headless --port 3999 --out build/frames
+./build/headless/zerospot_headless --port 3999 --out build/frames
 ```
 
 ```shell
@@ -315,8 +328,8 @@ g++ -std=c++17 -Isrc/spotify tests/lyrics_test.cpp src/spotify/*.cpp -lpthread -
 
 ```shell
 # Phone setup service (API key page)
-g++ -std=c++17 -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o /tmp/zerotune-setup
-python3 tests/setup_server_test.py /tmp/zerotune-setup
+g++ -std=c++17 -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o /tmp/zerospot-setup
+python3 tests/setup_server_test.py /tmp/zerospot-setup
 ```
 
 (The headless harness expects LVGL v9.5.0 and fmt 10.1.1 checked out under
@@ -326,7 +339,7 @@ python3 tests/setup_server_test.py /tmp/zerotune-setup
 
 ```text
 src/spotify/            engine client: HTTP over POSIX sockets, JSON, models, album-art cache
-src/setup/              zerotune-setup: phone page for the Soloist API key
+src/setup/              zerospot-setup: phone page for the Soloist API key
 src/view/player/        UI: shell (title/hint bars, tabs, key routing), screens, virtual list
 packaging/              engine.yml, engine launcher (audio card detection)
 cmake/templates/        systemd units, Debian maintainer scripts
@@ -339,10 +352,10 @@ tests/                  engine client test, headless UI harness
 
 ZeroSpot: MIT (see `LICENSE`). Based on the CardputerZero application template
 by M5Stack (MIT). The bundled go-librespot engine is a separate program under
-its own license (GPL-3.0), shipped as `/usr/share/doc/zerotune/go-librespot-LICENSE`;
+its own license (GPL-3.0), shipped as `/usr/share/doc/zerospot/go-librespot-LICENSE`;
 its corresponding source is the commit recorded in `go-librespot-VERSION`
 (pinned in `tools/build-engine.sh`) at https://github.com/devgianlu/go-librespot.
 Spotify Soloist is not included: it is downloaded from Spotify on the device
 and is subject to Spotify's terms. The Soloist Pulse-to-ALSA shim is MIT
-(`/usr/share/doc/zerotune/soloist-shim-LICENSE`).
+(`/usr/share/doc/zerospot/soloist-shim-LICENSE`).
 Icon font: Phosphor (MIT), see `assets/fonts/LICENSE.txt`.

@@ -76,9 +76,9 @@ int main(int argc, char** argv) {
     }
 
     // --- Service against the mock LRCLIB ---------------------------------------------
-    const std::string cache = std::filesystem::temp_directory_path() / ("zerotune-lyrics-test-" + std::to_string(::getpid()));
+    const std::string cache = std::filesystem::temp_directory_path() / ("zerospot-lyrics-test-" + std::to_string(::getpid()));
     std::filesystem::remove_all(cache);
-    ::setenv("ZEROTUNE_LYRICS_URL", ("http://127.0.0.1:" + std::string(argv[1])).c_str(), 1);
+    ::setenv("ZEROSPOT_LYRICS_URL", ("http://127.0.0.1:" + std::string(argv[1])).c_str(), 1);
     {
         LyricsService service(cache);
         service.start();
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
         check("missing song is NotFound", c.kind == Lyrics::Kind::NotFound);
 
         // Served from the cache now, even with the server unreachable.
-        ::setenv("ZEROTUNE_LYRICS_URL", "http://127.0.0.1:1", 1);
+        ::setenv("ZEROSPOT_LYRICS_URL", "http://127.0.0.1:1", 1);
         LyricsService offline(cache);
         offline.start();
         Lyrics a2 = wait_for(offline, synced);

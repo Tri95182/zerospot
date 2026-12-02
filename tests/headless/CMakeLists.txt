@@ -9,10 +9,10 @@
 #   cmake -S tests/headless -B build/headless -G Ninja
 #   cmake --build build/headless
 #   python3 tools/mock_engine.py --port 3999 &
-#   ./build/headless/zerotune_headless --port 3999 --out build/frames
+#   ./build/headless/zerospot_headless --port 3999 --out build/frames
 
 cmake_minimum_required(VERSION 3.20)
-project(zerotune_headless LANGUAGES C CXX)
+project(zerospot_headless LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,7 @@ set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(LV_BUILD_CONF_PATH "${ROOT}/src/config/lv_conf.h" CACHE PATH "" FORCE)
 add_subdirectory("${LVGL_DIR}" lvgl EXCLUDE_FROM_ALL)
-target_compile_definitions(lvgl PUBLIC USE_DESKTOP=0 APP_USE_DRM=0 ZEROTUNE_NO_LIBJPEG=1)
+target_compile_definitions(lvgl PUBLIC USE_DESKTOP=0 APP_USE_DRM=0 ZEROSPOT_NO_LIBJPEG=1)
 target_include_directories(lvgl PUBLIC ${FREETYPE_INCLUDE_DIRS} ${PNG_INCLUDE_DIRS})
 target_link_libraries(lvgl PUBLIC Freetype::Freetype PNG::PNG Threads::Threads)
 target_compile_options(lvgl PRIVATE -w)
@@ -52,18 +52,18 @@ file(GLOB APP_SOURCES CONFIGURE_DEPENDS
     "${ROOT}/src/app/application_config.cpp"
 )
 
-add_executable(zerotune_headless main.cpp ${APP_SOURCES})
-target_include_directories(zerotune_headless PRIVATE
+add_executable(zerospot_headless main.cpp ${APP_SOURCES})
+target_include_directories(zerospot_headless PRIVATE
     "${ROOT}/src/app" "${ROOT}/src/spotify" "${ROOT}/src/view" "${ROOT}/src/view/player"
     "${ROOT}/src/view/widgets" "${ROOT}/src/viewmodel" "${ROOT}/src/model"
-    "${ROOT}/src/reactive" "${ROOT}/src/logger" "${ROOT}/src/platform")
-target_compile_definitions(zerotune_headless PRIVATE
-    APP_NAME="zerotune"
+    "${ROOT}/src/reactive" "${ROOT}/src/logger" "${ROOT}/src/platform" "${ROOT}/src/setup")
+target_compile_definitions(zerospot_headless PRIVATE
+    APP_NAME="zerospot"
     APP_CMAKE_ASSETS_ROOT=""
     APP_SOURCE_ASSETS_ROOT="${ROOT}/assets"
     APP_KEY_INPUT_DEVICE=""
     APP_FRAMEBUFFER_DEVICE="/dev/null"
     APP_DRM_DEVICE=""
     APP_DRM_CONNECTOR_ID=-1)
-target_compile_options(zerotune_headless PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
-target_link_libraries(zerotune_headless PRIVATE lvgl fmt::fmt PNG::PNG Threads::Threads)
+target_compile_options(zerospot_headless PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+target_link_libraries(zerospot_headless PRIVATE lvgl fmt::fmt PNG::PNG Threads::Threads)

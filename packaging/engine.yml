@@ -1,8 +1,8 @@
 # ZeroSpot engine configuration (go-librespot).
 #
-# Installed as /etc/zerotune/engine.yml. On every start the engine service
-# copies it into its private state directory (/var/lib/zerotune), resolving
-# `audio_device: auto`. Edit here, then: sudo systemctl restart zerotune-engine
+# Installed as /etc/zerospot/engine.yml. On every start the engine service
+# copies it into its private state directory (/var/lib/zerospot), resolving
+# `audio_device: auto`. Edit here, then: sudo systemctl restart zerospot-engine
 #
 # Full option list: https://github.com/devgianlu/go-librespot (config_schema.json)
 
@@ -16,7 +16,7 @@ log_level: info
 log_disable_timestamp: true
 
 # Sign in once with a short code at spotify.com/pair (ZeroSpot shows it as a
-# QR code). Credentials are then stored in /var/lib/zerotune/state.json.
+# QR code). Credentials are then stored in /var/lib/zerospot/state.json.
 credentials:
   type: device_auth
 zeroconf_enabled: false
@@ -58,8 +58,8 @@ normalisation_disabled: false
 # internet connection: Spotify checks each play. Least recently played songs
 # are removed when the cache is full (160 kbps is about 1.2 MB per minute,
 # so 2GB holds roughly 25 hours of music). Stored in
-# /var/cache/zerotune/go-librespot. Clear it with:
-#   sudo systemctl stop zerotune-engine && sudo rm -rf /var/cache/private/zerotune/* && sudo systemctl start zerotune-engine
+# /var/cache/zerospot/go-librespot. Clear it with:
+#   sudo systemctl stop zerospot-engine && sudo rm -rf /var/cache/private/zerospot/* && sudo systemctl start zerospot-engine
 cache:
   enabled: true
   size_limit: 2GB

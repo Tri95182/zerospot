@@ -13,7 +13,7 @@ Extra endpoints for tests:
     POST /mock/state         {"state": "pairing"|"ready"|"logging_in"}
     POST /mock/search        {"enabled": false} to answer /search with 404
     POST /mock/soloist       {"logged_in": true} link the mock Soloist
-    GET  /api/get, /api/search   mock LRCLIB lyrics (made up), for ZEROTUNE_LYRICS_URL
+    GET  /api/get, /api/search   mock LRCLIB lyrics (made up), for ZEROSPOT_LYRICS_URL
 
 With --soloist-port N it also runs a mock Spotify Soloist WebSocket API
 (developer.spotify.com/documentation/soloist/reference/websocket-api).

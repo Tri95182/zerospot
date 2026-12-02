@@ -1,7 +1,7 @@
 # ZeroSpot: install the latest build on the Cardputer and save a health report
-# next to this script (zerotune-report.txt) for Claude to read.
+# next to this script (zerospot-report.txt) for Claude to read.
 #
-#   powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\zerotune-test.ps1"
+#   powershell -ExecutionPolicy Bypass -File "$HOME\Downloads\zerospot-test.ps1"
 #   ... -CheckOnly        report only, no install
 #   ... -Target user@ip   another Cardputer
 param(
@@ -9,8 +9,8 @@ param(
     [switch]$CheckOnly
 )
 
-$report = Join-Path $PSScriptRoot "zerotune-report.txt"
-$remote = if ($CheckOnly) { "zerotune-update --check" } else { "zerotune-update" }
+$report = Join-Path $PSScriptRoot "zerospot-report.txt"
+$remote = if ($CheckOnly) { "zerospot-update --check" } else { "zerospot-update" }
 
 Write-Host "ZeroSpot: running '$remote' on $Target"
 Write-Host "(type the Cardputer password if asked; it is not saved)"

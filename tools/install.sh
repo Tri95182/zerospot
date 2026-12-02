@@ -12,11 +12,11 @@
 #   ssh -t pi@<cardputer-ip> "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash"
 #
 # Report only, without installing:  ... | bash -s -- --check
-# Once installed, the same script is available as `zerotune-update`.
+# Once installed, the same script is available as `zerospot-update`.
 set -uo pipefail
 
-REPO="${ZEROTUNE_REPO:-Tri95182/zerotune}"
-DEB_URL="${ZEROTUNE_DEB_URL:-https://github.com/${REPO}/releases/download/latest/zerotune_arm64.deb}"
+REPO="${ZEROSPOT_REPO:-Tri95182/zerotune}"
+DEB_URL="${ZEROSPOT_DEB_URL:-https://github.com/${REPO}/releases/download/latest/zerospot_arm64.deb}"
 API="http://127.0.0.1:3678"
 
 section() { printf '\n===== %s =====\n' "$*"; }
@@ -31,21 +31,21 @@ if [[ "${1:-}" != "--check" ]]; then
     trap 'rm -rf "$tmp"' EXIT
     echo "Downloading ${DEB_URL}"
     # --retry-all-errors: also retry a 404 while a new build is being published.
-    if ! curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/zerotune_arm64.deb" "$DEB_URL"; then
+    if ! curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/zerospot_arm64.deb" "$DEB_URL"; then
         echo "Download failed. Is the Cardputer online, and has a GitHub build finished?" >&2
         exit 1
     fi
-    chmod 644 "$tmp/zerotune_arm64.deb"
-    dpkg-deb -f "$tmp/zerotune_arm64.deb" Package Version
+    chmod 644 "$tmp/zerospot_arm64.deb"
+    dpkg-deb -f "$tmp/zerospot_arm64.deb" Package Version
     sudo apt-get update -qq || true
     # --reinstall: a rebuilt package must replace the installed one even if
     # apt thinks it is the same version.
-    if ! sudo apt-get install -y --reinstall --allow-downgrades "$tmp/zerotune_arm64.deb"; then
+    if ! sudo apt-get install -y --reinstall --allow-downgrades "$tmp/zerospot_arm64.deb"; then
         echo "apt install failed (see above)." >&2
         exit 1
     fi
-    sudo systemctl reset-failed zerotune-engine.service 2>/dev/null || true
-    sudo systemctl restart zerotune-engine.service || true
+    sudo systemctl reset-failed zerospot-engine.service 2>/dev/null || true
+    sudo systemctl restart zerospot-engine.service || true
     # Give the engine a moment to start and ask Spotify for a pairing code.
     sleep 8
 fi
@@ -54,42 +54,42 @@ section "System"
 uname -srm
 . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME"
 free -m | sed -n '1,2p'
-dpkg-query -W -f='${Package} ${Version}\n' zerotune curl fonts-noto-cjk 2>/dev/null
+dpkg-query -W -f='${Package} ${Version}\n' zerospot curl fonts-noto-cjk 2>/dev/null
 
 section "Engine service"
-cat /usr/share/doc/zerotune/go-librespot-VERSION 2>/dev/null
-if grep -q XDG_CONFIG_HOME /usr/lib/zerotune/zerotune-engine-launch 2>/dev/null; then
+cat /usr/share/doc/zerospot/go-librespot-VERSION 2>/dev/null
+if grep -q XDG_CONFIG_HOME /usr/lib/zerospot/zerospot-engine-launch 2>/dev/null; then
     echo "launcher: HOME fix present"
 else
     echo "launcher: OLD (HOME fix missing)"
 fi
-systemctl is-active zerotune-engine.service
-systemctl is-enabled zerotune-engine.service
-journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
-    sudo journalctl -u zerotune-engine.service -n 25 --no-pager --since "-2min"
+systemctl is-active zerospot-engine.service
+systemctl is-enabled zerospot-engine.service
+journalctl -u zerospot-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
+    sudo journalctl -u zerospot-engine.service -n 25 --no-pager --since "-2min"
 
 section "Memory (MB)"
 free -m | sed -n '1,2p'
-for unit in zerotune-engine zerotune-soloist zerotune-setup; do
+for unit in zerospot-engine zerospot-soloist zerospot-setup; do
     cur=$(systemctl show -p MemoryCurrent --value "$unit.service" 2>/dev/null)
     peak=$(systemctl show -p MemoryPeak --value "$unit.service" 2>/dev/null)
     mb() { case "$1" in ''|*[!0-9]*) echo "-";; *) echo $(( $1 / 1048576 ));; esac; }
     printf '%-18s now %4s  peak %4s\n' "$unit" "$(mb "$cur")" "$(mb "$peak")"
 done
 echo "processes (resident MB):"
-ps -eo rss=,comm= | awk '$2 ~ /zerotune|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
+ps -eo rss=,comm= | awk '$2 ~ /zerospot|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
 
 section "Phone setup page (API key)"
-systemctl is-active zerotune-setup.service zerotune-soloist-key.path 2>/dev/null || true
-sudo journalctl -u zerotune-setup.service -u zerotune-soloist-key.service -n 15 --no-pager --since "-30min" 2>/dev/null ||
-    journalctl -u zerotune-setup.service -n 15 --no-pager --since "-30min"
+systemctl is-active zerospot-setup.service zerospot-soloist-key.path 2>/dev/null || true
+sudo journalctl -u zerospot-setup.service -u zerospot-soloist-key.service -n 15 --no-pager --since "-30min" 2>/dev/null ||
+    journalctl -u zerospot-setup.service -n 15 --no-pager --since "-30min"
 
 section "Spotify Soloist (playback)"
-if command -v zerotune-soloist >/dev/null 2>&1; then
-    sudo zerotune-soloist status 2>/dev/null || zerotune-soloist status
+if command -v zerospot-soloist >/dev/null 2>&1; then
+    sudo zerospot-soloist status 2>/dev/null || zerospot-soloist status
 fi
-sudo journalctl -u zerotune-soloist.service -n 80 --no-pager --since "-15min" 2>/dev/null ||
-    journalctl -u zerotune-soloist.service -n 80 --no-pager --since "-15min"
+sudo journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min" 2>/dev/null ||
+    journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min"
 python3 - <<'PY' 2>/dev/null || echo "Soloist API: not reachable"
 import base64, json, os, socket
 s = socket.create_connection(("127.0.0.1", 9878), timeout=3)
@@ -139,12 +139,12 @@ grep -E '^N: Name=' /proc/bus/input/devices 2>/dev/null
 section "Engine API"
 root="$(curl -s -m 5 "$API/" || true)"
 echo "GET /        -> ${root:-no answer}"
-code="$(curl -s -m 5 -o /tmp/zerotune-status.json -w '%{http_code}' "$API/status" || true)"
+code="$(curl -s -m 5 -o /tmp/zerospot-status.json -w '%{http_code}' "$API/status" || true)"
 echo "GET /status  -> HTTP ${code:-none}"
 if [[ "$code" == "200" ]]; then
-    python3 - <<'PY' 2>/dev/null || head -c 600 /tmp/zerotune-status.json
+    python3 - <<'PY' 2>/dev/null || head -c 600 /tmp/zerospot-status.json
 import json
-s = json.load(open('/tmp/zerotune-status.json'))
+s = json.load(open('/tmp/zerospot-status.json'))
 t = s.get('track') or {}
 print('signed in as:', s.get('username'), '| device:', s.get('device_name'))
 print('volume:', s.get('volume'), '/', s.get('volume_steps'), '| paused:', s.get('paused'))

@@ -4,10 +4,10 @@ set -e
 if [ "$1" = "purge" ]; then
     rm -rf /var/lib/private/@PROJECT_NAME@ /var/lib/@PROJECT_NAME@ \
            /var/cache/private/@PROJECT_NAME@ /var/cache/@PROJECT_NAME@ \
-           /var/lib/private/zerotune-soloist /var/lib/zerotune-soloist \
-           /var/cache/private/zerotune-soloist /var/cache/zerotune-soloist \
-           /var/lib/private/zerotune-setup /var/lib/zerotune-setup \
-           /etc/zerotune/soloist.env
+           /var/lib/private/zerospot-soloist /var/lib/zerospot-soloist \
+           /var/cache/private/zerospot-soloist /var/cache/zerospot-soloist \
+           /var/lib/private/zerospot-setup /var/lib/zerospot-setup \
+           /etc/zerospot/soloist.env
 fi
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true

@@ -2,8 +2,8 @@
 #   sudo systemctl enable --now @PROJECT_NAME@.service
 [Unit]
 Description=@APP_DISPLAY_NAME@ user interface
-Wants=zerotune-engine.service
-After=multi-user.target zerotune-engine.service
+Wants=zerospot-engine.service
+After=multi-user.target zerospot-engine.service
 
 [Service]
 Type=simple

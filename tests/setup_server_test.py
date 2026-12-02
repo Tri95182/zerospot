@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
-"""Tests zerotune-setup end to end: python3 tests/setup_server_test.py ./zerotune-setup"""
+"""Tests zerospot-setup end to end: python3 tests/setup_server_test.py ./zerospot-setup"""
 
+import hashlib
+import hmac
 import json
+import re
+import shutil
 import os
 import socket
 import stat
@@ -14,15 +18,16 @@ import time
 import urllib.error
 import urllib.request
 
-BINARY = sys.argv[1] if len(sys.argv) > 1 else "./zerotune-setup"
+BINARY = sys.argv[1] if len(sys.argv) > 1 else "./zerospot-setup"
 PORT = 18088
 KEY = "abcDEF123-_.~ghiJKL456mnoPQR789"
 
 
-def call(method, path, body=None, host="127.0.0.1"):
+def call(method, path, body=None, host="127.0.0.1", headers=None):
     data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(f"http://{host}:{PORT}{path}", data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+    hdrs = {"Content-Type": "application/json"}
+    hdrs.update(headers or {})
+    req = urllib.request.Request(f"http://{host}:{PORT}{path}", data=data, method=method, headers=hdrs)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             raw = resp.read()
@@ -57,9 +62,28 @@ def check(name, condition):
         failures += 1
 
 
+# Reference implementation of the page's encryption (Python's hashlib/hmac).
+def h(key, msg):
+    return hmac.new(key, msg, hashlib.sha256).digest()
+
+
+def seal(code, text, nonce=None):
+    nonce = nonce if nonce is not None else os.urandom(16)
+    c = code.encode()
+    k_enc, k_mac = h(c, b"zerospot-setup-v1 enc"), h(c, b"zerospot-setup-v1 mac")
+    pt = text.encode()
+    ct = bytearray()
+    for i in range(0, len(pt), 32):
+        ks = h(k_enc, nonce + (i // 32).to_bytes(4, "big"))
+        ct += bytes(a ^ b for a, b in zip(pt[i:i + 32], ks))
+    tag = h(k_mac, b"v1" + nonce + bytes(ct))
+    return {"nonce": nonce.hex(), "ct": bytes(ct).hex(), "tag": tag.hex()}
+
+
 with tempfile.TemporaryDirectory() as state:
     proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--window", "3"],
                             stderr=subprocess.PIPE, text=True)
+    code = "0000000000"
     try:
         for _ in range(50):
             try:
@@ -69,29 +93,59 @@ with tempfile.TemporaryDirectory() as state:
                 time.sleep(0.1)
         key_file = os.path.join(state, "soloist.env")
 
-        status, page = call("GET", "/")
-        check("page served", status == 200 and b"ZeroSpot setup" in page)
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            page = resp.read().decode()
+            csp = resp.headers.get("Content-Security-Policy", "")
+        check("page served", "ZeroSpot setup" in page)
+        script = re.search(r"<script>(.*)</script>", page, re.S).group(1)
+        want = "'sha256-" + __import__("base64").b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'"
+        check("CSP allows only the page's script (hash)", want in csp and "unsafe-inline'; connect" not in csp.split("style-src")[0])
 
-        status, body = call("POST", "/api/key", {"pin": "000000", "key": KEY})
+        # The page's JavaScript encrypts exactly like the reference.
+        node = shutil.which("node")
+        if node:
+            crypto = script.split("/*crypto-begin*/")[1].split("/*crypto-end*/")[0]
+            nonce = bytes(range(16))
+            text = KEY + "é" * 20  # > 32 bytes, multi-byte UTF-8
+            js = crypto + "\nconsole.log(JSON.stringify(seal(%s,%s,%s)));" % (
+                json.dumps("abcde-fghjk mnpqr stvwx"), json.dumps(text), json.dumps(list(nonce)))
+            out = subprocess.run([node, "-e", js], capture_output=True, text=True, timeout=20)
+            check("page crypto matches Python (SHA-256/HMAC/stream/tag)",
+                  out.returncode == 0 and json.loads(out.stdout) == seal("ABCDEFGHJKMNPQRSTVWX", text, nonce))
+        else:
+            print("skip page crypto check (no node)")
+
+        status, body = call("POST", "/api/key", seal("0" * 20, KEY))
         check("closed by default", status == 403 and "closed" in body["error"])
 
         status, info = call("POST", "/local/open")
-        pin = info.get("pin", "")
-        check("open gives a 6-digit pin", status == 200 and info["open"] and len(pin) == 6 and pin.isdigit())
+        code = info.get("code", "")
+        check("open gives a 20-character code",
+              status == 200 and info["open"] and re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{20}", code) is not None)
+        check("QR URL carries the code in the fragment", info.get("url", "").endswith("/#c=" + code) or not info.get("url"))
         check("info reports no key yet", info["key_file"] is False)
+        status, info2 = call("POST", "/local/open")
+        check("reopening keeps the code", info2.get("code") == code)
 
-        wrong = "%06d" % ((int(pin) + 1) % 1000000)
-        status, body = call("POST", "/api/key", {"pin": wrong, "key": KEY})
-        check("wrong pin rejected", status == 403 and body.get("pin_needed") is True)
+        wrong = ("1" if code[0] != "1" else "2") + code[1:]
+        status, body = call("POST", "/api/key", seal(wrong, KEY))
+        check("wrong code rejected", status == 403 and body.get("code_needed") is True)
 
-        status, body = call("POST", "/api/key", {"pin": pin, "key": "short"})
+        sealed = seal(code, KEY)
+        tampered = dict(sealed, ct=("00" if sealed["ct"][:2] != "00" else "11") + sealed["ct"][2:])
+        status, body = call("POST", "/api/key", tampered)
+        check("changed ciphertext rejected", status == 403)
+        status, body = call("POST", "/api/key", {"pin": "123456", "key": KEY})
+        check("old plain-text form rejected", status == 400)
+        status, body = call("POST", "/api/key", seal(code, "short"))
         check("short key rejected", status == 400 and "characters" in body["error"])
-        status, body = call("POST", "/api/key", {"pin": pin, "key": "abc def ghi jkl mno pqr"})
+        status, body = call("POST", "/api/key", seal(code, "abc def ghi jkl mno pqr"))
         check("key with spaces rejected", status == 400)
-        status, body = call("POST", "/api/key", {"pin": pin, "key": 'abc"def$ghijklmnopqrstu'})
+        status, body = call("POST", "/api/key", seal(code, 'abc"def$ghijklmnopqrstu'))
         check("key with quotes rejected", status == 400)
 
-        status, body = call("POST", "/api/key", {"pin": pin, "key": "  " + KEY + "\n"})
+        status, body = call("POST", "/api/key", seal(code, "  " + KEY + "\n"))
         check("good key saved", status == 200 and body.get("ok") is True)
         with open(key_file) as f:
             content = f.read()
@@ -100,20 +154,20 @@ with tempfile.TemporaryDirectory() as state:
 
         status, info = call("GET", "/local/info")
         check("closed after save", info["open"] is False and info["saved"] == 1 and info["key_file"] is True)
-        check("no pin when closed", "pin" not in info)
+        check("no code when closed", "code" not in info)
 
-        status, body = call("POST", "/api/key", {"pin": pin, "key": KEY})
-        check("old pin unusable after save", status == 403)
+        status, body = call("POST", "/api/key", sealed)
+        check("replay after save refused", status == 403)
 
-        # Lockout after 5 wrong PINs.
+        # Lockout after 5 wrong codes.
         status, info = call("POST", "/local/open")
-        pin = info["pin"]
-        wrong = "%06d" % ((int(pin) + 7) % 1000000)
+        code = info["code"]
+        wrong = ("1" if code[0] != "1" else "2") + code[1:]
         for _ in range(5):
-            status, body = call("POST", "/api/key", {"pin": wrong, "key": KEY})
-        check("locked after 5 wrong pins", status == 403 and "Too many" in body["error"])
-        status, body = call("POST", "/api/key", {"pin": pin, "key": KEY})
-        check("right pin unusable after lockout", status == 403)
+            status, body = call("POST", "/api/key", seal(wrong, KEY))
+        check("locked after 5 wrong codes", status == 403 and "Too many" in body["error"])
+        status, body = call("POST", "/api/key", seal(code, KEY))
+        check("right code unusable after lockout", status == 403)
 
         # Window timeout (3 s in this test).
         status, info = call("POST", "/local/open")
@@ -131,19 +185,26 @@ with tempfile.TemporaryDirectory() as state:
         status, body = call("GET", "/local/relogin")
         check("relogin needs POST", status == 404)
 
-        status, body = call("POST", "/api/key", {"pin": "1", "key": "x" * 5000})
+        status, body = call("POST", "/api/key", {"ct": "x" * 5000})
         check("oversized body rejected", status == 413)
 
+        status, body = call("GET", "/", headers={"Host": "evil.example.com"})
+        check("other host names refused (DNS rebinding)", status == 400)
+        status, body = call("GET", "/local/info", headers={"Host": "localhost:%d" % PORT})
+        check("localhost host name accepted", status == 200)
+
         # A form post from another web page (text/plain, no preflight) is refused.
+        call("POST", "/local/open")
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/key", method="POST",
-                                     data=json.dumps({"pin": "000000", "key": KEY}).encode(),
+                                     data=json.dumps(seal(code, KEY)).encode(),
                                      headers={"Content-Type": "text/plain"})
         try:
             urllib.request.urlopen(req, timeout=5)
-            code = 200
+            got = 200
         except urllib.error.HTTPError as err:
-            code = err.code
-        check("non-JSON post rejected", code == 400)
+            got = err.code
+        check("non-JSON post rejected", got == 400)
+        call("POST", "/local/close")
 
         # A client trickling a byte a second can't hold the server forever.
         def trickle():
@@ -161,7 +222,7 @@ with tempfile.TemporaryDirectory() as state:
         time.sleep(0.5)
         started = time.time()
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/state", timeout=20) as resp:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/local/info", timeout=20) as resp:
                 served = resp.status == 200
         except OSError:
             served = False
@@ -170,18 +231,27 @@ with tempfile.TemporaryDirectory() as state:
 
         ip = lan_ip()
         if ip:
+            try:
+                status, body = call("GET", "/", host=ip)
+            except OSError:
+                status = None
+            check("other devices get nothing while setup is closed", status is None)
+            call("POST", "/local/open")
+            status, body = call("GET", "/", host=ip)
+            check("other devices get the page while setup is open", status == 200)
             status, body = call("POST", "/local/open", host=ip)
             check("local endpoints refuse non-loopback peers", status == 403)
             status, body = call("POST", "/local/relogin", host=ip)
             check("relogin refuses non-loopback peers", status == 403)
+            call("POST", "/local/close")
         else:
-            print("skip non-loopback check (no LAN address)")
+            print("skip non-loopback checks (no LAN address)")
     finally:
         proc.terminate()
         _, log = proc.communicate(timeout=5)
 
     check("log never contains the key", KEY not in log)
-    check("log never contains a pin", pin not in log)
+    check("log never contains a code", code not in log)
 
 print("all passed" if failures == 0 else f"{failures} failed")
 sys.exit(1 if failures else 0)

@@ -116,7 +116,7 @@
  * to the 84 px thumbnail and the 170 px full-screen cover. (TJPGD decodes in
  * tiles, which LVGL can't scale: only the top-left corner showed.) The
  * headless test build has no libjpeg headers for the host and keeps TJPGD. */
-#ifndef ZEROTUNE_NO_LIBJPEG
+#ifndef ZEROSPOT_NO_LIBJPEG
 #define LV_USE_LIBJPEG_TURBO               1
 #define LV_USE_TJPGD                       0
 #else

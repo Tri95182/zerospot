@@ -7,14 +7,14 @@ After=network-online.target
 [Service]
 Type=simple
 # Closed until the setup screen on the Cardputer opens it; a phone then
-# needs the PIN shown there. Writes the key to the state directory, which
-# zerotune-soloist-key.path watches.
-ExecStart=/usr/lib/@PROJECT_NAME@/zerotune-setup --port 8088
+# needs the setup code shown there (in the QR code). Writes the key to the state directory, which
+# zerospot-soloist-key.path watches.
+ExecStart=/usr/lib/@PROJECT_NAME@/zerospot-setup --port 8088
 Restart=on-failure
 RestartSec=3
 
 DynamicUser=yes
-StateDirectory=zerotune-setup
+StateDirectory=zerospot-setup
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes

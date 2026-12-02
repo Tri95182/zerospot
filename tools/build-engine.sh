@@ -64,7 +64,7 @@ git -C "${SHIM_SRC}" fetch -q --depth 1 origin "${SHIM_COMMIT}"
 git -C "${SHIM_SRC}" checkout -q --force FETCH_HEAD
 
 # Build + dependency scan, run inside the container (or on the device).
-cat > "${SRC}/.zerotune-build.sh" <<'BUILD'
+cat > "${SRC}/.zerospot-build.sh" <<'BUILD'
 #!/bin/bash
 set -euo pipefail
 export GOTOOLCHAIN=auto GOFLAGS=-buildvcs=false CGO_ENABLED=1
@@ -95,7 +95,7 @@ if [[ -d /shim/shim ]]; then
     echo "shim exports $(nm -D shim-out/libpulse.so.0 | grep -c ' T pa_') pa_* functions"
 fi
 BUILD
-chmod +x "${SRC}/.zerotune-build.sh"
+chmod +x "${SRC}/.zerospot-build.sh"
 
 if [[ "${MODE}" == "container" ]]; then
     command -v docker >/dev/null || { echo "docker is required (or use --native on the device)" >&2; exit 1; }
@@ -110,7 +110,7 @@ if [[ "${MODE}" == "container" ]]; then
             apt-get install -y -qq --no-install-recommends \
                 golang-go gcc libc6-dev pkg-config ca-certificates cmake make binutils \
                 libasound2-dev libflac-dev libmpg123-dev libogg-dev libvorbis-dev >/dev/null
-            ./.zerotune-build.sh
+            ./.zerospot-build.sh
             chown -R "$HOST_UID:$HOST_GID" /src'
 else
     # On the Cardputer (Debian trixie arm64). Needs ~1 GB of RAM+swap:
@@ -119,7 +119,7 @@ else
     # go.mod asks for Go 1.25; GOTOOLCHAIN=auto downloads it when needed.
     command -v go >/dev/null || { echo "go is required: sudo apt install golang-go" >&2; exit 1; }
     log "Building natively (this takes a while on the CM0)"
-    (cd "${SRC}" && ./.zerotune-build.sh)
+    (cd "${SRC}" && ./.zerospot-build.sh)
 fi
 BIN="${SRC}/go-librespot"
 

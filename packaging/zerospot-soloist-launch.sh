@@ -2,28 +2,28 @@
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Starts Spotify Soloist for ZeroSpot (zerotune-soloist.service), playing
+# Starts Spotify Soloist for ZeroSpot (zerospot-soloist.service), playing
 # through the bundled Pulse-to-ALSA shim straight into the sound card.
 #   --check   exit 0 if Soloist can start (binary + API key), else explain.
 set -eu
 
-STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerotune-soloist}"
-BIN="${ZEROTUNE_SOLOIST_BIN:-$STATE_DIR/bin/soloist}"
-SHIM="${ZEROTUNE_SOLOIST_SHIM:-/usr/lib/zerotune/soloist-shim/libpulse.so.0}"
-CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerotune-soloist}"
-CARDS="${ZEROTUNE_ASOUND_CARDS:-/proc/asound/cards}"
+STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot-soloist}"
+BIN="${ZEROSPOT_SOLOIST_BIN:-$STATE_DIR/bin/soloist}"
+SHIM="${ZEROSPOT_SOLOIST_SHIM:-/usr/lib/zerospot/soloist-shim/libpulse.so.0}"
+CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerospot-soloist}"
+CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"
 WS_PORT="${SOLOIST_WS_PORT:-9878}"
 
 if [ ! -x "$BIN" ]; then
-    echo "zerotune-soloist: Soloist is not downloaded yet; run: sudo zerotune-soloist update" >&2
+    echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
     exit 1
 fi
 if [ -z "${API_KEY:-}" ]; then
-    echo "zerotune-soloist: no API key yet; add it from a phone (scan the QR code on the Cardputer)" >&2
+    echo "zerospot-soloist: no API key yet; add it from a phone (scan the QR code on the Cardputer)" >&2
     exit 1
 fi
 if [ ! -f "$SHIM" ]; then
-    echo "zerotune-soloist: ALSA shim missing at $SHIM (broken package?)" >&2
+    echo "zerospot-soloist: ALSA shim missing at $SHIM (broken package?)" >&2
     exit 1
 fi
 [ "${1:-}" = "--check" ] && exit 0
@@ -47,7 +47,7 @@ mkdir -p "$STATE_DIR/data" "$CACHE_DIR"
 # Stale crash-reporter locks from an unclean exit block the next start.
 rm -f "$STATE_DIR"/data/crashpad/pending/*.lock 2>/dev/null || true
 
-echo "zerotune-soloist: $("$BIN" --version 2>/dev/null | head -n 1), device ${DEVICE_NAME:-Cardputer Zero}, audio $device"
+echo "zerospot-soloist: $("$BIN" --version 2>/dev/null | head -n 1), device ${DEVICE_NAME:-Cardputer Zero}, audio $device"
 
 # The key must be passed as an argument; drop it from the environment. The
 # shim (preloaded) overwrites it in /proc/PID/cmdline after two seconds.

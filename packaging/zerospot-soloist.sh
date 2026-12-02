@@ -2,33 +2,33 @@
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# zerotune-soloist: manage Spotify Soloist for ZeroSpot.
-#   sudo zerotune-soloist set-key   store your Soloist API key (asked for, not echoed)
-#   sudo zerotune-soloist update    download the newest Soloist build from Spotify
-#   sudo zerotune-soloist status    show what is installed and running
+# zerospot-soloist: manage Spotify Soloist for ZeroSpot.
+#   sudo zerospot-soloist set-key   store your Soloist API key (asked for, not echoed)
+#   sudo zerospot-soloist update    download the newest Soloist build from Spotify
+#   sudo zerospot-soloist status    show what is installed and running
 #
 # Soloist is downloaded from Spotify on this device (its license does not
 # allow redistributing it). Builds expire after 90 days; a timer updates it.
-# The download runs as Soloist's own unprivileged user (zerotune-soloist-
-# update.service runs `zerotune-soloist fetch`), never as root.
+# The download runs as Soloist's own unprivileged user (zerospot-soloist-
+# update.service runs `zerospot-soloist fetch`), never as root.
 set -eu
 
-ENV_FILE="${ZEROTUNE_SOLOIST_ENV:-/etc/zerotune/soloist.env}"
-# Key saved from the phone setup page (zerotune-setup.service); it wins over ENV_FILE.
-PHONE_KEY="${ZEROTUNE_PHONE_KEY:-/var/lib/private/zerotune-setup/soloist.env}"
+ENV_FILE="${ZEROSPOT_SOLOIST_ENV:-/etc/zerospot/soloist.env}"
+# Key saved from the phone setup page (zerospot-setup.service); it wins over ENV_FILE.
+PHONE_KEY="${ZEROSPOT_PHONE_KEY:-/var/lib/private/zerospot-setup/soloist.env}"
 # Soloist's state folder as root sees it (/var/lib/private/...), or as the
 # service sees it ($STATE_DIRECTORY, inside the update unit).
 if [ -n "${STATE_DIRECTORY:-}" ]; then
-    DIR="${ZEROTUNE_SOLOIST_DIR:-$STATE_DIRECTORY/bin}"
+    DIR="${ZEROSPOT_SOLOIST_DIR:-$STATE_DIRECTORY/bin}"
 else
-    DIR="${ZEROTUNE_SOLOIST_DIR:-/var/lib/private/zerotune-soloist/bin}"
+    DIR="${ZEROSPOT_SOLOIST_DIR:-/var/lib/private/zerospot-soloist/bin}"
 fi
 BIN="$DIR/soloist"
 CDN="${SOLOIST_CDN:-https://soloist-builds.spotifycdn.com}"
 
 need_root() {
     if [ "$(id -u)" != 0 ]; then
-        echo "Run with sudo: sudo zerotune-soloist $1" >&2
+        echo "Run with sudo: sudo zerospot-soloist $1" >&2
         exit 1
     fi
 }
@@ -44,7 +44,7 @@ set_env() { # set_env KEY VALUE: replace or add KEY=VALUE in ENV_FILE
 case "${1:-status}" in
 set-key)
     need_root set-key
-    mkdir -p /etc/zerotune
+    mkdir -p /etc/zerospot
     # Only asked for, never taken as an argument (that would show up in the
     # process list and the shell history).
     key=""
@@ -84,26 +84,26 @@ set-key)
     rm -f "$PHONE_KEY"
     echo "Saved to $ENV_FILE."
     [ -x "$BIN" ] || "$0" update || true
-    systemctl reset-failed zerotune-soloist.service 2>/dev/null || true
-    systemctl restart zerotune-soloist.service
+    systemctl reset-failed zerospot-soloist.service 2>/dev/null || true
+    systemctl restart zerospot-soloist.service
     echo "Soloist restarted. Now open Spotify on a phone on the same Wi-Fi, tap the"
     echo "devices icon and pick \"$(sed -n 's/^DEVICE_NAME=//p' "$ENV_FILE" | head -n 1)\" once to link your account."
     ;;
 update)
     need_root update
     # systemd runs the download as Soloist's unprivileged user; this waits for it.
-    if systemctl start zerotune-soloist-update.service; then
+    if systemctl start zerospot-soloist-update.service; then
         "$0" status | head -n 1
     else
-        journalctl -u zerotune-soloist-update.service -n 15 --no-pager >&2 || true
+        journalctl -u zerospot-soloist-update.service -n 15 --no-pager >&2 || true
         exit 1
     fi
     ;;
 fetch)
-    # Internal: run by zerotune-soloist-update.service. Never as root: the
+    # Internal: run by zerospot-soloist-update.service. Never as root: the
     # downloaded binary is test-run here.
     if [ "$(id -u)" = 0 ]; then
-        echo "Not as root. Use: sudo zerotune-soloist update" >&2
+        echo "Not as root. Use: sudo zerospot-soloist update" >&2
         exit 1
     fi
     case "$(dpkg --print-architecture)" in
@@ -137,7 +137,7 @@ fetch)
     install -m 700 "$new" "$BIN.new"
     touch -r "$tmp/soloist.tar.gz" "$BIN.new"
     printf '%s\n' "$version" > "$DIR/VERSION"
-    # Moving it into place wakes zerotune-soloist-installed.path, which starts
+    # Moving it into place wakes zerospot-soloist-installed.path, which starts
     # Soloist if it isn't running; a running Soloist picks it up on its next start.
     mv "$BIN.new" "$BIN"
     echo "Installed $version"
@@ -150,7 +150,7 @@ status)
     elif [ -f "$BIN" ]; then
         echo "soloist:  $(cat "$DIR/VERSION" 2>/dev/null || echo unknown version) ($(date -r "$BIN" '+built %Y-%m-%d'))"
     else
-        echo "soloist:  not downloaded (sudo zerotune-soloist update)"
+        echo "soloist:  not downloaded (sudo zerospot-soloist update)"
     fi
     if [ "$(id -u)" = 0 ]; then
         if grep -q '^API_KEY=.' "$PHONE_KEY" 2>/dev/null; then echo "api key:  set (from the phone setup page)"
@@ -159,9 +159,9 @@ status)
     else
         echo "api key:  run with sudo to check the key"
     fi
-    echo "service:  $(systemctl is-active zerotune-soloist.service 2>/dev/null || true)"
-    echo "updates:  $(systemctl is-active zerotune-soloist-update.timer 2>/dev/null || true)"
-    echo "setup:    $(systemctl is-active zerotune-setup.service 2>/dev/null || true) (phone setup page, port 8088)"
+    echo "service:  $(systemctl is-active zerospot-soloist.service 2>/dev/null || true)"
+    echo "updates:  $(systemctl is-active zerospot-soloist-update.timer 2>/dev/null || true)"
+    echo "setup:    $(systemctl is-active zerospot-setup.service 2>/dev/null || true) (phone setup page, port 8088)"
     ;;
 *)
     sed -n '4,8p' "$0"

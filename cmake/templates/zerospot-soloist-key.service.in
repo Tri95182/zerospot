@@ -3,9 +3,9 @@ Description=Restart Spotify Soloist with the API key saved from the phone
 # No root needed: starting this unit makes systemd stop Soloist (Conflicts,
 # ordered so the stop finishes first); when it is done systemd starts Soloist
 # again (OnSuccess), which reads the new key file.
-Conflicts=zerotune-soloist.service
-After=zerotune-soloist.service
-OnSuccess=zerotune-soloist.service
+Conflicts=zerospot-soloist.service
+After=zerospot-soloist.service
+OnSuccess=zerospot-soloist.service
 
 [Service]
 Type=oneshot

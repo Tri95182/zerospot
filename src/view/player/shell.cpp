@@ -62,7 +62,7 @@ std::string hints_hidden_marker() {
     std::string dir = config && config[0] == '/' ? std::string(config)
                       : home && home[0] == '/'   ? std::string(home) + "/.config"
                                                  : std::string();
-    return dir.empty() ? std::string() : dir + "/zerotune/hide-key-bar";
+    return dir.empty() ? std::string() : dir + "/zerospot/hide-key-bar";
 }
 } // namespace
 

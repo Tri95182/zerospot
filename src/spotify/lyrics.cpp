@@ -189,18 +189,18 @@ int current_line(const std::vector<LyricLine>& lines, int64_t position_ms) {
 
 std::string LyricsService::default_cache_dir() {
     if (const char* cache = std::getenv("XDG_CACHE_HOME")) {
-        if (cache[0] == '/') return std::string(cache) + "/zerotune/lyrics";
+        if (cache[0] == '/') return std::string(cache) + "/zerospot/lyrics";
     }
     if (const char* home = std::getenv("HOME")) {
-        if (home[0] == '/') return std::string(home) + "/.cache/zerotune/lyrics";
+        if (home[0] == '/') return std::string(home) + "/.cache/zerospot/lyrics";
     }
-    return "/tmp/zerotune-lyrics-" + std::to_string(::getuid());
+    return "/tmp/zerospot-lyrics-" + std::to_string(::getuid());
 }
 
 LyricsService::LyricsService(std::string cache_dir) : dir_(std::move(cache_dir)) {
     base_url_ = "https://lrclib.net";
     // Tests point this at a local mock (plain HTTP allowed only then).
-    if (const char* url = std::getenv("ZEROTUNE_LYRICS_URL")) {
+    if (const char* url = std::getenv("ZEROSPOT_LYRICS_URL")) {
         if (url[0]) {
             base_url_ = url;
             allow_http_ = true;
@@ -217,7 +217,7 @@ void LyricsService::start() {
     available_ = find_in_path("curl");
     if (!available_) return;
     if (!ensure_private_dir(dir_)) {
-        dir_ = "/tmp/zerotune-lyrics-" + std::to_string(::geteuid());
+        dir_ = "/tmp/zerospot-lyrics-" + std::to_string(::geteuid());
         if (!ensure_private_dir(dir_)) { // someone else's folder: no lyrics
             available_ = false;
             return;
@@ -413,7 +413,7 @@ void LyricsService::prune() const {
 int LyricsService::http_get(const std::string& url, std::string& body) const {
     body.clear();
     if (url.find_first_of(" \n\r\t") != std::string::npos) return 0;
-    char tmpl[] = "/tmp/zerotune-lyrics-XXXXXX";
+    char tmpl[] = "/tmp/zerospot-lyrics-XXXXXX";
     const int fd = ::mkstemp(tmpl);
     if (fd < 0) return 0;
     ::close(fd);

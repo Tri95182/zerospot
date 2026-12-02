@@ -194,7 +194,7 @@ private:
             if (!page.ok()) {
                 list_->set_items({});
                 list_->set_message(page.http_status == 404
-                                       ? "Search is turned off in the engine.\nSet search.enabled: true in /etc/zerotune/engine.yml"
+                                       ? "Search is turned off in the engine.\nSet search.enabled: true in /etc/zerospot/engine.yml"
                                        : page.error,
                                    true);
                 set_editing(true); // nothing to browse: back to the text box

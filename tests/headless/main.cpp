@@ -13,6 +13,7 @@
 #include "lyrics.h"
 #include "soloist_client.h"
 #include "linux_input.h"
+#include "sha256.h"
 #include "shell.h"
 #include "theme.h"
 #include "ui_context.h"
@@ -195,11 +196,11 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(out_dir + "/backlight");
     if (std::FILE* f = std::fopen((out_dir + "/backlight/max_brightness").c_str(), "w")) { std::fputs("100", f); std::fclose(f); }
     if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "w")) { std::fputs("50", f); std::fclose(f); }
-    ::setenv("ZEROTUNE_BACKLIGHT_DIR", (out_dir + "/backlight").c_str(), 1);
+    ::setenv("ZEROSPOT_BACKLIGHT_DIR", (out_dir + "/backlight").c_str(), 1);
     // Key-bar preference goes to the output dir, not the real ~/.config.
     ::setenv("XDG_CONFIG_HOME", (out_dir + "/config").c_str(), 1);
     // Lyrics from the mock LRCLIB in mock_engine.py (made-up lyrics).
-    ::setenv("ZEROTUNE_LYRICS_URL", ("http://127.0.0.1:" + std::to_string(port)).c_str(), 1);
+    ::setenv("ZEROSPOT_LYRICS_URL", ("http://127.0.0.1:" + std::to_string(port)).c_str(), 1);
     std::filesystem::remove_all(out_dir + "/lyrics");
     spotify::LyricsService lyrics(out_dir + "/lyrics");
     lyrics.start();
@@ -583,21 +584,47 @@ int main(int argc, char** argv) {
         shot("p_on_playlist_opens");
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
-        // appears; a "phone" then posts the key with the PIN from the panel.
+        // appears; a "phone" then posts the key, encrypted with the setup code.
         mock_post(port, "/mock/approve", "{}");
         run_for(2500);
         shot("setup_starting");
-        run_for(8000);
+        run_for(3000);
+        shell.switch_tab(player::Tab::Library);
+        press('k'); // K on Your Library opens the Soloist key page
+        run_for(1500);
         shot("setup_key_qr");
         spotify::HttpClient setup("127.0.0.1", static_cast<uint16_t>(setup_port));
         const auto info = spotify::json::parse(setup.get("/local/info").body);
-        const std::string pin = info["pin"].str();
-        std::printf("setup window open=%d pin_len=%zu url_set=%d\n", info["open"].boolean() ? 1 : 0, pin.size(),
+        const std::string code = info["code"].str();
+        std::printf("setup window open=%d code_len=%zu url_set=%d\n", info["open"].boolean() ? 1 : 0, code.size(),
                     info["url"].str().empty() ? 0 : 1);
-        auto wrong = setup.post("/api/key", "{\"pin\":\"000000\",\"key\":\"abcdefghijklmnopqrstuvwxyz012345\"}");
-        std::printf("wrong pin -> %d\n", wrong.status);
-        auto saved = setup.post("/api/key", "{\"pin\":\"" + pin + "\",\"key\":\"abcdefghijklmnopqrstuvwxyz012345\"}");
-        std::printf("right pin -> %d\n", saved.status);
+        // What the phone page does (see kScript in setup_server.cpp).
+        auto seal = [](const std::string& c, const std::string& text) {
+            using setup_crypto::hmac_sha256;
+            using setup_crypto::to_string;
+            const std::string nonce = "0123456789abcdef";
+            const std::string k_enc = to_string(hmac_sha256(c, "zerospot-setup-v1 enc"));
+            const std::string k_mac = to_string(hmac_sha256(c, "zerospot-setup-v1 mac"));
+            std::string ct;
+            for (size_t i = 0; i * 32 < text.size(); ++i) {
+                const std::string counter{'\0', '\0', '\0', static_cast<char>(i)};
+                const auto ks = hmac_sha256(k_enc, nonce + counter);
+                for (size_t j = 0; j < 32 && i * 32 + j < text.size(); ++j) ct += static_cast<char>(text[i * 32 + j] ^ ks[j]);
+            }
+            auto hex = [](const std::string& b) {
+                std::string out;
+                char two[3];
+                for (unsigned char ch : b) { std::snprintf(two, sizeof two, "%02x", ch); out += two; }
+                return out;
+            };
+            return "{\"nonce\":\"" + hex(nonce) + "\",\"ct\":\"" + hex(ct) + "\",\"tag\":\"" +
+                   hex(to_string(hmac_sha256(k_mac, "v1" + nonce + ct))) + "\"}";
+        };
+        const std::string key = "abcdefghijklmnopqrstuvwxyz012345";
+        auto wrong = setup.post("/api/key", seal("00000000000000000000", key));
+        std::printf("wrong code -> %d\n", wrong.status);
+        auto saved = setup.post("/api/key", seal(code, key));
+        std::printf("right code -> %d\n", saved.status);
         run_for(2600);
         shot("setup_saved");
     } else if (scenario == "edge") {

@@ -1,6 +1,6 @@
 {
   "app_name": "ZeroSpot",
-  "package_name": "zerotune",
+  "package_name": "zerospot",
   "version": "1.0.0",
   "description": "Spotify player for CardputerZero",
   "store": {
@@ -15,7 +15,7 @@
       "screenshot/search.png",
       "screenshot/pairing.png"
     ],
-    "icon": "assets/images/zerotune_256.png",
+    "icon": "assets/images/zerospot_256.png",
     "license": "MIT",
     "source_repo": "https://github.com/Tri95182/zerotune",
     "author": {

@@ -14,10 +14,10 @@ index 6c91ee6..cfccbe4 100644
  	l.ctx, l.cancel = context.WithCancel(context.Background())
  
  	l.put = func(ctx context.Context, spotConnId string, reason connectpb.PutStateReason, body []byte) (*connectpb.Cluster, error) {
-+		// ZeroTune: with playback through Spotify Soloist this daemon only
++		// ZeroSpot: with playback through Spotify Soloist this daemon only
 +		// serves sign-in, library and search, so it must not show up as a
 +		// second "Cardputer Zero" device in Spotify's device list.
-+		if os.Getenv("ZEROTUNE_HIDE_CONNECT_DEVICE") == "1" {
++		if os.Getenv("ZEROSPOT_HIDE_CONNECT_DEVICE") == "1" {
 +			return nil, nil
 +		}
  		if reason == connectpb.PutStateReason_BECAME_INACTIVE {

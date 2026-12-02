@@ -70,15 +70,15 @@ std::string ArtCache::default_cache_dir() {
     // Persistent, so covers are not downloaded again after every reboot.
     if (const char* cache = std::getenv("XDG_CACHE_HOME")) {
         if (cache[0] == '/') {
-            return std::string(cache) + "/zerotune/art";
+            return std::string(cache) + "/zerospot/art";
         }
     }
     if (const char* home = std::getenv("HOME")) {
         if (home[0] == '/') {
-            return std::string(home) + "/.cache/zerotune/art";
+            return std::string(home) + "/.cache/zerospot/art";
         }
     }
-    return "/tmp/zerotune-art-" + std::to_string(::getuid());
+    return "/tmp/zerospot-art-" + std::to_string(::getuid());
 }
 
 ArtCache::ArtCache(std::string cache_dir) : dir_(std::move(cache_dir)) {}
@@ -94,7 +94,7 @@ void ArtCache::start() {
         return;
     }
     if (!ensure_private_dir(dir_)) {
-        dir_ = "/tmp/zerotune-art-" + std::to_string(::geteuid());
+        dir_ = "/tmp/zerospot-art-" + std::to_string(::geteuid());
         if (!ensure_private_dir(dir_)) { // someone else's folder: no art cache
             available_ = false;
             return;

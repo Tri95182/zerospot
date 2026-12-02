@@ -49,7 +49,7 @@
 #endif
 
 #ifndef APP_CONFIG_FILE
-#define APP_CONFIG_FILE "zerotune.conf"
+#define APP_CONFIG_FILE "zerospot.conf"
 #endif
 
 namespace app {
@@ -69,13 +69,13 @@ std::string writable_config_path() {
     if (const char* xdg_config_home = std::getenv("XDG_CONFIG_HOME")) {
         const std::filesystem::path root(xdg_config_home);
         if (!root.empty() && root.is_absolute()) {
-            return (root / "zerotune" / "zerotune.conf").string();
+            return (root / "zerospot" / "zerospot.conf").string();
         }
     }
     if (const char* home = std::getenv("HOME")) {
         const std::filesystem::path root(home);
         if (!root.empty() && root.is_absolute()) {
-            return (root / ".config" / "zerotune" / "zerotune.conf").string();
+            return (root / ".config" / "zerospot" / "zerospot.conf").string();
         }
     }
     return APP_CONFIG_FILE;
@@ -145,7 +145,7 @@ lv_display_t* init_device_display() {
 
 int Application::run() {
     logger::Logger::init();
-    logger::Logger::set_tag("zerotune");
+    logger::Logger::set_tag("zerospot");
 
     lv_init();
 

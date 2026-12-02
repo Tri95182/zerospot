@@ -15,7 +15,7 @@ namespace platform::backlight {
 namespace {
 
 std::string dir() {
-    const char* override_dir = std::getenv("ZEROTUNE_BACKLIGHT_DIR");
+    const char* override_dir = std::getenv("ZEROSPOT_BACKLIGHT_DIR");
     return override_dir && override_dir[0] ? override_dir : "/sys/class/backlight/backlight";
 }
 

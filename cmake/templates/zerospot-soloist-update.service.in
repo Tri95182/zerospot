@@ -6,13 +6,13 @@ After=network-online.target
 [Service]
 Type=oneshot
 # Runs as Soloist's own unprivileged user and only writes Soloist's own folder
-# (/var/lib/zerotune-soloist/bin): the download is never handled or run as
-# root. zerotune-soloist-installed.path starts Soloist when a build lands.
-ExecStart=/usr/bin/zerotune-soloist fetch
+# (/var/lib/zerospot-soloist/bin): the download is never handled or run as
+# root. zerospot-soloist-installed.path starts Soloist when a build lands.
+ExecStart=/usr/bin/zerospot-soloist fetch
 TimeoutStartSec=15min
 DynamicUser=yes
-User=zerotune-soloist
-StateDirectory=zerotune-soloist
+User=zerospot-soloist
+StateDirectory=zerospot-soloist
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes

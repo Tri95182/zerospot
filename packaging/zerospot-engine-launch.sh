@@ -2,23 +2,23 @@
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Starts the go-librespot engine for ZeroSpot (run by zerotune-engine.service).
-# Copies /etc/zerotune/engine.yml into the private state directory as
+# Starts the go-librespot engine for ZeroSpot (run by zerospot-engine.service).
+# Copies /etc/zerospot/engine.yml into the private state directory as
 # config.yml, resolving `audio_device: auto` to the Cardputer's sound card.
 set -eu
 
-STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerotune}"
+STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot}"
 # go-librespot resolves the user config/cache dirs at startup and exits if
 # neither HOME nor XDG_CONFIG_HOME is set, which is the case for a systemd
 # DynamicUser service. Point them at the private state directory.
 export HOME="${HOME:-$STATE_DIR}"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$STATE_DIR}"
-CONFIG_SRC="${ZEROTUNE_ENGINE_CONFIG:-/etc/zerotune/engine.yml}"
-CARDS="${ZEROTUNE_ASOUND_CARDS:-/proc/asound/cards}"
+CONFIG_SRC="${ZEROSPOT_ENGINE_CONFIG:-/etc/zerospot/engine.yml}"
+CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"
 
-ENGINE="${ZEROTUNE_ENGINE_BIN:-}"
+ENGINE="${ZEROSPOT_ENGINE_BIN:-}"
 if [ -z "$ENGINE" ]; then
-    for candidate in /usr/lib/zerotune/go-librespot /usr/local/bin/go-librespot /usr/bin/go-librespot; do
+    for candidate in /usr/lib/zerospot/go-librespot /usr/local/bin/go-librespot /usr/bin/go-librespot; do
         if [ -x "$candidate" ]; then
             ENGINE="$candidate"
             break
@@ -26,7 +26,7 @@ if [ -z "$ENGINE" ]; then
     done
 fi
 if [ -z "$ENGINE" ] || [ ! -x "$ENGINE" ]; then
-    echo "zerotune-engine: go-librespot binary not found." >&2
+    echo "zerospot-engine: go-librespot binary not found." >&2
     echo "Build it with tools/build-engine.sh and rebuild the package, or install" >&2
     echo "go-librespot to /usr/local/bin/go-librespot." >&2
     exit 1
@@ -67,7 +67,7 @@ fi
 # With playback through Spotify Soloist (the default), go-librespot must never
 # open the sound card: an ALSA hw device can only be open once, and Soloist
 # would fail to play (skipping track after track). Send its audio to /dev/null.
-UI_CONFIG="${ZEROTUNE_UI_CONFIG:-/etc/zerotune/zerotune.conf}"
+UI_CONFIG="${ZEROSPOT_UI_CONFIG:-/etc/zerospot/zerospot.conf}"
 playback=$(sed -n 's/^[[:space:]]*playback[[:space:]]*=[[:space:]]*//p' "$UI_CONFIG" 2>/dev/null | tail -n 1 | tr -d '[:space:]')
 [ -n "$playback" ] || playback=soloist
 
@@ -87,9 +87,9 @@ if [ "$playback" = "soloist" ]; then
     audio_device="none (Soloist plays; go-librespot -> /dev/null)"
     # Don't list go-librespot as a Spotify Connect device: Soloist is the
     # one "Cardputer Zero" (packaging/engine-patches/0001-hide-connect-device.patch).
-    export ZEROTUNE_HIDE_CONNECT_DEVICE=1
+    export ZEROSPOT_HIDE_CONNECT_DEVICE=1
 fi
 mv "$tmp" "$STATE_DIR/config.yml"
 
-echo "zerotune-engine: $ENGINE, audio device $audio_device"
+echo "zerospot-engine: $ENGINE, audio device $audio_device"
 exec "$ENGINE" --config_dir "$STATE_DIR"
