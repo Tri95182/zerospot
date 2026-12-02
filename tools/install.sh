@@ -5,17 +5,17 @@
 # Installs the latest ZeroSpot build on a CardputerZero and prints a health
 # report (engine service, sound card, Spotify pairing). Run on the Cardputer:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash
 #
 # or from another computer:
 #
-#   ssh -t pi@<cardputer-ip> "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash"
+#   ssh -t pi@<cardputer-ip> "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash"
 #
 # Report only, without installing:  ... | bash -s -- --check
 # Once installed, the same script is available as `zerospot-update`.
 set -uo pipefail
 
-REPO="${ZEROSPOT_REPO:-Tri95182/zerotune}"
+REPO="${ZEROSPOT_REPO:-Tri95182/zerospot}"
 DEB_URL="${ZEROSPOT_DEB_URL:-https://github.com/${REPO}/releases/download/latest/zerospot_arm64.deb}"
 API="http://127.0.0.1:3678"
 

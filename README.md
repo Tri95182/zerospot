@@ -62,7 +62,7 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
 Quickest: on the Cardputer (or over SSH, e.g. `ssh -t pi@<cardputer-ip> "…"`), run
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash
 ```
 
 It installs the latest build from this repository's "latest" release and

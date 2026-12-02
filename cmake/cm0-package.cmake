@@ -54,6 +54,12 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
     RENAME "zerospot-update"
 )
+# Old name (ZeroTune), so scripts that still call zerotune-update keep working.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/compat")
+file(CREATE_LINK zerospot-update "${CMAKE_CURRENT_BINARY_DIR}/generated/compat/zerotune-update" SYMBOLIC)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/compat/zerotune-update"
+    DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
 
 # Spotify engine: launcher + bundled go-librespot + systemd unit.
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-engine-launch.sh"

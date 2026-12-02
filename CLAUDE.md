@@ -36,7 +36,7 @@ missing key fails instead of waiting for a password prompt.
    `ssh -o BatchMode=yes -t tea@192.168.50.34 zerospot-update`
    (`zerospot-update --check` = report only). Everything is named zerospot (renamed from zerotune; the postinst moves old state over). Before `zerospot-update` exists
    on the device, use:
-   `ssh -t tea@192.168.50.34 "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerotune/main/tools/install.sh | bash"`
+   `ssh -t tea@192.168.50.34 "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash"`
 4. Useful device commands (all over ssh):
    - `journalctl -u zerospot-engine -n 50 --no-pager`
    - `systemctl status zerospot-engine --no-pager`

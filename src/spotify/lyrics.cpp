@@ -34,7 +34,7 @@ namespace {
 
 constexpr size_t kMaxCachedFiles = 1000;   // a few KB each
 constexpr long kNotFoundRetrySeconds = 7 * 24 * 3600;
-constexpr const char* kUserAgent = "ZeroSpot/1.0 (https://github.com/Tri95182/zerotune)";
+constexpr const char* kUserAgent = "ZeroSpot/1.0 (https://github.com/Tri95182/zerospot)";
 
 uint64_t fnv1a(const std::string& text) {
     uint64_t hash = 1469598103934665603ULL;
