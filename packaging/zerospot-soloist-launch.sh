@@ -15,7 +15,11 @@ CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"
 WS_PORT="${SOLOIST_WS_PORT:-9878}"
 
 if [ ! -x "$BIN" ]; then
-    echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
+    if [ -e "$BIN" ]; then
+        echo "zerospot-soloist: $BIN exists but can't be run by $(id -un) (owner $(stat -c %U "$BIN" 2>/dev/null || echo unknown)); reinstall ZeroSpot or run: sudo zerospot-soloist update" >&2
+    else
+        echo "zerospot-soloist: Soloist is not downloaded yet; run: sudo zerospot-soloist update" >&2
+    fi
     exit 1
 fi
 if [ -z "${API_KEY:-}" ]; then

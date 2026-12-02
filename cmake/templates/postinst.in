@@ -22,6 +22,14 @@ if [ "$1" = "configure" ]; then
         done
     done
     migrate /etc/zerotune/soloist.env /etc/zerospot/soloist.env
+    # Everything inside a service's folder must belong to the folder's owner
+    # (systemd re-owns the folder for a new dynamic user, but builds up to
+    # ci47 kept Soloist's bin/ read-only, which stopped that for bin/ and
+    # left Soloist unable to run its own binary).
+    for dir in /var/lib/private/zerospot /var/lib/private/zerospot-soloist /var/lib/private/zerospot-setup \
+               /var/cache/private/zerospot /var/cache/private/zerospot-soloist; do
+        [ -d "$dir" ] && [ ! -L "$dir" ] && chown -R --no-dereference --reference="$dir" "$dir" || true
+    done
     # Older builds kept a root-owned copy of Soloist in /opt; it now lives in
     # Soloist's own folder, downloaded by its own unprivileged user.
     rm -rf /opt/zerotune

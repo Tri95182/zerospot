@@ -25,8 +25,9 @@ SupplementaryGroups=audio
 StateDirectory=zerospot-soloist
 StateDirectoryMode=0700
 CacheDirectory=zerospot-soloist
-# Soloist may not change its own binary (only the update unit writes it).
-ReadOnlyPaths=-/var/lib/private/zerospot-soloist/bin
+# (No ReadOnlyPaths on bin/: a read-only mount there stops systemd from
+# re-owning the folder when the dynamic user's UID changes, e.g. after the
+# ZeroTune -> ZeroSpot rename, and Soloist then can't run its own binary.)
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
