@@ -243,6 +243,35 @@ int main(int argc, char** argv) {
         press(LV_KEY_ENTER);
         run_for(1200);
         shot("soloist_track_list_playing");
+        // Enter on the song that's playing pauses it, Enter again resumes.
+        press(LV_KEY_ENTER);
+        run_for(500);
+        std::printf("enter on playing song: paused=%s\n", engine.status().paused ? "yes" : "no");
+        shot("track_list_enter_pauses");
+        press(LV_KEY_ENTER);
+        run_for(500);
+        std::printf("enter again: paused=%s\n", engine.status().paused ? "yes" : "no");
+        // R once warns, R again removes (Road Trip is the user's playlist).
+        press(LV_KEY_DOWN);
+        press('r');
+        run_for(300);
+        shot("track_list_remove_warning");
+        press('r');
+        run_for(800);
+        shot("track_list_removed");
+        // 0: the selected song's album, 2: its artist (nothing starts playing).
+        const std::string playing_before = engine.status().track.uri;
+        press('0');
+        run_for(1500);
+        shot("album_from_song");
+        press(LV_KEY_ESC);
+        press('2');
+        run_for(1500);
+        shot("artist_from_song");
+        std::printf("0/2 kept playing the same song: %s\n",
+                    engine.status().track.uri == playing_before ? "yes" : "no");
+        press(LV_KEY_ESC);
+        run_for(300);
         press('1');
         run_for(2200);
         shot("soloist_now_playing");
@@ -312,7 +341,7 @@ int main(int argc, char** argv) {
         press('q'); // queue this one next
         run_for(800);
         shot("queue_next_toast");
-        press('2');
+        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
         press(LV_KEY_HOME);
         press('p'); // Liked Songs: opens the list under Soloist
         run_for(1500);
@@ -326,7 +355,7 @@ int main(int argc, char** argv) {
         shot("digits_shuffle_from_list");
         press('6');
         // ...but type digits on the Search screen.
-        press('0');
+        shell.switch_tab(player::Tab::Search); // 0 is "album" now
         run_for(300);
         press('4');
         press('5');
@@ -349,7 +378,7 @@ int main(int argc, char** argv) {
         press(platform::kKeyToggleHints); // Alt + Tab hides the key bar
         run_for(300);
         shot("key_bar_hidden");
-        press('2');
+        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
         run_for(300);
         shot("key_bar_hidden_library");
         press('1');
@@ -381,7 +410,7 @@ int main(int argc, char** argv) {
         std::printf("brightness after 2x I: %d\n", bl_value);
         shot("brightness_toast");
         // Pair menu from Search: Tab to the account page, sign out (Enter twice).
-        press('0');
+        shell.switch_tab(player::Tab::Search); // 0 is "album" now
         press(LV_KEY_DOWN);
         press('k');
         run_for(600);
@@ -404,7 +433,7 @@ int main(int argc, char** argv) {
         run_for(2500);
         press('1');
         run_for(300);
-        press('2');
+        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
         run_for(1500);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
@@ -421,6 +450,13 @@ int main(int argc, char** argv) {
         run_for(300);
         std::printf("esc twice: quit=%s playing_before=%s still_playing=%s\n", quit ? "yes" : "no",
                     playing_before ? "yes" : "no", engine.status().paused ? "no" : "yes");
+    } else if (scenario == "cover_scale") {
+        // A 300x300 cover must be scaled down to fit, not cropped to a corner.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        shell.show_cover("A:" + out_dir + (std::getenv("COVER_JPG") ? "/test_cover.jpg" : "/test_cover.png"), 0x333333);
+        run_for(600);
+        shot("cover_scaled");
     } else if (scenario == "setup") {
         // Soloist is not running (no key): after a few seconds the key panel
         // appears; a "phone" then posts the key with the PIN from the panel.
@@ -452,7 +488,7 @@ int main(int argc, char** argv) {
         // Spam section switches and play/pause with nothing playing.
         for (int i = 0; i < 12; ++i) press(LV_KEY_NEXT);
         press(' ');
-        press('2');
+        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
         press(LV_KEY_HOME);
         press(LV_KEY_ENTER); // Liked Songs
         run_for(1500);
@@ -472,7 +508,7 @@ int main(int argc, char** argv) {
         shot("session_restored");
         // Search with search disabled in the engine.
         mock_post(port, "/mock/search", "{\"enabled\": false}");
-        press('0');
+        shell.switch_tab(player::Tab::Search); // 0 is "album" now
         type("abba");
         press(LV_KEY_ENTER);
         run_for(800);
@@ -521,7 +557,7 @@ int main(int argc, char** argv) {
         shot("now_playing_paused");
         press(' ');
 
-        press('0');
+        shell.switch_tab(player::Tab::Search); // 0 is "album" now
         type("midnight");
         shot("search_typing");
         press(LV_KEY_ENTER);
@@ -541,7 +577,7 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("queue");
 
-        press('2');
+        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
         press(LV_KEY_RIGHT);
         run_for(1500);
         shot("library_albums");

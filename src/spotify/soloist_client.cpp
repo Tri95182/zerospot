@@ -75,8 +75,10 @@ Track SoloistClient::parse_entity(const json::Value& entity) {
     track.name = decorations["identity"]["name"].str();
     std::string artists;
     for (const auto& creator : decorations["creators"].items()) {
-        const std::string name = entity_name(creator.has("entity") ? creator["entity"] : creator);
+        const auto& who = creator.has("entity") ? creator["entity"] : creator;
+        const std::string name = entity_name(who);
         if (name.empty()) continue;
+        if (track.artist_uri.empty()) track.artist_uri = who["uri"].str();
         if (!artists.empty()) artists += ", ";
         artists += name;
     }

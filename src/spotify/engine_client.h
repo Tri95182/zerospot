@@ -102,8 +102,10 @@ public:
     // Playlists: whether one holds a song, append a song, create one.
     void playlist_contains(const std::string& playlist_uri, const std::string& track_uri, BoolCallback done);
     void add_to_playlist(const std::string& playlist_uri, const std::string& track_uri, DoneCallback done);
-    // Removes the first occurrence of the song from the playlist.
-    void remove_from_playlist(const std::string& playlist_uri, const std::string& track_uri, DoneCallback done);
+    // Removes the song at `position` (as listed by /context/tracks), or its
+    // first occurrence when position < 0.
+    void remove_from_playlist(const std::string& playlist_uri, const std::string& track_uri, DoneCallback done,
+                              int position = -1);
     using CreatedCallback = std::function<void(bool ok, const std::string& playlist_uri)>;
     void create_playlist(const std::string& name, CreatedCallback done);
 

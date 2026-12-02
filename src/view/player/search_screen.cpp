@@ -42,6 +42,13 @@ public:
 
     bool wants_text_input() const override { return editing_; }
 
+    const ListItem* selected_song() const override {
+        if (editing_ || !list_) return nullptr;
+        const ListItem* item = list_->selected_item();
+        return item && (item->kind == spotify::ItemKind::Track || item->kind == spotify::ItemKind::Episode) ? item
+                                                                                                            : nullptr;
+    }
+
     bool handle_key(uint32_t key) override {
         // Real arrow keys switch the result type in both modes. The
         // Cardputer arrow legends (, /) do so only while browsing results,
@@ -250,6 +257,12 @@ public:
     std::string hints() const override {
         return key_hint("Enter", "Play now") + "  " + key_hint("Q", "Queue next") + "  " +
                key_hint("R", "Refresh") + "  " + key_hint("Esc", "Back");
+    }
+
+    const ListItem* selected_song() const override {
+        const ListItem* item = list_ ? list_->selected_item() : nullptr;
+        return item && (item->kind == spotify::ItemKind::Track || item->kind == spotify::ItemKind::Episode) ? item
+                                                                                                            : nullptr;
     }
 
     bool handle_key(uint32_t key) override {

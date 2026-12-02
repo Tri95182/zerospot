@@ -30,12 +30,14 @@ public:
                     std::string list_uri,
                     std::string play_uri,
                     std::string name,
-                    ItemKind kind)
+                    ItemKind kind,
+                    bool editable)
         : Screen(ctx),
           list_uri_(std::move(list_uri)),
           play_uri_(std::move(play_uri)),
           name_(std::move(name)),
-          kind_(kind) {}
+          kind_(kind),
+          editable_(editable) {}
 
     ~TrackListScreen() override {
         if (poll_timer_) lv_timer_delete(poll_timer_);
@@ -52,14 +54,39 @@ public:
     }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play") + "  " + key_hint("Q", "Queue") + "  " +
-               key_hint("<>", "Page") + "  " + key_hint("Esc", "Back");
+        std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " ";
+        if (kind_ == ItemKind::Playlist && editable_) text += key_hint("R", "Del") + " ";
+        if (kind_ != ItemKind::Album) text += key_hint("0", "Album") + " ";
+        if (kind_ != ItemKind::Artist) text += key_hint("2", "Artist") + " ";
+        return text + key_hint("Esc", "Back");
+    }
+
+    const ListItem* selected_song() const override {
+        const ListItem* item = list_ ? list_->selected_item() : nullptr;
+        return item && (item->kind == ItemKind::Track || item->kind == ItemKind::Episode) ? item : nullptr;
     }
 
     bool handle_key(uint32_t key) override {
-        if (list_->handle_key(key)) return true;
+        if (list_->handle_key(key)) {
+            remove_armed_ = -1; // moved: R has to be pressed twice again
+            return true;
+        }
         const ListItem* item = list_->selected_item();
         if (!item) return false;
+        if (key == 'r' || key == 'R') {
+            remove_key(*item);
+            return true;
+        }
+        remove_armed_ = -1;
+        // Enter on the song that is playing pauses / resumes it.
+        const auto& status = ctx_.engine.status();
+        if (is_enter_key(key) && status.has_track && item->uri == status.track.uri &&
+            (item->kind == ItemKind::Track || item->kind == ItemKind::Episode)) {
+            const bool was_paused = status.paused;
+            ctx_.engine.play_pause();
+            ctx_.shell->toast(was_paused ? "Playing" : "Paused", false, 800);
+            return true;
+        }
         if (is_enter_key(key) || key == 'p' || key == 'P') {
             activate(*item);
             return true;
@@ -167,6 +194,52 @@ private:
         }
     }
 
+    // R once warns, R again removes the song from this playlist.
+    void remove_key(const ListItem& item) {
+        if (kind_ != ItemKind::Playlist) {
+            ctx_.shell->toast("Songs can only be removed from playlists");
+            return;
+        }
+        if (!editable_) {
+            ctx_.shell->toast("You can't edit this playlist", true);
+            return;
+        }
+        if (item.kind != ItemKind::Track && item.kind != ItemKind::Episode) return;
+        const int row = list_->selected();
+        if (remove_armed_ != row) {
+            remove_armed_ = row;
+            ctx_.shell->toast("Remove \xE2\x80\x9C" + item.title + "\xE2\x80\x9D from this playlist?\nPress R again to delete it.",
+                              true, 2500);
+            return;
+        }
+        remove_armed_ = -1;
+        // Position among the songs, as /context/tracks lists them.
+        int position = 0;
+        for (int i = 0; i < row; ++i) {
+            const auto kind = list_->items()[static_cast<size_t>(i)].kind;
+            if (kind == ItemKind::Track || kind == ItemKind::Episode) ++position;
+        }
+        const std::string uri = item.uri;
+        const std::string title = item.title;
+        ctx_.engine.remove_from_playlist(list_uri_, uri,
+                                         guarded(alive_, [this, row, uri, title](const spotify::HttpResponse& r) {
+            if (!r.ok()) {
+                ctx_.shell->toast(r.status == 409 ? "The playlist changed: refresh and try again"
+                                                  : "Couldn't remove " + title,
+                                  true, 2500);
+                return;
+            }
+            // Drop the row here; the next load reflects Spotify.
+            std::vector<ListItem> rows = list_->items();
+            if (row < static_cast<int>(rows.size()) && rows[static_cast<size_t>(row)].uri == uri) {
+                rows.erase(rows.begin() + row);
+                list_->set_items(std::move(rows), true);
+            }
+            ctx_.shell->toast("Removed \xE2\x80\x9C" + title + "\xE2\x80\x9D", false, 1500);
+        }),
+                                         position);
+    }
+
     void activate(const ListItem& item) {
         auto& engine = ctx_.engine;
         Shell* shell = ctx_.shell;
@@ -214,6 +287,8 @@ private:
     std::string play_uri_;
     std::string name_;
     ItemKind kind_;
+    bool editable_{false};
+    int remove_armed_{-1}; // row R was pressed on once
     std::unique_ptr<ItemList> list_;
     lv_obj_t* name_label_{nullptr};
     lv_obj_t* count_label_{nullptr};
@@ -227,9 +302,10 @@ std::unique_ptr<Screen> make_track_list_screen(UiContext& ctx,
                                                std::string list_uri,
                                                std::string play_uri,
                                                std::string title,
-                                               ItemKind kind) {
+                                               ItemKind kind,
+                                               bool editable) {
     return std::make_unique<TrackListScreen>(ctx, std::move(list_uri), std::move(play_uri),
-                                             std::move(title), kind);
+                                             std::move(title), kind, editable);
 }
 
 } // namespace player

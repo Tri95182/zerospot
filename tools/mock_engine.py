@@ -334,6 +334,9 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/library/playlists/remove_track":
                 plist = b.get("playlist_uri", "")
                 songs = ST.playlist_songs.get(plist, set())
+                if "position" in b:  # removing a listed song: pretend it worked
+                    songs.discard(b.get("uri"))
+                    return self.send_json(200, {})
                 if b.get("uri") not in songs:
                     return self.send_json(404, {"error": "not in playlist"})
                 songs.discard(b.get("uri"))

@@ -18,6 +18,7 @@ struct Track {
     std::string artists;   // joined with ", "
     std::string album;
     std::string album_uri;
+    std::string artist_uri; // first artist
     std::string cover_url;
     int64_t position_ms{0};
     int64_t duration_ms{0};
@@ -84,6 +85,11 @@ struct ListItem {
     int64_t duration_ms{0};
     bool placeholder{false}; // metadata not resolved yet
     bool editable{false};    // playlists: the user may add songs to it
+    // Songs: where 0 (album) and 2 (artist) go.
+    std::string album_uri;
+    std::string album_name;
+    std::string artist_uri;
+    std::string artist_name;
 };
 
 struct Page {

@@ -217,6 +217,28 @@ void Shell::change_brightness(int direction) {
     }
 }
 
+void Shell::open_album_or_artist(bool album, Screen* screen) {
+    spotify::ListItem target;
+    target.kind = album ? spotify::ItemKind::Album : spotify::ItemKind::Artist;
+    if (const spotify::ListItem* song = screen ? screen->selected_song() : nullptr) {
+        target.uri = album ? song->album_uri : song->artist_uri;
+        target.title = album ? song->album_name : song->artist_name;
+    } else if (ctx_.engine.status().has_track) {
+        const auto& track = ctx_.engine.status().track;
+        target.uri = album ? track.album_uri : track.artist_uri;
+        target.title = album ? track.album : track.artists.substr(0, track.artists.find(", "));
+    } else {
+        toast("Nothing playing");
+        return;
+    }
+    if (target.uri.empty()) {
+        toast(album ? "No album for this song" : "No artist for this song");
+        return;
+    }
+    if (target.title.empty()) target.title = album ? "Album" : "Artist";
+    open_item(ctx_, target);
+}
+
 void Shell::open_playlist_add() {
     const auto& status = ctx_.engine.status();
     if (!status.has_track || status.track.uri.empty()) {
@@ -452,9 +474,15 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         switch_tab(Tab::Queue);
         return true;
     }
-    // 1 Now Playing, 2 Library, 0 Search (3 is "add to playlist").
-    if (key == '1' || key == '2' || key == '0') {
-        switch_tab(key == '1' ? Tab::NowPlaying : key == '2' ? Tab::Library : Tab::Search);
+    // 1 Now Playing (Tab reaches Library and Search).
+    if (key == '1') {
+        switch_tab(Tab::NowPlaying);
+        return true;
+    }
+    // 0: album, 2: artist of the selected song (or the one playing), to
+    // browse; nothing starts playing.
+    if (key == '0' || key == '2') {
+        open_album_or_artist(key == '0', screen);
         return true;
     }
     // 3 adds the song playing now to a playlist (not on Search).

@@ -49,6 +49,7 @@ public:
     void toggle_hints();
     void apply_content_height();
     void open_playlist_add();
+    void open_album_or_artist(bool album, Screen* screen); // 0 / 2
     void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist
     // Full-screen album cover (O on Now Playing; O or Esc close it).
     void show_cover(const std::string& image_src, uint32_t placeholder_color);

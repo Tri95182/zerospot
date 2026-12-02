@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "models.h"
+
 #include "ui_context.h"
 
 #include <string>
@@ -40,6 +42,9 @@ public:
     virtual void on_tick() {}
     virtual void on_show() {}
     virtual bool wants_text_input() const { return false; }
+    // The song selected in this screen's list, if any (0 = its album,
+    // 2 = its artist; otherwise they use the song playing now).
+    virtual const spotify::ListItem* selected_song() const { return nullptr; }
     // Keys the shell's global shortcuts should leave to this screen.
     virtual bool captures_key(uint32_t) const { return false; }
 

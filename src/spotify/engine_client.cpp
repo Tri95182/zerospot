@@ -72,6 +72,10 @@ ListItem item_from_track_json(const json::Value& track, const std::string& uri_f
     if (item.subtitle.empty()) item.subtitle = track["album_name"].str();
     item.image_url = track["album_cover_url"].str();
     item.duration_ms = track["duration"].i64();
+    item.album_uri = track["album_uri"].str();
+    item.album_name = track["album_name"].str();
+    if (track["artist_uris"].size() > 0) item.artist_uri = track["artist_uris"][0].str();
+    if (track["artist_names"].size() > 0) item.artist_name = track["artist_names"][0].str();
     return item;
 }
 
@@ -363,6 +367,7 @@ Track EngineClient::parse_track(const json::Value& value) {
     track.artists = join_strings(value["artist_names"], ", ");
     track.album = value["album_name"].str();
     track.album_uri = value["album_uri"].str();
+    if (value["artist_uris"].size() > 0) track.artist_uri = value["artist_uris"][0].str();
     track.cover_url = value["album_cover_url"].str();
     track.position_ms = value["position"].i64();
     track.duration_ms = value["duration"].i64();
@@ -898,10 +903,11 @@ void EngineClient::add_to_playlist(const std::string& playlist_uri, const std::s
 }
 
 void EngineClient::remove_from_playlist(const std::string& playlist_uri, const std::string& track_uri,
-                                        DoneCallback done) {
+                                        DoneCallback done, int position) {
     json::Value body = json::Value::make_object();
     body.set("playlist_uri", json::Value::make_string(playlist_uri));
     body.set("uri", json::Value::make_string(track_uri));
+    if (position >= 0) body.set("position", json::Value::make_number(position));
     post_command("/library/playlists/remove_track", body.dump(), std::move(done));
 }
 

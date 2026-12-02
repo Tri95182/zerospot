@@ -112,13 +112,24 @@
 #define LV_USE_LIBPNG                      1
 #define LV_USE_LODEPNG                     0
 #define LV_USE_BMP                         1
+/* Album covers: libjpeg-turbo decodes the whole picture, so LVGL can scale it
+ * to the 84 px thumbnail and the 170 px full-screen cover. (TJPGD decodes in
+ * tiles, which LVGL can't scale: only the top-left corner showed.) The
+ * headless test build has no libjpeg headers for the host and keeps TJPGD. */
+#ifndef ZEROTUNE_NO_LIBJPEG
+#define LV_USE_LIBJPEG_TURBO               1
+#define LV_USE_TJPGD                       0
+#else
 #define LV_USE_LIBJPEG_TURBO               0
 #define LV_USE_TJPGD                       1
+#endif
 
 /* QR code for the Spotify pairing link */
 #define LV_USE_QRCODE                      1
 
-#define LV_IMAGE_CACHE_DEF_SIZE            16
+/* Keep decoded covers (300x300 RGB888 = 270 KB each) instead of decoding the
+ * JPEG again on every redraw; 2 MB holds several. */
+#define LV_CACHE_DEF_SIZE                  (2U * 1024U * 1024U)
 
 /*====================
    THEMES

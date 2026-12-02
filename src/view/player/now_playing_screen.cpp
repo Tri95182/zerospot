@@ -32,7 +32,7 @@ public:
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
-            return key_hint("2", "Library") + "  " + key_hint("0", "Search") + "  " + key_hint("Tab", "Sections");
+            return key_hint("Tab", "Library, Search, Up Next");
         }
         std::string text = key_hint("6", "Play") + " " + key_hint("5 7", "Skip") + " " +
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("4", "Shuf") + " " +

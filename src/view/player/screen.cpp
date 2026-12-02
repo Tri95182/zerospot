@@ -75,7 +75,7 @@ void open_item(UiContext& ctx, const spotify::ListItem& item) {
             return;
         }
         default:
-            ctx.shell->push(make_track_list_screen(ctx, item.uri, item.uri, item.title, item.kind));
+            ctx.shell->push(make_track_list_screen(ctx, item.uri, item.uri, item.title, item.kind, item.editable));
             return;
     }
 }

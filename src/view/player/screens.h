@@ -28,7 +28,8 @@ std::unique_ptr<Screen> make_track_list_screen(UiContext& ctx,
                                                std::string list_uri,
                                                std::string play_uri,
                                                std::string title,
-                                               spotify::ItemKind kind);
+                                               spotify::ItemKind kind,
+                                               bool editable = false);
 
 // Opens the right screen for a container item (album, playlist, artist,
 // Liked Songs) or plays a track directly. Shared by library and search.

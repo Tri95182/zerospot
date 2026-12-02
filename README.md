@@ -133,8 +133,8 @@ have viewed are kept in `~/.cache/zerotune/lyrics` and work offline. Needs
 
 ## Controls
 
-Sections: **1** Now Playing (press **1** again for Up Next) · **2** Library ·
-**0** Search · **Tab** cycles through all four. The bottom bar always shows the keys for the current
+Sections: **1** Now Playing (press **1** again for Up Next) · **Tab** cycles
+through Now Playing, Library, Search and Up Next. The bottom bar always shows the keys for the current
 screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on them), no Fn
 needed; **; . , /** also work as up, down, left, right. In the Search box,
 hold **Fn** with Z, F, X or C to type those letters.
@@ -143,6 +143,7 @@ hold **Fn** with Z, F, X or C to type those letters.
 | --- | --- |
 | `Space` | Play / pause |
 | `-` / `=` `+` | Volume down / up |
+| `0` / `2` | Open the album / artist of the selected song (or of the one playing) to browse it; nothing starts playing |
 | `3` | Add the song playing now to one of your playlists, or a new one (not on Search; `3` again closes). If it's already there, **Enter** again removes it |
 | `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
 | `4`–`9` | Playback buttons, on every screen except Search: `4` shuffle, `5` previous, `6` play/pause, `7` next, `8` repeat, `9` like |
@@ -165,6 +166,8 @@ hold **Fn** with Z, F, X or C to type those letters.
 | `L` | Lyrics (`L` again closes them) | | |
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | | |
 | `A` | Open the album | | |
+| | | `Enter` (playlist) | On the song that's playing: pause / resume |
+| | | `R` (your playlist) | Remove the song: `R` warns, `R` again deletes |
 
 In **Search**, type your query and press `Enter`; `←`/`→` switch between
 Songs, Albums, Artists and Playlists, `↓` moves to the results and `Esc`
