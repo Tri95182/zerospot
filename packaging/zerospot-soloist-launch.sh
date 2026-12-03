@@ -28,6 +28,33 @@ if [ ! -f "$SHIM" ]; then
 fi
 [ "${1:-}" = "--check" ] && exit 0
 
+# Soloist restores the saved Spotify login once, right at startup. At boot the
+# Wi-Fi (and the clock, which has no battery) can lag behind this service; a
+# restore that runs then fails and Soloist drops the saved login, so you'd
+# have to pick the Cardputer in Spotify again after every power-on. Wait (up
+# to NETWORK_WAIT seconds) until Spotify's servers resolve and, where
+# systemd-timesyncd runs, the clock is synced.
+wait_s="${NETWORK_WAIT:-120}"
+waited=0
+net_ready() {
+    getent hosts apresolve.spotify.com >/dev/null 2>&1 || return 1
+    if [ -d /run/systemd/timesync ] && [ "$waited" -lt 60 ]; then
+        [ -e /run/systemd/timesync/synchronized ] || return 1
+    fi
+    return 0
+}
+while ! net_ready; do
+    [ "$waited" = 0 ] && echo "zerospot-soloist: waiting for the network (and clock) before restoring the Spotify login" >&2
+    if [ "$waited" -ge "$wait_s" ]; then
+        echo "zerospot-soloist: no network after ${wait_s}s; starting anyway" >&2
+        waited=-1
+        break
+    fi
+    sleep 2
+    waited=$((waited + 2))
+done
+[ "$waited" -gt 0 ] && echo "zerospot-soloist: network ready after ${waited}s" >&2
+
 # Run Soloist in place if this folder allows running programs. Some images
 # mount the services' state folders no-exec; then run a copy from the
 # service's private /var/tmp (disk, removed when the service stops).

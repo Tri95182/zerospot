@@ -2,7 +2,7 @@
 Description=@APP_DISPLAY_NAME@ playback (Spotify Soloist)
 Documentation=https://developer.spotify.com/documentation/soloist
 Wants=network-online.target
-After=network-online.target sound.target
+After=network-online.target time-sync.target sound.target
 # A failure (e.g. an expired build, exit code 10) triggers a Soloist update.
 OnFailure=zerospot-soloist-update.service
 
