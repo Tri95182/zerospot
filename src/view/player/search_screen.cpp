@@ -33,12 +33,11 @@ public:
         if (editing_) {
             // Every letter types (z f x c too); Fn + Z/C/X are the arrows here.
             std::string text = key_hint("Enter", "Search") + " " + key_hint("Fn+" LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
-                               " " + key_hint("Fn+" LV_SYMBOL_DOWN, "Results") + " " + key_hint("Tab", "Close");
+                               " " + key_hint("Fn+" LV_SYMBOL_DOWN, "Results");
             return text;
         }
         std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
-                           " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit") + " " +
-                           key_hint("Tab", "Close");
+                           " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
         return text;
     }
 
@@ -258,7 +257,7 @@ public:
 
     std::string hints() const override {
         return key_hint("Enter", "Play") + " " + key_hint("Q", "Queue next") + " " + key_hint("Del", "Remove") +
-               " " + key_hint("R", "Refresh") + " " + key_hint("1", "Close");
+               " " + key_hint("R", "Refresh");
     }
 
     const ListItem* selected_song() const override {
