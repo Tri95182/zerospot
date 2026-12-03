@@ -59,7 +59,8 @@ std::string key_hint(const char* key, const char* action) {
     return out;
 }
 
-void open_item(UiContext& ctx, const spotify::ListItem& item) {
+void open_item(UiContext& ctx, const spotify::ListItem& item, const std::string& focus_uri,
+               const std::string& focus_title) {
     using spotify::ItemKind;
     switch (item.kind) {
         case ItemKind::Track:
@@ -71,11 +72,12 @@ void open_item(UiContext& ctx, const spotify::ListItem& item) {
             const std::string play_uri =
                 user.empty() ? "spotify:collection:tracks" : "spotify:user:" + user + ":collection";
             ctx.shell->push(make_track_list_screen(ctx, "spotify:collection:tracks", play_uri,
-                                                   "Liked Songs", item.kind));
+                                                   "Liked Songs", item.kind, false, focus_uri, focus_title));
             return;
         }
         default:
-            ctx.shell->push(make_track_list_screen(ctx, item.uri, item.uri, item.title, item.kind, item.editable));
+            ctx.shell->push(make_track_list_screen(ctx, item.uri, item.uri, item.title, item.kind, item.editable,
+                                                   focus_uri, focus_title));
             return;
     }
 }

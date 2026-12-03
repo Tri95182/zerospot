@@ -306,7 +306,9 @@ protected:
         lv_obj_set_style_text_opa(art_icon_, LV_OPA_70, 0);
         lv_obj_center(art_icon_);
         art_image_ = lv_image_create(art_box_);
-        lv_obj_set_size(art_image_, kArt, kArt);
+        // LVGL rounds the stretch scale down, leaving a 1-2 px strip of the
+        // box on the right / bottom: draw a little larger, the box clips it.
+        lv_obj_set_size(art_image_, kArt + 4, kArt + 4);
         lv_image_set_inner_align(art_image_, LV_IMAGE_ALIGN_STRETCH);
         lv_obj_center(art_image_);
         set_hidden(art_image_, true);

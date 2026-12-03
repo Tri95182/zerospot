@@ -45,11 +45,16 @@ std::unique_ptr<Screen> make_track_list_screen(UiContext& ctx,
                                                std::string play_uri,
                                                std::string title,
                                                spotify::ItemKind kind,
-                                               bool editable = false);
+                                               bool editable = false,
+                                               std::string focus_uri = "",
+                                               std::string focus_title = "");
 
 // Opens the right screen for a container item (album, playlist, artist,
 // Liked Songs) or plays a track directly. Shared by library and search.
-void open_item(UiContext& ctx, const spotify::ListItem& item);
+// focus_uri / focus_title: the song to highlight in the list that opens
+// (the uri first, else a song with that title).
+void open_item(UiContext& ctx, const spotify::ListItem& item, const std::string& focus_uri = "",
+               const std::string& focus_title = "");
 // Plays an item immediately (containers start from their first track).
 void play_item(UiContext& ctx, const spotify::ListItem& item);
 void queue_item(UiContext& ctx, const spotify::ListItem& item);

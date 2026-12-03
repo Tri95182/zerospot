@@ -31,13 +31,17 @@ public:
                     std::string play_uri,
                     std::string name,
                     ItemKind kind,
-                    bool editable)
+                    bool editable,
+                    std::string focus_uri,
+                    std::string focus_title)
         : Screen(ctx),
           list_uri_(std::move(list_uri)),
           play_uri_(std::move(play_uri)),
           name_(std::move(name)),
           kind_(kind),
-          editable_(editable) {}
+          editable_(editable),
+          focus_uri_(std::move(focus_uri)),
+          focus_title_(std::move(focus_title)) {}
 
     ~TrackListScreen() override {
         if (poll_timer_) lv_timer_delete(poll_timer_);
@@ -194,6 +198,20 @@ private:
             list_->set_message("No songs here");
         } else if (first_fill) {
             list_->set_selected(0);
+            // Opened for a song (Go to, A, Q): highlight it.
+            int focus = -1;
+            for (size_t i = 0; i < page.items.size() && !focus_uri_.empty(); ++i) {
+                if (page.items[i].uri == focus_uri_) {
+                    focus = static_cast<int>(i);
+                    break;
+                }
+            }
+            for (size_t i = 0; i < page.items.size() && focus < 0 && !focus_title_.empty(); ++i) {
+                if (page.items[i].title == focus_title_) focus = static_cast<int>(i);
+            }
+            if (focus >= 0) list_->select_near_top(focus + 2); // after Play / Shuffle play
+            focus_uri_.clear();
+            focus_title_.clear();
         }
         const int count = page.total > 0 ? page.total : static_cast<int>(page.items.size());
         lv_label_set_text_fmt(count_label_, "%d %s", count, count == 1 ? "song" : "songs");
@@ -330,6 +348,8 @@ private:
     std::string name_;
     ItemKind kind_;
     bool editable_{false};
+    std::string focus_uri_;
+    std::string focus_title_;
     int remove_armed_{-1}; // row Del was pressed on once
     std::unique_ptr<ItemList> list_;
     lv_obj_t* name_label_{nullptr};
@@ -345,9 +365,12 @@ std::unique_ptr<Screen> make_track_list_screen(UiContext& ctx,
                                                std::string play_uri,
                                                std::string title,
                                                ItemKind kind,
-                                               bool editable) {
+                                               bool editable,
+                                               std::string focus_uri,
+                                               std::string focus_title) {
     return std::make_unique<TrackListScreen>(ctx, std::move(list_uri), std::move(play_uri),
-                                             std::move(title), kind, editable);
+                                             std::move(title), kind, editable, std::move(focus_uri),
+                                             std::move(focus_title));
 }
 
 } // namespace player

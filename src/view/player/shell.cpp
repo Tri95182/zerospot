@@ -266,7 +266,12 @@ void Shell::open_album_or_artist_for(bool album, std::optional<spotify::ListItem
         return;
     }
     if (target.title.empty()) target.title = album ? "Album" : "Artist";
-    open_item(ctx_, target);
+    if (!album) {
+        open_item(ctx_, target);
+        return;
+    }
+    const auto& track = ctx_.engine.status().track;
+    open_item(ctx_, target, song ? song->uri : track.uri, song ? song->title : track.name);
 }
 
 // Spotify Soloist may leave out the album / artist URIs of the song playing;
@@ -301,7 +306,11 @@ void Shell::find_album_or_artist(bool album, const spotify::Track& track) {
             return;
         }
         if (target.title.empty()) target.title = album ? "Album" : "Artist";
-        open_item(ctx_, target);
+        if (album) {
+            open_item(ctx_, target, match ? match->uri : want_uri, want_name);
+        } else {
+            open_item(ctx_, target);
+        }
     });
 }
 
@@ -321,7 +330,7 @@ void Shell::open_playing_context() {
         return;
     }
     context.title = status.context_name.empty() ? "Playing from" : status.context_name;
-    open_item(ctx_, context);
+    open_item(ctx_, context, status.track.uri, status.track.name);
 }
 
 void Shell::open_playlist_add(Screen* screen) {
@@ -366,7 +375,7 @@ void Shell::show_cover(const std::string& image_src, uint32_t placeholder_color)
         lv_obj_set_style_text_opa(cover_icon_, LV_OPA_70, 0);
         lv_obj_center(cover_icon_);
         cover_image_ = lv_image_create(cover_box_);
-        lv_obj_set_size(cover_image_, 170, 170);
+        lv_obj_set_size(cover_image_, 174, 174); // a bit larger: see the Now Playing art
         lv_image_set_inner_align(cover_image_, LV_IMAGE_ALIGN_STRETCH);
         lv_obj_center(cover_image_);
     }
