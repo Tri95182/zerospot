@@ -35,7 +35,7 @@ public:
                            key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf") + " " + key_hint("R", "Refresh");
         if (shelf_ == Shelf::Playlists) text += " " + key_hint("N", "New");
         if (ctx_.engine.soloist_mode()) text += " " + key_hint("K", "Pair");
-        text += " " + key_hint("H", "Help");
+        text += " " + key_hint("H", "Help") + " " + key_hint("2", "Close");
         return text;
     }
 

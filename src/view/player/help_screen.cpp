@@ -24,8 +24,9 @@ constexpr Tip kTips[] = {
     {"Typing", "In the search box every letter types, z f x c too. Fn + Z F X C are the arrows there: "
                "Fn + \xE2\x97\x80 \xE2\x96\xB6 switch Songs / Albums / Artists / Playlists, Fn + \xE2\x96\xBC goes to the results. "
                "Enter searches, Esc goes back to typing."},
-    {"Tab", "Switch between Library and Search (the two dots at the top)."},
-    {"1", "Now Playing. Press 1 again for Up Next."},
+    {"Tab", "Open Search; Tab again closes it (works while typing too)."},
+    {"1", "Open Up Next; 1 again closes it."},
+    {"2", "Open Your Library; 2 again closes it."},
     {"H", "Show / hide this help, from any screen (Fn + H while typing)."},
     {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 add to playlist, 4 shuffle, 5 previous, "
                      "6 play/pause, 7 next, 8 repeat, 9 like. The small digits on Now Playing show which "
@@ -36,9 +37,10 @@ constexpr Tip kTips[] = {
     {"P", "Play: the selected item in a list, play / pause on Now Playing."},
     {"0 Go to", "A menu for the selected song (or the one playing): its album, each of its artists, and the "
                 "playlist you're playing it from (if any). Nothing starts playing."},
-    {"A / 2", "Shortcuts: A the album, 2 the playlist you're playing from."},
+    {"A", "Shortcut: go to the album of the selected song (or the one playing)."},
     {"Space", "Play / pause, on any screen."},
-    {"- / = +", "Volume down / up (\xE2\x96\xB2 \xE2\x96\xBC on Now Playing too)."},
+    {"- / = +", "Volume down / up. On Now Playing \xE2\x96\xB2 \xE2\x96\xBC change the volume and "
+                "\xE2\x97\x80 \xE2\x96\xB6 seek."},
     {"R", "Refresh or retry. It never deletes anything."},
     {"Del", "In your playlist: Del, Del removes the song. In Liked Songs: Del, Del unsaves it. "
             "In Up Next: takes a song out."},

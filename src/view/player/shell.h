@@ -44,6 +44,8 @@ public:
     lv_obj_t* root() const { return root_; }
 
     void switch_tab(Tab tab);
+    // 1 / 2 / Tab: open Up Next / Library / Search, or close it again.
+    void toggle_section(Tab target);
     Tab current_tab() const { return tab_; }
     void push(std::unique_ptr<Screen> screen);
     void pop();
@@ -121,6 +123,8 @@ private:
     int last_brightness_{0};
     bool screen_turned_off_{false};
     lv_obj_t* tab_dots_{nullptr};
+    // Where 1 / 2 / Tab go back to when they close their section.
+    std::array<Tab, kTabCount> return_to_{Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying};
     std::array<lv_obj_t*, kDotCount> dots_{};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::Toast> toast_;

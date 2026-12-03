@@ -168,9 +168,10 @@ have viewed are kept in `~/.cache/zerospot/lyrics` and work offline. Needs
 
 ## Controls
 
-Sections: **1** Now Playing (press **1** again for Up Next) · **Tab** switches
-between Library and Search (the two dots at the top) · **H** shows / hides the
-help on any screen (**Fn+H** while typing). The bottom bar always shows the keys
+Sections: **Tab** opens Search · **1** opens Up Next · **2** opens Your Library.
+The same key again closes it and takes you back; **Esc** from any of them
+returns to Now Playing · **H** shows / hides the help on any screen (**Fn+H**
+while typing). The bottom bar always shows the keys
 for the current screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on
 them); **; . , /** also work as up, down, left, right.
 
@@ -186,7 +187,8 @@ on every screen except Search.
 | `P` | Play: the selected item in a list; play / pause on Now Playing |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists** (featured artists too), and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
-| `2` | Go to the playlist you're playing from (shortcut; only playlists and Liked Songs) |
+| `1` | Open Up Next; `1` again closes it |
+| `2` | Open Your Library; `2` again closes it |
 | `3` | Add the song (selected, or playing) to one of your playlists, or a new one. If it's already there, **Enter** again removes it |
 | `R` | Refresh / retry. Never deletes anything |
 | `Del` | Remove: in your playlist **Del, Del** removes the song; in Liked Songs **Del, Del** unsaves it; in Up Next it takes a song out |

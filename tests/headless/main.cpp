@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
                     engine.status().track.uri == playing_before ? "yes" : "no");
         press(LV_KEY_ESC);
         run_for(300);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(2200);
         shot("soloist_now_playing");
         // A / Go to artist on Now Playing: Soloist gave no URIs -> looked up.
@@ -316,19 +316,27 @@ int main(int argc, char** argv) {
         shot("now_playing_goto_artist");
         press(LV_KEY_ESC);
         run_for(300);
-        // 2: the playlist the song plays from (Now Playing, then Up Next).
-        press('2');
+        // Go to > Playlist (the last row): the playlist the song plays from.
+        press('0');
+        press(LV_KEY_UP);
+        press(LV_KEY_ENTER);
         run_for(1500);
-        shot("now_playing_2_playlist");
+        shot("now_playing_goto_playlist");
         press(LV_KEY_ESC);
-        press('1'); // Up Next
+        run_for(300);
+        // 1 opens Up Next and closes it again; 2 does the same for Your Library.
+        press('1');
         run_for(800);
-        press('2');
-        run_for(1500);
-        shot("up_next_p_playlist");
-        press(LV_KEY_ESC);
+        shot("key_1_up_next");
         press('1');
         run_for(300);
+        std::printf("1 again closes Up Next: %s\n", shell.title_text().c_str());
+        press('2');
+        run_for(800);
+        shot("key_2_library");
+        press('2');
+        run_for(300);
+        std::printf("2 again closes Library: %s\n", shell.title_text().c_str());
         press('l');
         run_for(1500);
         shot("lyrics_synced");
@@ -387,10 +395,7 @@ int main(int argc, char** argv) {
         press(' ');
         press('7'); // play on, so there is a played song
         run_for(1200);
-        // Tab only switches Library / Search now; 1 twice opens Up Next.
-        press(LV_KEY_NEXT);
-        run_for(300);
-        shot("tab_library_dot");
+        // Tab opens Search; Tab again closes it.
         press(LV_KEY_NEXT);
         run_for(300);
         shot("tab_search_dot");
@@ -400,8 +405,8 @@ int main(int argc, char** argv) {
         press(platform::kKeyHelp); // and closes it
         run_for(300);
         shot("fn_h_closed");
-        press(LV_KEY_NEXT); // back to Library (1 types in the search box)
-        press('1');
+        press(LV_KEY_NEXT); // Tab closes Search (1 would type in the box)
+        std::printf("Tab again closes Search: %s\n", shell.title_text().c_str());
         press('1');
         run_for(1200);
         shot("soloist_queue");
@@ -480,10 +485,10 @@ int main(int argc, char** argv) {
         press(platform::kKeyToggleHints); // Ctrl + H hides the key bar
         run_for(300);
         shot("key_bar_hidden");
-        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
+        shell.switch_tab(player::Tab::Library);
         run_for(300);
         shot("key_bar_hidden_library");
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(600);
         shot("key_bar_hidden_now_playing");
         press('l');
@@ -532,9 +537,9 @@ int main(int argc, char** argv) {
     } else if (scenario == "esc_twice") {
         mock_post(port, "/mock/approve", "{}");
         run_for(2500);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(300);
-        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
+        shell.switch_tab(player::Tab::Library);
         run_for(1500);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
@@ -542,7 +547,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 4; ++i) press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         run_for(1500);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(500);
         const bool playing_before = !engine.status().paused;
         press(LV_KEY_ESC);
@@ -559,7 +564,7 @@ int main(int argc, char** argv) {
         run_for(600);
         shot("cover_scaled");
     } else if (scenario == "p_playlist_only") {
-        // 2 opens the playlist being played, but not an album (library-engine mode: no --soloist-port).
+        // Go to > Playlist opens the playlist being played, but not an album (library-engine mode: no --soloist-port).
         mock_post(port, "/mock/approve", "{}");
         run_for(2000);
         shell.switch_tab(player::Tab::Library);
@@ -569,13 +574,13 @@ int main(int argc, char** argv) {
         run_for(1500);
         press(LV_KEY_ENTER); // "Play"
         run_for(1200);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);
-        press('2'); // the playlist you're playing from: an album isn't one
+        press('0'); // Go to: an album is no playlist, so no Playlist row
         run_for(400);
-        shot("p_on_album_toast");
-        std::printf("album: context=%s screen=%s\n", engine.status().context_uri.c_str(),
-                    shell.has_pushed() ? "pushed" : "now playing");
+        shot("goto_on_album_no_playlist");
+        std::printf("album: context=%s\n", engine.status().context_uri.c_str());
+        press(LV_KEY_ESC);
         shell.switch_tab(player::Tab::Library);
         press(LV_KEY_LEFT); // Playlists shelf
         run_for(1500);
@@ -584,14 +589,16 @@ int main(int argc, char** argv) {
         run_for(1500);
         press(LV_KEY_ENTER); // "Play"
         run_for(1200);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);
-        press('2');
+        press('0');
+        press(LV_KEY_UP); // Playlist, the last row
+        press(LV_KEY_ENTER);
         run_for(1500);
         shot("p_on_playlist_opens");
-        std::printf("2 on a playlist: %s\n", shell.title_text().c_str());
+        std::printf("Go to > Playlist: %s\n", shell.title_text().c_str());
     } else if (scenario == "keys") {
-        // The key layout: 0 Go to menu, A album, 2 playlist, H help anywhere,
+        // The key layout: 0 Go to menu, A album, 1 Up Next, 2 Library, H help anywhere,
         // K's Spotify setup menu, R refresh and Del Del in a playlist.
         mock_post(port, "/mock/approve", "{}");
         run_for(1500);
@@ -599,7 +606,7 @@ int main(int argc, char** argv) {
         run_for(1500);
         mock_post(port, "/mock/soloist/demo", "{}");
         run_for(1500);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);
         press('0');
         run_for(500);
@@ -612,12 +619,13 @@ int main(int argc, char** argv) {
         press(LV_KEY_ESC); // straight back to Now Playing (the menu closed)
         run_for(500);
         std::printf("after esc: %s\n", shell.title_text().c_str());
-        press('2');
+        press('2'); // Your Library; 2 again closes it
         run_for(1500);
         std::printf("after 2: %s\n", shell.title_text().c_str());
-        shot("goto_playlist");
-        press(LV_KEY_ESC);
+        shot("key_2_library_open");
+        press('2');
         run_for(400);
+        std::printf("after 2 again: %s\n", shell.title_text().c_str());
         // Every artist has a row: the second one (Kaito Mori) opens its page.
         press('0');
         press(LV_KEY_DOWN); press(LV_KEY_DOWN);
@@ -683,7 +691,7 @@ int main(int argc, char** argv) {
         run_for(1500);
         mock_post(port, "/mock/soloist/demo", "{}");
         run_for(1500);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(1500);
         shot("now_playing_hidden_bar_from_start");
         press(platform::kKeyToggleHints);
@@ -706,7 +714,7 @@ int main(int argc, char** argv) {
         open_road_trip();
         press(LV_KEY_ENTER); // "Play": the whole playlist
         run_for(1200);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(600);
         press('4');
         run_for(1200);
@@ -724,7 +732,7 @@ int main(int argc, char** argv) {
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); // the third song
         press(LV_KEY_ENTER);
         run_for(1500);
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(600);
         press('4');
         run_for(800);
@@ -818,7 +826,7 @@ int main(int argc, char** argv) {
         // Spam section switches and play/pause with nothing playing.
         for (int i = 0; i < 12; ++i) press(LV_KEY_NEXT);
         press(' ');
-        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
+        press('2'); // Your Library
         press(LV_KEY_HOME);
         press(LV_KEY_ENTER); // Liked Songs
         run_for(1500);
@@ -873,7 +881,7 @@ int main(int argc, char** argv) {
         run_for(900);
         shot("track_list_playing");
 
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(2600);
         shot("now_playing");
 
@@ -903,17 +911,17 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("search_albums");
 
-        press('1');
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
+        press('1'); // Up Next
         run_for(1500);
         shot("queue");
 
-        shell.switch_tab(player::Tab::Library); // 2 is "artist" now
+        shell.switch_tab(player::Tab::Library);
         press(LV_KEY_RIGHT);
         run_for(1500);
         shot("library_albums");
 
-        press('1');
+        shell.switch_tab(player::Tab::NowPlaying);
         press(LV_KEY_ESC);
         run_for(200);
         shot("esc_once_popup");

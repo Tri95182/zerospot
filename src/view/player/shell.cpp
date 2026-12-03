@@ -172,6 +172,21 @@ void Shell::show_visible() {
     refresh_chrome();
 }
 
+// Up Next (1), Library (2) and Search (Tab) open over the section you're in;
+// the same key again goes back there (Now Playing if there's nowhere to go).
+void Shell::toggle_section(Tab target) {
+    const auto at = static_cast<size_t>(target);
+    if (tab_ == target) {
+        Tab back = return_to_[at];
+        return_to_[at] = Tab::NowPlaying; // one step back only: no ping-pong
+        if (back == target) back = Tab::NowPlaying;
+        switch_tab(back);
+        return;
+    }
+    return_to_[at] = tab_;
+    switch_tab(target);
+}
+
 void Shell::switch_tab(Tab tab) {
     stack_.clear();
     setup_menu_ = nullptr;
@@ -509,7 +524,7 @@ void Shell::open_goto_menu(Screen* screen) {
     if (playing_song && status.has_track && !status.context_uri.empty() &&
         (kind == spotify::ItemKind::Playlist || kind == spotify::ItemKind::Liked)) {
         items.push_back({"Playlist", status.context_name.empty() ? "Playing from" : status.context_name,
-                         [this] { open_playing_context(); }, '2'});
+                         [this] { open_playing_context(); }, 0});
     }
     push(make_menu_screen(ctx_, "Go to", std::move(items), '0'));
 }
@@ -650,10 +665,9 @@ void Shell::timer_cb(lv_timer_t* timer) {
 
 bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     const bool typing = screen && screen->wants_text_input();
-    // Tab: Library <-> Search (from Now Playing / Up Next: Library). 1 is
-    // Now Playing, 1 again Up Next.
+    // Tab opens Search; Tab again closes it (also while typing).
     if (key == LV_KEY_NEXT || key == LV_KEY_PREV || key == '\t') {
-        switch_tab(tab_ == Tab::Library && stack_.empty() ? Tab::Search : Tab::Library);
+        toggle_section(Tab::Search);
         return true;
     }
     // Fn + H: show / hide the help (Keys & tips), as the CardputerZero key spec asks.
@@ -686,14 +700,13 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     if (typing) {
         return false;
     }
-    // 1 = Now Playing; pressing 1 again on Now Playing goes to Up Next.
-    if (key == '1' && tab_ == Tab::NowPlaying && stack_.empty()) {
-        switch_tab(Tab::Queue);
+    // 1 opens Up Next, 2 Your Library; the same key again closes it.
+    if (key == '1') {
+        toggle_section(Tab::Queue);
         return true;
     }
-    // 1 Now Playing (Tab reaches Library and Search).
-    if (key == '1') {
-        switch_tab(Tab::NowPlaying);
+    if (key == '2') {
+        toggle_section(Tab::Library);
         return true;
     }
     const bool captured = screen && screen->captures_key(key);
@@ -702,19 +715,14 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         push(make_help_screen(ctx_));
         return true;
     }
-    // Go to (nothing starts playing): 0 the menu (album / artist / playlist),
-    // A the album of the selected song (or the one playing), 2 the playlist
-    // you're playing from.
+    // Go to (nothing starts playing): 0 the menu (album / artists / playlist),
+    // A the album of the selected song (or the one playing).
     if (key == '0' && !captured) {
         open_goto_menu(screen);
         return true;
     }
     if ((key == 'a' || key == 'A') && !captured) {
         open_album_or_artist(true, screen);
-        return true;
-    }
-    if (key == '2' && !captured) {
-        open_playing_context();
         return true;
     }
     // 3 adds the song playing now to a playlist (not on Search).
