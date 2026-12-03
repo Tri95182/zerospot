@@ -207,7 +207,7 @@ on every screen except Search.
 | `6` / `Enter` / `P` | Play / pause | `Q` | Add song to queue (Up Next: queue it next) |
 | `L` | Lyrics (`L` again closes them) | `<` `>` | Page up / down |
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
-| | | `Enter` (playlist) | On the song that's playing: pause / resume |
+| `Q` | The playlist you're playing from | `Enter` (playlist) | On the song that's playing: pause / resume |
 | | | `N` (Library, Playlists) | Make a new playlist |
 | | | Up Next | Scroll up for songs already played; `Del` takes a song out (Soloist can't remove queue entries, so ZeroSpot skips it when it comes up, while ZeroSpot is running) |
 

@@ -310,6 +310,7 @@ private:
                 engine.play_from_list(play_uri_, shuffled, 0, report, name_);
             } else if (shuffle) {
                 engine.play(play_uri_, "", report);
+                engine.remember_started_list(play_uri_, name_);
             } else {
                 engine.play_from_list(play_uri_, uris, 0, report, name_);
             }

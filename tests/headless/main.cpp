@@ -316,10 +316,8 @@ int main(int argc, char** argv) {
         shot("now_playing_goto_artist");
         press(LV_KEY_ESC);
         run_for(300);
-        // Go to > Playlist (the last row): the playlist the song plays from.
-        press('0');
-        press(LV_KEY_UP);
-        press(LV_KEY_ENTER);
+        // Q: the playlist the song plays from (also Go to > Playlist).
+        press('q');
         run_for(1500);
         shot("now_playing_goto_playlist");
         press(LV_KEY_ESC);
@@ -597,6 +595,31 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("p_on_playlist_opens");
         std::printf("Go to > Playlist: %s\n", shell.title_text().c_str());
+    } else if (scenario == "q_playlist") {
+        // A playlist played with P from Your Library, on a Soloist that
+        // leaves the context out of its events: Q still opens it.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"hide_context\": true}");
+        run_for(1500);
+        shell.switch_tab(player::Tab::Library);
+        run_for(1500);
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press('p');
+        run_for(1500);
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(800);
+        shot("q_now_playing_from");
+        press('0');
+        run_for(400);
+        shot("q_goto_has_playlist");
+        press(LV_KEY_ESC);
+        run_for(300);
+        press('q');
+        run_for(1500);
+        shot("q_opens_playlist");
+        std::printf("Q opens: %s (context %s)\n", shell.title_text().c_str(),
+                    engine.status().context_uri.c_str());
     } else if (scenario == "keys") {
         // The key layout: 0 Go to menu, A album, 1 Up Next, 2 Library, H help anywhere,
         // K's Spotify setup menu, R refresh and Del Del in a playlist.

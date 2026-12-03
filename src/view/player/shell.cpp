@@ -524,7 +524,7 @@ void Shell::open_goto_menu(Screen* screen) {
     if (playing_song && status.has_track && !status.context_uri.empty() &&
         (kind == spotify::ItemKind::Playlist || kind == spotify::ItemKind::Liked)) {
         items.push_back({"Playlist", status.context_name.empty() ? "Playing from" : status.context_name,
-                         [this] { open_playing_context(); }, 0});
+                         [this] { open_playing_context(); }, 'q'});
     }
     push(make_menu_screen(ctx_, "Go to", std::move(items), '0'));
 }

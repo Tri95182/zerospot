@@ -38,6 +38,8 @@ constexpr Tip kTips[] = {
     {"0 Go to", "A menu for the selected song (or the one playing): its album, each of its artists, and the "
                 "playlist you're playing it from (if any). Nothing starts playing."},
     {"A", "Shortcut: go to the album of the selected song (or the one playing)."},
+    {"Q", "On Now Playing: open the playlist you're playing from. In lists Q queues the song."},
+    {"L / O", "On Now Playing: lyrics / full-screen cover (the same key closes them)."},
     {"Space", "Play / pause, on any screen."},
     {"- / = +", "Volume down / up. On Now Playing \xE2\x96\xB2 \xE2\x96\xBC change the volume and "
                 "\xE2\x97\x80 \xE2\x96\xB6 seek."},

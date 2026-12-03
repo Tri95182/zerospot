@@ -249,6 +249,21 @@ void EngineClient::merge_soloist() {
         status_.context_name = list_context_name_;
         status_.context_uri = list_context_uri_;
     }
+    // Soloist switched to a list of its own (e.g. from the phone): forget ours.
+    if (!s.context_uri.empty() && s.context_uri != seen_context_uri_ && s.context_uri != started_uri_) {
+        started_uri_.clear();
+        started_name_.clear();
+    }
+    seen_context_uri_ = s.context_uri;
+    const ItemKind kind = kind_from_uri(status_.context_uri);
+    const bool is_list = !status_.context_uri.empty() &&
+                         (kind == ItemKind::Playlist || kind == ItemKind::Liked || kind == ItemKind::Album);
+    if (!is_list && s.has_item && !started_uri_.empty()) {
+        status_.context_uri = started_uri_;
+        if (status_.context_name.empty() || s.context_uri.empty()) status_.context_name = started_name_;
+    } else if (is_list && status_.context_name.empty() && status_.context_uri == started_uri_) {
+        status_.context_name = started_name_;
+    }
     if (!s.device_name.empty()) status_.device_name = s.device_name;
     status_.has_next = !s.upcoming.empty();
 }
@@ -695,6 +710,12 @@ void EngineClient::post_command(const std::string& path, const std::string& body
 
 void EngineClient::play(const std::string& uri, const std::string& skip_to_uri, DoneCallback done) {
     if (soloist_) {
+        {
+            const ItemKind kind = kind_from_uri(uri);
+            const bool list = kind == ItemKind::Playlist || kind == ItemKind::Liked || kind == ItemKind::Album;
+            started_uri_ = list && skip_to_uri.empty() ? uri : std::string();
+            started_name_.clear();
+        }
         // A play sent while another device holds the session is accepted but
         // never plays here: take over first.
         if (!soloist_->state().is_active) soloist_->activate();
@@ -868,9 +889,11 @@ std::string EngineClient::shufflable_list_name() const {
 bool EngineClient::shuffle_play_list() {
     if (shufflable_list_name().empty()) return false;
     const std::string uri = list_context_uri_;
+    const std::string name = list_context_name_;
     // Shuffle first, so the list starts shuffled.
     soloist_->set_shuffle(true);
     play(uri, "", nullptr);
+    remember_started_list(uri, name);
     soloist_->set_shuffle(true);
     status_.shuffle = true;
     list_context_uri_.clear();
@@ -891,6 +914,12 @@ void EngineClient::add_to_queue(const std::string& uri, DoneCallback done) {
     post_command("/player/add_to_queue", body.dump(), std::move(done));
 }
 
+void EngineClient::remember_started_list(const std::string& uri, const std::string& name) {
+    if (!soloist_ || uri.empty()) return;
+    started_uri_ = uri;
+    started_name_ = name;
+}
+
 void EngineClient::play_from_list(const std::string& context_uri,
                                   const std::vector<std::string>& uris,
                                   size_t index,
@@ -907,11 +936,13 @@ void EngineClient::play_from_list(const std::string& context_uri,
     const bool liked = kind_from_uri(context_uri) == ItemKind::Liked;
     if (index == 0 && !liked) {
         play(context_uri, "", std::move(done)); // the whole context, in order
+        remember_started_list(context_uri, context_name);
         return;
     }
     // Soloist: play the chosen track, then queue what follows it.
     constexpr size_t kQueueAhead = 15;
     play(uris[index], "", std::move(done));
+    remember_started_list(context_uri, context_name);
     list_context_name_ = context_name;
     list_context_uri_ = context_uri;
     list_context_uris_.assign(uris.begin() + static_cast<long>(index),

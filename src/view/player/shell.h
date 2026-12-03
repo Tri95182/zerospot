@@ -57,7 +57,7 @@ public:
     void toggle_hints();
     void apply_content_height();
     void open_playlist_add(Screen* screen = nullptr);
-    void open_playing_context(); // 2: the playlist you're playing from
+    void open_playing_context(); // Q on Now Playing: the playlist you're playing from
     void open_album_or_artist(bool album, Screen* screen); // A (album), Go to menu
     // Same, for a copy of the selected song (nullopt: the song playing).
     void open_album_or_artist_for(bool album, std::optional<spotify::ListItem> song);

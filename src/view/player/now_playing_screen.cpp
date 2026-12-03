@@ -39,7 +39,7 @@ public:
         }
         // The controls carry their keys (3-9) on screen; the bar lists what
         // has no icon.
-        return key_hint("L", "Lyrics") + " " + key_hint("O", "Cover") + " " + key_hint("0", "Go to") + " " +
+        return key_hint("L", "Lyrics") + " " + key_hint("0", "Go to") + " " + key_hint("Q", "Playlist") + " " +
                key_hint("1", "Up Next") + " " + key_hint("2", "Library") + " " + key_hint("Tab", "Search") + " " +
                key_hint("H", "Help");
     }
@@ -49,6 +49,10 @@ public:
         const PlayerStatus& status = engine.status();
         if (!status.has_track) {
             return false;
+        }
+        if (key == 'q' || key == 'Q') { // the playlist you're playing from
+            ctx_.shell->open_playing_context();
+            return true;
         }
         if (is_enter_key(key) || key == '6') {
             engine.play_pause();

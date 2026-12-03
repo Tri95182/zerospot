@@ -104,6 +104,8 @@ public:
     // entries. With Soloist (which cannot start a context at a given track,
     // nor play Liked Songs as a context) this plays the track and queues the
     // next few.
+    // Names the list just started with play() (shown as "Playing from").
+    void remember_started_list(const std::string& uri, const std::string& name);
     void play_from_list(const std::string& context_uri,
                         const std::vector<std::string>& uris,
                         size_t index,
@@ -182,6 +184,12 @@ private:
     // Soloist mode: the list a "track + queue" play came from, shown as the
     // context while one of its songs plays (Soloist reports none).
     std::string list_context_name_;
+    // The playlist / album ZeroSpot last started, for "Playing from" and
+    // Go to > Playlist when Soloist reports no context (song + queue, or a
+    // context Soloist leaves out of its events).
+    std::string started_uri_;
+    std::string started_name_;
+    std::string seen_context_uri_;
     std::string list_context_uri_;
     std::vector<std::string> list_context_uris_;
 };

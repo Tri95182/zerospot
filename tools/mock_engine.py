@@ -392,6 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/mock/soloist":
                 with SOLOIST.lock:
                     SOLOIST.logged_in = bool(b.get("logged_in", True))
+                    SOLOIST.hide_context = bool(b.get("hide_context", False))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -547,7 +548,9 @@ class Soloist:
     def snapshot(self):
         return {"type": "playback_state", "status": self.status,
                 "item": entity(self.cur()),
-                "context": {"uri": self.context_uri, "entity_type": "playlist",
+                # hide_context: like a Soloist that leaves the context out.
+                "context": {"uri": "" if getattr(self, "hide_context", False) else self.context_uri,
+                            "entity_type": "playlist",
                             "decorations": {"identity": {"name": self.context_name}}},
                 "position": self.position_obj(), "volume": self.volume, "is_active": self.active,
                 "options": {"shuffle": self.shuffle, "repeat": self.repeat, "playback_speed": 1.0, "modes": {}},

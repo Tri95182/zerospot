@@ -99,6 +99,7 @@ void play_item(UiContext& ctx, const spotify::ListItem& item) {
             shell->toast("Could not play: HTTP " + std::to_string(response.status), true);
         }
     });
+    ctx.engine.remember_started_list(uri, title);
     shell->toast("Playing " + title);
 }
 
