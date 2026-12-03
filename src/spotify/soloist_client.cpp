@@ -162,6 +162,7 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
             item.kind = kind_from_uri(track.uri) == ItemKind::Episode ? ItemKind::Episode : ItemKind::Track;
             item.title = track.name.empty() ? track.uri : track.name;
             const std::string source = entry["source"].str();
+            item.source = source;
             item.subtitle = played                 ? "Played \xC2\xB7 " + track.artists
                             : source == "queue"    ? "Queued \xC2\xB7 " + track.artists
                             : source == "autoplay" ? "Autoplay \xC2\xB7 " + track.artists

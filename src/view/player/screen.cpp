@@ -84,24 +84,30 @@ void open_item(UiContext& ctx, const spotify::ListItem& item, const std::string&
 
 void play_item(UiContext& ctx, const spotify::ListItem& item) {
     if (item.uri.empty()) return;
-    if (item.kind == spotify::ItemKind::Liked && ctx.engine.soloist_mode()) {
-        // Soloist plays Liked Songs from the song list (see TrackListScreen).
+    if (item.kind == spotify::ItemKind::Liked && ctx.engine.soloist_mode() && !ctx.engine.queue_state().reachable) {
+        // Soloist alone can't play Liked Songs: pick from the list.
         open_item(ctx, item);
         return;
     }
     std::string uri = item.uri;
-    if (item.kind == spotify::ItemKind::Liked) {
+    if (item.kind == spotify::ItemKind::Liked && !ctx.engine.soloist_mode()) {
         const std::string user = ctx.engine.status().username;
         uri = user.empty() ? "spotify:collection:tracks" : "spotify:user:" + user + ":collection";
     }
     Shell* shell = ctx.shell;
     const std::string title = item.title;
-    ctx.engine.play(uri, "", [shell, title](const spotify::HttpResponse& response) {
+    auto report = [shell](const spotify::HttpResponse& response) {
         if (!response.ok()) {
-            shell->toast("Could not play: HTTP " + std::to_string(response.status), true);
+            shell->toast(response.status == 0 ? "Playback isn't connected"
+                                              : "Could not play: HTTP " + std::to_string(response.status),
+                         true);
         }
-    });
-    ctx.engine.remember_started_list(uri, title);
+    };
+    if (item.kind == spotify::ItemKind::Track || item.kind == spotify::ItemKind::Episode) {
+        ctx.engine.play_track(item, report);
+    } else {
+        ctx.engine.play_list(uri, title, nullptr, -1, -1, report);
+    }
     shell->toast("Playing " + title);
 }
 
@@ -113,7 +119,7 @@ void queue_item(UiContext& ctx, const spotify::ListItem& item) {
     }
     Shell* shell = ctx.shell;
     const std::string title = item.title;
-    ctx.engine.add_to_queue(item.uri, [shell, title](const spotify::HttpResponse& response) {
+    ctx.engine.add_to_queue(item, false, [shell, title](const spotify::HttpResponse& response) {
         if (response.ok()) {
             shell->toast("Queued " + title);
         } else {

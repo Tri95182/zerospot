@@ -99,8 +99,9 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
     RENAME "zerospot-soloist-launch"
 )
-# Phone setup page for the Soloist API key (zerospot-setup.service).
-install(TARGETS zerospot-setup
+# Phone setup page for the Soloist API key (zerospot-setup.service) and
+# the Up Next service (zerospot-queue.service).
+install(TARGETS zerospot-setup zerospot-queue
     RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
 )
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist.sh"
@@ -131,7 +132,7 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot.sysusers"
     RENAME "zerospot.conf"
 )
 foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
-                             zerospot-soloist-installed.path zerospot-setup.service)
+                             zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

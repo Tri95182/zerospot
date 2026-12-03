@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <optional>
 
 namespace spotify {
 namespace {
@@ -209,24 +210,9 @@ bool EngineClient::soloist_ready() const {
     return soloist_ && soloist_->state().connected && soloist_->state().logged_in;
 }
 
-void EngineClient::hide_from_queue(const ListItem& item) {
-    hidden_.push_back({item.uid, item.uri});
-    if (hidden_.size() > 200) hidden_.erase(hidden_.begin()); // songs never reached
-}
-
 void EngineClient::merge_soloist() {
     if (!soloist_) return;
     const SoloistState& s = soloist_->state();
-    // A song taken out of Up Next just started: skip it.
-    if (s.has_item && s.item.uri != merged_track_uri_) {
-        merged_track_uri_ = s.item.uri;
-        auto it = std::find_if(hidden_.begin(), hidden_.end(),
-                               [&](const HiddenEntry& h) { return h.uri == s.item.uri; });
-        if (it != hidden_.end()) {
-            hidden_.erase(it);
-            soloist_->skip_next();
-        }
-    }
     status_.has_track = s.has_item;
     status_.track = s.item;
     status_.track.position_ms = soloist_->position_ms();
@@ -243,29 +229,33 @@ void EngineClient::merge_soloist() {
     status_.repeat_track = s.repeat == "track";
     status_.context_uri = s.context_uri;
     status_.context_name = s.context_name;
-    if (s.context_uri.empty() && s.has_item && !list_context_name_.empty() &&
-        std::find(list_context_uris_.begin(), list_context_uris_.end(), s.item.uri) != list_context_uris_.end()) {
-        // Started from a list as "song + queue": Soloist has no context.
-        status_.context_name = list_context_name_;
-        status_.context_uri = list_context_uri_;
-    }
-    // Soloist switched to a list of its own (e.g. from the phone): forget ours.
-    if (!s.context_uri.empty() && s.context_uri != seen_context_uri_ && s.context_uri != started_uri_) {
-        started_uri_.clear();
-        started_name_.clear();
-    }
-    seen_context_uri_ = s.context_uri;
-    const ItemKind kind = kind_from_uri(status_.context_uri);
-    const bool is_list = !status_.context_uri.empty() &&
-                         (kind == ItemKind::Playlist || kind == ItemKind::Liked || kind == ItemKind::Album);
-    if (!is_list && s.has_item && !started_uri_.empty()) {
-        status_.context_uri = started_uri_;
-        if (status_.context_name.empty() || s.context_uri.empty()) status_.context_name = started_name_;
-    } else if (is_list && status_.context_name.empty() && status_.context_uri == started_uri_) {
-        status_.context_name = started_name_;
+    status_.has_next = !s.upcoming.empty();
+    if (queue_.driving()) {
+        // ZeroSpot's queue service plays the songs one by one: the list,
+        // shuffle, repeat and what's next are its.
+        status_.context_uri = queue_.context_uri;
+        status_.context_name = queue_.context_name;
+        status_.shuffle = queue_.shuffle;
+        status_.can_shuffle = !queue_.context_uri.empty();
+        status_.can_repeat = true;
+        status_.repeat_context = queue_.repeat == "context";
+        status_.repeat_track = queue_.repeat == "track";
+        status_.has_next = !queue_.upcoming.empty();
+        // Soloist often leaves out album / artist links; the list has them.
+        const ListItem& item = queue_.current.item;
+        if (queue_.has_current && item.uri == status_.track.uri) {
+            Track& t = status_.track;
+            if (t.album_uri.empty()) t.album_uri = item.album_uri;
+            if (t.album.empty()) t.album = item.album_name;
+            if (t.artist_uri.empty()) t.artist_uri = item.artist_uri;
+            if (t.cover_url.empty()) t.cover_url = item.image_url;
+            if (t.artist_list.empty() || std::all_of(t.artist_list.begin(), t.artist_list.end(),
+                                                      [](const ArtistRef& a) { return a.uri.empty(); })) {
+                if (!item.artists.empty()) t.artist_list = item.artists;
+            }
+        }
     }
     if (!s.device_name.empty()) status_.device_name = s.device_name;
-    status_.has_next = !s.upcoming.empty();
 }
 
 void EngineClient::post_result(DoneCallback done, bool sent) {
@@ -370,8 +360,21 @@ void EngineClient::poller_loop() {
             error = "engine answered HTTP " + std::to_string(response.status);
         }
 
+        // The queue service (Soloist mode): Up Next, shuffle and repeat.
+        std::optional<QueueSnapshot> queue;
+        if (soloist_) {
+            HttpClient queue_http("127.0.0.1", queue_port_);
+            queue_http.set_timeout_ms(1500);
+            const HttpResponse q = queue_http.get("/state");
+            queue = q.status == 200 ? snapshot_from_json(json::parse(q.body)) : QueueSnapshot{};
+        }
+
         const bool playing = !soloist_ && state == EngineState::Ready && status.has_track && !status.paused;
-        post([this, state, status, pairing, error, request_started_ms]() mutable {
+        post([this, state, status, pairing, error, request_started_ms, queue]() mutable {
+            // Not over a newer answer to a command sent meanwhile.
+            if (queue && request_started_ms >= last_queue_change_ms_) {
+                queue_ = std::move(*queue);
+            }
             // A snapshot taken before the user's last command would undo the
             // optimistic update (e.g. flash "paused" again); the poke after
             // the command brings a fresh one right away.
@@ -651,6 +654,30 @@ void EngineClient::context_tracks(const std::string& uri, PageCallback done) {
 }
 
 void EngineClient::queue(PageCallback done) {
+    if (queue_driving()) {
+        Page page;
+        page.http_status = 200;
+        auto add = [&page](const QueueEntry& entry, const char* prefix) {
+            ListItem item = entry.item;
+            item.uid = entry.id;
+            const std::string artists = item.artist_name.empty() ? item.subtitle : item.artist_name;
+            std::string all;
+            for (const auto& a : item.artists) all += (all.empty() ? "" : ", ") + a.name;
+            item.subtitle = std::string(prefix) + (all.empty() ? artists : all);
+            page.items.push_back(std::move(item));
+        };
+        for (const auto& e : queue_.history) add(e, "Played \xC2\xB7 ");
+        if (queue_.has_current) {
+            page.current = static_cast<int>(page.items.size());
+            add(queue_.current, "Now playing \xC2\xB7 ");
+        }
+        for (const auto& e : queue_.upcoming) add(e, e.queued ? "Queued \xC2\xB7 " : "");
+        page.total = static_cast<int>(page.items.size());
+        post([done, page]() {
+            if (done) done(page);
+        });
+        return;
+    }
     if (soloist_) {
         // Current entry + Soloist's upcoming list (asks for a fresh one too).
         soloist_->request_queue(50);
@@ -676,12 +703,7 @@ void EngineClient::queue(PageCallback done) {
                 page.current = static_cast<int>(page.items.size());
                 page.items.push_back(current);
             }
-            for (const auto& item : st.upcoming) {
-                const bool hidden = std::any_of(hidden_.begin(), hidden_.end(), [&](const HiddenEntry& h) {
-                    return h.uid.empty() ? h.uri == item.uri : h.uid == item.uid;
-                });
-                if (!hidden) page.items.push_back(item);
-            }
+            for (const auto& item : st.upcoming) page.items.push_back(item);
             page.total = static_cast<int>(page.items.size());
         }
         post([done, page]() {
@@ -709,13 +731,18 @@ void EngineClient::post_command(const std::string& path, const std::string& body
 }
 
 void EngineClient::play(const std::string& uri, const std::string& skip_to_uri, DoneCallback done) {
-    if (soloist_) {
-        {
-            const ItemKind kind = kind_from_uri(uri);
-            const bool list = kind == ItemKind::Playlist || kind == ItemKind::Liked || kind == ItemKind::Album;
-            started_uri_ = list && skip_to_uri.empty() ? uri : std::string();
-            started_name_.clear();
+    if (queue_available()) {
+        const ItemKind kind = kind_from_uri(uri);
+        ListItem start;
+        start.uri = skip_to_uri.empty() ? uri : skip_to_uri;
+        if (kind == ItemKind::Track || kind == ItemKind::Episode) {
+            play_track(start, std::move(done));
+        } else {
+            play_list(uri, "", skip_to_uri.empty() ? nullptr : &start, -1, -1, std::move(done));
         }
+        return;
+    }
+    if (soloist_) {
         // A play sent while another device holds the session is accepted but
         // never plays here: take over first.
         if (!soloist_->state().is_active) soloist_->activate();
@@ -768,6 +795,10 @@ void EngineClient::play_pause() {
 }
 
 void EngineClient::next(const std::string& uri) {
+    if (queue_available() && uri.empty()) {
+        queue_command("/next", json::Value::make_object());
+        return;
+    }
     if (soloist_) {
         // Soloist cannot jump to a queue entry; skip forward to it.
         int skips = 1;
@@ -793,6 +824,10 @@ void EngineClient::next(const std::string& uri) {
 }
 
 void EngineClient::prev() {
+    if (queue_available()) {
+        queue_command("/prev", json::Value::make_object());
+        return;
+    }
     if (soloist_) {
         soloist_->skip_prev();
         return;
@@ -842,6 +877,14 @@ void EngineClient::set_volume(int volume, bool relative) {
 }
 
 void EngineClient::set_shuffle(bool enabled) {
+    if (queue_available() && queue_.mode != "idle") {
+        json::Value body = json::Value::make_object();
+        body.set("enabled", json::Value::make_bool(enabled));
+        queue_.shuffle = enabled; // shown right away
+        status_.shuffle = enabled;
+        queue_command("/shuffle", body);
+        return;
+    }
     if (soloist_) {
         soloist_->set_shuffle(enabled);
         status_.shuffle = enabled;
@@ -856,6 +899,16 @@ void EngineClient::set_shuffle(bool enabled) {
 }
 
 void EngineClient::set_repeat(bool context, bool track) {
+    if (queue_available() && queue_.mode != "idle") {
+        json::Value body = json::Value::make_object();
+        const char* mode = track ? "track" : context ? "context" : "off";
+        body.set("mode", json::Value::make_string(mode));
+        queue_.repeat = mode;
+        status_.repeat_context = context && !track;
+        status_.repeat_track = track;
+        queue_command("/repeat", body);
+        return;
+    }
     if (soloist_) {
         soloist_->set_repeat(track ? "track" : context ? "context" : "off");
         status_.repeat_context = context && !track;
@@ -874,82 +927,98 @@ void EngineClient::set_repeat(bool context, bool track) {
     post_command("/player/repeat_track", track_body.dump());
 }
 
-std::string EngineClient::shufflable_list_name() const {
-    if (!soloist_ || list_context_uri_.empty()) return {};
-    // Liked Songs can't be played as a whole by Soloist.
-    if (kind_from_uri(list_context_uri_) == ItemKind::Liked) return {};
-    // Only if what's playing came from that list.
-    if (!status_.has_track ||
-        std::find(list_context_uris_.begin(), list_context_uris_.end(), status_.track.uri) == list_context_uris_.end()) {
-        return {};
+void EngineClient::queue_command(const std::string& path, const json::Value& body, DoneCallback done) {
+    const std::string text = body.dump();
+    const uint16_t port = queue_port_;
+    enqueue_job([this, path, text, port, done = std::move(done)]() {
+        HttpClient http("127.0.0.1", port);
+        http.set_timeout_ms(4000);
+        const HttpResponse response = http.post(path, text);
+        post([this, response, done]() {
+            if (response.status == 200) {
+                QueueSnapshot snapshot = snapshot_from_json(json::parse(response.body));
+                if (snapshot.reachable) {
+                    queue_ = std::move(snapshot);
+                    last_queue_change_ms_ = monotonic_ms();
+                    merge_soloist();
+                    ++status_generation_;
+                }
+            }
+            if (done) done(response);
+        });
+    });
+}
+
+void EngineClient::add_to_queue(const ListItem& item, bool next, DoneCallback done) {
+    if (queue_available()) {
+        json::Value body = json::Value::make_object();
+        body.set("item", item_to_json(item));
+        body.set("next", json::Value::make_bool(next));
+        queue_command("/queue", body, std::move(done));
+        return;
     }
-    return list_context_name_.empty() ? std::string("this playlist") : list_context_name_;
-}
-
-bool EngineClient::shuffle_play_list() {
-    if (shufflable_list_name().empty()) return false;
-    const std::string uri = list_context_uri_;
-    const std::string name = list_context_name_;
-    // Shuffle first, so the list starts shuffled.
-    soloist_->set_shuffle(true);
-    play(uri, "", nullptr);
-    remember_started_list(uri, name);
-    soloist_->set_shuffle(true);
-    status_.shuffle = true;
-    list_context_uri_.clear();
-    list_context_name_.clear();
-    list_context_uris_.clear();
-    return true;
-}
-
-void EngineClient::add_to_queue(const std::string& uri, DoneCallback done) {
     if (soloist_) {
-        const bool sent = soloist_->add_to_queue(uri);
+        const bool sent = soloist_->add_to_queue(item.uri);
         if (sent) soloist_->request_queue(50);
         post_result(std::move(done), sent);
         return;
     }
     json::Value body = json::Value::make_object();
-    body.set("uri", json::Value::make_string(uri));
+    body.set("uri", json::Value::make_string(item.uri));
     post_command("/player/add_to_queue", body.dump(), std::move(done));
 }
 
-void EngineClient::remember_started_list(const std::string& uri, const std::string& name) {
-    if (!soloist_ || uri.empty()) return;
-    started_uri_ = uri;
-    started_name_ = name;
+void EngineClient::play_list(const std::string& context_uri, const std::string& context_name, const ListItem* start,
+                             int start_index, int shuffle, DoneCallback done) {
+    if (queue_available()) {
+        json::Value body = json::Value::make_object();
+        body.set("context_uri", json::Value::make_string(context_uri));
+        body.set("context_name", json::Value::make_string(context_name));
+        if (start) body.set("start", item_to_json(*start));
+        body.set("start_index", json::Value::make_number(start_index));
+        if (shuffle >= 0) body.set("shuffle", json::Value::make_bool(shuffle == 1));
+        queue_command("/play", body, std::move(done));
+        return;
+    }
+    // Without the queue service (or go-librespot playing): the player's own list.
+    if (shuffle >= 0) set_shuffle(shuffle == 1);
+    play(context_uri, start ? start->uri : "", std::move(done));
 }
 
-void EngineClient::play_from_list(const std::string& context_uri,
-                                  const std::vector<std::string>& uris,
-                                  size_t index,
-                                  DoneCallback done,
-                                  const std::string& context_name) {
-    if (uris.empty() || index >= uris.size()) {
-        play(context_uri, "", std::move(done));
+void EngineClient::play_track(const ListItem& item, DoneCallback done) {
+    if (queue_available()) {
+        json::Value body = json::Value::make_object();
+        body.set("start", item_to_json(item));
+        queue_command("/play", body, std::move(done));
         return;
     }
-    if (!soloist_) {
-        play(context_uri, uris[index], std::move(done));
+    play(item.uri, "", std::move(done));
+}
+
+void EngineClient::remove_from_queue(const ListItem& item, DoneCallback done) {
+    if (!queue_available() || item.uid.empty()) {
+        post_result(std::move(done), false);
         return;
     }
-    const bool liked = kind_from_uri(context_uri) == ItemKind::Liked;
-    if (index == 0 && !liked) {
-        play(context_uri, "", std::move(done)); // the whole context, in order
-        remember_started_list(context_uri, context_name);
+    json::Value body = json::Value::make_object();
+    body.set("id", json::Value::make_string(item.uid));
+    queue_command("/remove", body, std::move(done));
+}
+
+void EngineClient::jump_to(const ListItem& item, DoneCallback done) {
+    if (queue_available() && !item.uid.empty()) {
+        json::Value body = json::Value::make_object();
+        body.set("id", json::Value::make_string(item.uid));
+        queue_command("/jump", body, std::move(done));
         return;
     }
-    // Soloist: play the chosen track, then queue what follows it.
-    constexpr size_t kQueueAhead = 15;
-    play(uris[index], "", std::move(done));
-    remember_started_list(context_uri, context_name);
-    list_context_name_ = context_name;
-    list_context_uri_ = context_uri;
-    list_context_uris_.assign(uris.begin() + static_cast<long>(index),
-                              uris.begin() + static_cast<long>(std::min(uris.size(), index + kQueueAhead + 1)));
-    for (size_t i = index + 1; i < uris.size() && i <= index + kQueueAhead; ++i) {
-        soloist_->add_to_queue(uris[i]);
-    }
+    next(item.uri);
+    post_result(std::move(done), soloist_ != nullptr);
+}
+
+void EngineClient::stop_all() {
+    if (queue_available()) queue_command("/stop", json::Value::make_object());
+    pause();
 }
 
 void EngineClient::is_liked(const std::string& track_uri, BoolCallback done) {

@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 ZeroSpot contributors
+# SPDX-License-Identifier: MIT
+"""End-to-end test of the queue service against the mock engine + mock Soloist.
+
+    python3 tests/queue_daemon_test.py ./zerospot-queue
+Starts its own mock engine (tools/mock_engine.py) and the queue service.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENGINE, SOLOIST, QUEUE = 4711, 4712, 4713
+failures = 0
+
+
+def http(port, path, body=None, headers=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=data,
+                                 method="GET" if body is None else "POST", headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+
+
+def q(path, body=None):
+    if body is None and path != "/state":
+        body = {}  # every command is a POST
+    return http(QUEUE, path, body)[1]
+
+
+def now():
+    return http(ENGINE, "/mock/soloist/now")[1]
+
+
+def check(ok, what):
+    global failures
+    if not ok:
+        failures += 1
+    print(("ok   " if ok else "FAIL ") + what)
+
+
+def wait_for(pred, timeout=6.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if pred():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def list_tracks(uri):
+    for _ in range(30):
+        page = http(ENGINE, "/context/tracks?uri=" + uri)[1]
+        if page.get("ready"):
+            return page["tracks"]
+        time.sleep(0.3)
+    return []
+
+
+def main():
+    binary = sys.argv[1]
+    mock = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools/mock_engine.py"), "--port", str(ENGINE),
+                             "--soloist-port", str(SOLOIST)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.0)
+    daemon = subprocess.Popen([binary, "--port", str(QUEUE), "--engine-port", str(ENGINE),
+                               "--soloist-port", str(SOLOIST)])
+    try:
+        time.sleep(0.8)
+        http(ENGINE, "/mock/approve", {})
+        http(ENGINE, "/mock/soloist", {"logged_in": True})
+        time.sleep(0.5)
+        playlists = http(ENGINE, "/library/playlists?offset=0&limit=50")[1]["items"]
+        road = next(p for p in playlists if p["name"] == "Road Trip")
+        tracks = list_tracks(road["uri"])
+        uris = [t["uri"] for t in tracks]
+        check(len(uris) > 40, "Road Trip has %d songs" % len(uris))
+
+        # Start at song 30: it plays at once, then the rest of the list in order.
+        start = {"uri": uris[30], "title": tracks[30]["track"]["name"]}
+        st = q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        check(st["mode"] == "zerospot" and st["current"]["item"]["uri"] == uris[30], "plays the picked song")
+        check(wait_for(lambda: now()["uri"] == uris[30]), "Soloist plays it")
+        check(wait_for(lambda: q("/state")["upcoming_total"] == len(uris) - 31), "Up Next is the rest of the list")
+        check(q("/state")["context_name"] == "Road Trip", "playing from Road Trip")
+
+        # Preload: the next song waits in Soloist's queue; the end goes on to it.
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 8000})
+        check(wait_for(lambda: now()["queue"] == [uris[31]]), "next song preloaded into Soloist")
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: q("/state")["current"]["item"]["uri"] == uris[31]), "song ended -> Up Next moved on")
+        check(now()["uri"] == uris[31], "Soloist plays song 31")
+
+        # Queue a song: it plays next even though song 32 was preloaded.
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 8000})
+        check(wait_for(lambda: now()["queue"] == [uris[32]]), "song 32 preloaded")
+        extra = {"uri": uris[5], "title": "Queued one"}
+        st = q("/queue", {"item": extra})
+        check(st["upcoming"][0]["item"]["uri"] == uris[5] and st["upcoming"][0]["queued"], "queued song is next")
+        http(ENGINE, "/mock/soloist/end", {})  # Soloist starts the stale preload (32)...
+        check(wait_for(lambda: now()["uri"] == uris[5]), "...and the service plays the queued song instead")
+        check(wait_for(lambda: q("/state")["upcoming"][0]["item"]["uri"] == uris[32]), "then the list goes on at 32")
+
+        # Next / previous from ZeroSpot.
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == uris[32]), "next -> 32")
+        q("/prev")
+        check(wait_for(lambda: now()["uri"] == uris[5]), "previous -> the queued song")
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == uris[32]), "next again -> 32")
+
+        # The phone skips (Soloist plays its preloaded next): Up Next follows.
+        time.sleep(2.3)  # the song has started: the next one gets preloaded
+        check(wait_for(lambda: now()["queue"] == [uris[33]]), "33 preloaded")
+        http(ENGINE, "/mock/soloist/next", {})
+        check(wait_for(lambda: q("/state")["current"]["item"]["uri"] == uris[33]), "phone skip followed")
+
+        # Remove, jump, shuffle, repeat.
+        st = q("/state")
+        nxt = st["upcoming"][0]
+        st = q("/remove", {"id": nxt["id"]})
+        check(st["upcoming"][0]["item"]["uri"] == uris[35], "removed song 34 from Up Next")
+        st = q("/jump", {"id": "c40"})
+        check(st["current"]["item"]["uri"] == uris[40] and wait_for(lambda: now()["uri"] == uris[40]), "jump to 40")
+        st = q("/shuffle", {"enabled": True})
+        check(st["shuffle"] and st["upcoming_total"] > 30, "shuffle keeps every song")
+        st = q("/shuffle", {"enabled": False})
+        check(st["upcoming"][0]["item"]["uri"] == uris[41], "shuffle off -> back in list order")
+        # (the next round: every song but the removed one, this one again last)
+        st = q("/repeat", {"mode": "context"})
+        check(st["repeat"] == "context" and st["upcoming_total"] == len(uris) - 1,
+              "repeat: the list wraps (%d up next)" % st["upcoming_total"])
+        q("/repeat", {"mode": "off"})
+
+        # Play a whole list (no start song): starts once the list is loaded.
+        albums = http(ENGINE, "/library/albums?offset=0&limit=5")[1]["items"]
+        st = q("/play", {"context_uri": albums[0]["uri"], "context_name": albums[0]["name"]})
+        check(st["loading"], "album loading")
+        atracks = [t["uri"] for t in list_tracks(albums[0]["uri"])]
+        check(wait_for(lambda: now()["uri"] == atracks[0]), "album plays from its first song")
+
+        # Liked Songs plays all the way, not just 16 songs.
+        st = q("/play", {"context_uri": "spotify:collection:tracks", "context_name": "Liked Songs"})
+        check(wait_for(lambda: q("/state")["upcoming_total"] > 20), "Liked Songs: %d songs up next" % q("/state")["upcoming_total"])
+
+        # End of the list: stops.
+        st = q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                         "start": {"uri": atracks[-1], "title": "last"}, "start_index": len(atracks) - 1})
+        check(wait_for(lambda: now()["uri"] == atracks[-1]), "last album song plays")
+        time.sleep(0.4)
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: not q("/state").get("current")), "end of the list: nothing current (%s, Soloist %s)"
+              % (q("/state").get("mode"), now()))
+
+        # The phone plays something else: the service hands over.
+        q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        wait_for(lambda: now()["uri"] == uris[30])
+        http(ENGINE, "/mock/soloist/demo", {})  # a different playlist starts on the "phone"
+        check(wait_for(lambda: q("/state")["mode"] == "external"), "phone took over -> external")
+        q("/next")
+        check(wait_for(lambda: now()["uri"] != uris[30]), "next still works (forwarded to Soloist)")
+
+        # Stop (hold Esc).
+        st = q("/stop")
+        check(st["mode"] == "idle" and not st.get("current"), "stop clears Up Next")
+        check(wait_for(lambda: now()["status"] == "paused"), "stop pauses Soloist")
+
+        # Browsers can't drive it.
+        code, _ = http(QUEUE, "/next", {}, {"Origin": "http://evil.example"})
+        check(code == 403, "a request with Origin is refused")
+    finally:
+        daemon.terminate()
+        mock.terminate()
+        daemon.wait(5)
+        mock.wait(5)
+    if daemon.returncode not in (0, -15):
+        check(False, "queue service exited with %s" % daemon.returncode)
+    print("QUEUE SERVICE OK" if not failures else "QUEUE SERVICE: %d failure(s)" % failures)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,38 @@
+[Unit]
+Description=@APP_DISPLAY_NAME@ Up Next (feeds Spotify Soloist song by song)
+Documentation=file:///usr/share/doc/@PROJECT_NAME@/README.md
+After=zerospot-soloist.service zerospot-engine.service
+
+[Service]
+Type=simple
+# Keeps Up Next (playlist order, queued songs, shuffle, repeat) and tells
+# Soloist what to play, so the music goes on when the ZeroSpot screen is
+# closed (Esc twice). Holding Esc in ZeroSpot stops it. Listens on
+# 127.0.0.1:3679 only; lists come from go-librespot (127.0.0.1:3678).
+ExecStart=/usr/lib/@PROJECT_NAME@/zerospot-queue --port 3679
+Restart=always
+RestartSec=2
+
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+MemoryMax=24M
+
+[Install]
+WantedBy=multi-user.target

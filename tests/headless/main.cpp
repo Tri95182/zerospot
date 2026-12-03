@@ -152,12 +152,14 @@ int main(int argc, char** argv) {
     int soloist_port = 0;
     std::string scenario = "tour";
     int setup_port = 8088;
+    int queue_port = 0;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--out") && i + 1 < argc) out_dir = argv[++i];
         else if (!std::strcmp(argv[i], "--scenario") && i + 1 < argc) scenario = argv[++i];
         else if (!std::strcmp(argv[i], "--soloist-port") && i + 1 < argc) soloist_port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--setup-port") && i + 1 < argc) setup_port = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--queue-port") && i + 1 < argc) queue_port = std::atoi(argv[++i]);
     }
     std::filesystem::create_directories(out_dir);
 
@@ -184,6 +186,8 @@ int main(int argc, char** argv) {
 
     spotify::EngineClient engine("127.0.0.1", static_cast<uint16_t>(port));
     spotify::SoloistClient soloist("127.0.0.1", static_cast<uint16_t>(soloist_port));
+    // No queue service unless --queue-port (port 1 answers nothing).
+    engine.set_queue_port(static_cast<uint16_t>(queue_port ? queue_port : 1));
     if (soloist_port) {
         engine.use_soloist(&soloist);
         soloist.start();
@@ -415,13 +419,20 @@ int main(int argc, char** argv) {
         press(LV_KEY_DOWN);
         press(LV_KEY_DOWN); // the next song
         {
+            const auto& up = engine.queue_state().upcoming;
             const auto* st = engine.soloist_state();
-            const std::string removed = st && st->upcoming.size() > 1 ? st->upcoming[0].title : "";
-            const std::string after = st && st->upcoming.size() > 1 ? st->upcoming[1].title : "";
+            std::string removed, after;
+            if (engine.queue_driving() && up.size() > 1) {
+                removed = up[0].item.title;
+                after = up[1].item.title;
+            } else if (st && st->upcoming.size() > 1) {
+                removed = st->upcoming[0].title;
+                after = st->upcoming[1].title;
+            }
             press(LV_KEY_BACKSPACE); // take it out of Up Next
             run_for(800);
             shot("queue_removed_toast");
-            // It's skipped when it comes up: 7 (next) lands on the one after.
+            // It's out of Up Next: 7 (next) lands on the one after.
             press('7');
             run_for(1500);
             std::printf("queue: removed %s, now playing %s (expected %s)\n", removed.c_str(),
@@ -434,7 +445,7 @@ int main(int argc, char** argv) {
         shot("queue_next_toast");
         shell.switch_tab(player::Tab::Library);
         press(LV_KEY_HOME);
-        press('p'); // Liked Songs: opens the list under Soloist
+        press(LV_KEY_ENTER); // Liked Songs: open the list
         run_for(1500);
         shot("soloist_liked_list");
         // Liked Songs: Del warns, Del again unsaves.

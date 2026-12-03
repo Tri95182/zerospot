@@ -675,5 +675,14 @@ add_executable(zerospot-setup
 target_include_directories(zerospot-setup PRIVATE src/spotify)
 target_compile_features(zerospot-setup PRIVATE cxx_std_17)
 
+# Up Next service: feeds Spotify Soloist song by song (zerospot-queue.service)
+add_executable(zerospot-queue
+    src/queue/queue_core.cpp
+    src/queue/queue_daemon.cpp
+)
+target_include_directories(zerospot-queue PRIVATE src/queue)
+target_link_libraries(zerospot-queue PRIVATE ${PROJECT_NAME}_spotify)
+target_compile_features(zerospot-queue PRIVATE cxx_std_17)
+
 # Package deb
 include(cmake/cm0-package.cmake)

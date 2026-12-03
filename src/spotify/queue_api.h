@@ -1,0 +1,59 @@
+/*
+ * SPDX-FileCopyrightText: 2026 ZeroSpot contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+// The ZeroSpot queue service (zerospot-queue.service, 127.0.0.1:3679) keeps
+// Up Next: the playlist or album order (from go-librespot), songs you
+// queued, shuffle and repeat. It feeds Spotify Soloist one song at a time,
+// so it keeps playing when the ZeroSpot screen is closed. These are the
+// shapes both sides use.
+
+#include "json.h"
+#include "models.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace spotify {
+
+constexpr uint16_t kQueuePort = 3679;
+
+struct QueueEntry {
+    std::string id;      // stable within one queue: "c<index>" (list) or "q<n>" (queued)
+    ListItem item;
+    bool queued{false};  // you queued it (plays before the rest of the list)
+};
+
+struct QueueSnapshot {
+    bool reachable{false};
+    // idle: nothing; zerospot: the service drives playback; external:
+    // something else (the phone) started what's playing.
+    std::string mode{"idle"};
+    std::string context_uri;
+    std::string context_name;
+    bool loading{false}; // the list is still being fetched
+    bool shuffle{false};
+    std::string repeat{"off"}; // off | context | track
+    bool has_current{false};
+    QueueEntry current;
+    std::vector<QueueEntry> history;  // played, oldest first
+    std::vector<QueueEntry> upcoming; // what plays next, in order
+    int upcoming_total{0};
+    uint64_t generation{0};
+
+    bool driving() const { return reachable && mode == "zerospot"; }
+};
+
+json::Value item_to_json(const ListItem& item);
+ListItem item_from_json(const json::Value& value);
+json::Value entry_to_json(const QueueEntry& entry);
+QueueEntry entry_from_json(const json::Value& value);
+json::Value snapshot_to_json(const QueueSnapshot& snapshot);
+QueueSnapshot snapshot_from_json(const json::Value& value);
+
+} // namespace spotify

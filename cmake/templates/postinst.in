@@ -54,8 +54,9 @@ fi
 if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true
     systemctl enable zerospot-engine.service zerospot-soloist.service zerospot-soloist-update.timer \
-        zerospot-soloist-installed.path zerospot-setup.service >/dev/null 2>&1 || true
+        zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service >/dev/null 2>&1 || true
     systemctl restart zerospot-setup.service || true
+    systemctl restart zerospot-queue.service || true
     systemctl restart zerospot-engine.service || true
     systemctl start zerospot-soloist-update.timer zerospot-soloist-installed.path || true
     if [ -x /opt/zerospot/soloist/soloist ]; then

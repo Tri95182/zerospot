@@ -9,6 +9,7 @@
 #include "http_client.h"
 #include "json.h"
 #include "models.h"
+#include "queue_api.h"
 #include "soloist_client.h"
 
 #include <atomic>
@@ -74,43 +75,40 @@ public:
     void context_tracks(const std::string& uri, PageCallback done);
     void search(SearchType type, const std::string& query, int offset, int limit, PageCallback done);
     void queue(PageCallback done);
-    // Soloist can't remove queue entries: hide this one from Up Next and
-    // skip it when it starts. Kept in memory only, so nothing is left
-    // behind once ZeroSpot exits.
-    void hide_from_queue(const ListItem& item);
+    // Takes a song out of Up Next (an entry of queue()).
+    void remove_from_queue(const ListItem& item, DoneCallback done = {});
+    // Plays an Up Next entry now.
+    void jump_to(const ListItem& item, DoneCallback done = {});
 
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});
     void play_pause();
-    void pause(); // stop playback (hold Esc: exit and stop the music)
+    void pause();
+    // Hold Esc: stop the music and clear Up Next.
+    void stop_all();
     void next(const std::string& uri = "");
     void prev();
     void seek(int64_t position_ms, bool relative);
     void set_volume(int volume, bool relative);
     void set_shuffle(bool enabled);
-    // Soloist can't shuffle a song started with a queue (no playlist plays):
-    // the playlist or album it came from, if it can be played as a whole.
-    std::string shufflable_list_name() const;
-    // Plays that whole list with shuffle on. False if there is none.
-    bool shuffle_play_list();
-    // Soloist is playing a song started with a queue (no playlist/album
-    // context of its own, even if "Playing from" shows the list's name).
-    bool playing_without_context() const {
-        return soloist_ && soloist_->state().has_item && soloist_->state().context_uri.empty();
-    }
     void set_repeat(bool context, bool track);
-    void add_to_queue(const std::string& uri, DoneCallback done = {});
-    // Plays uris[index] within context_uri, continuing with the following
-    // entries. With Soloist (which cannot start a context at a given track,
-    // nor play Liked Songs as a context) this plays the track and queues the
-    // next few.
-    // Names the list just started with play() (shown as "Playing from").
-    void remember_started_list(const std::string& uri, const std::string& name);
-    void play_from_list(const std::string& context_uri,
-                        const std::vector<std::string>& uris,
-                        size_t index,
-                        DoneCallback done = {},
-                        const std::string& context_name = "");
+    // Adds a song to Up Next: after the songs already queued, or (next)
+    // before them.
+    void add_to_queue(const ListItem& item, bool next = false, DoneCallback done = {});
+    // Plays a list (playlist, album, Liked Songs) from `start` (or its
+    // beginning), then the rest of it in order. shuffle: -1 keeps the
+    // current setting, 0 off, 1 on (a random start without `start`).
+    void play_list(const std::string& context_uri,
+                   const std::string& context_name,
+                   const ListItem* start = nullptr,
+                   int start_index = -1,
+                   int shuffle = -1,
+                   DoneCallback done = {});
+    // Plays one song on its own (songs you queued follow it).
+    void play_track(const ListItem& item, DoneCallback done = {});
+    // The queue service (zerospot-queue) keeps Up Next with Soloist.
+    const QueueSnapshot& queue_state() const { return queue_; }
+    bool queue_driving() const { return soloist_ && queue_.driving(); }
 
     // --- Library edits --------------------------------------------------------
     void is_liked(const std::string& track_uri, BoolCallback done);
@@ -144,6 +142,9 @@ private:
     void enqueue_job(Job job);
     void post(std::function<void()> callback);
     void post_command(const std::string& path, const std::string& body, DoneCallback done = {});
+    // POST to the queue service; its answer (the new Up Next) is applied.
+    void queue_command(const std::string& path, const json::Value& body, DoneCallback done = {});
+    bool queue_available() const { return soloist_ && queue_.reachable; }
     void fetch_page(const std::string& path, ItemKind kind, PageCallback done);
     void mark_local_change();
     void merge_soloist();
@@ -174,24 +175,14 @@ private:
     std::string last_error_;
     uint64_t status_generation_{0};
     uint64_t last_local_change_ms_{0};
+    uint64_t last_queue_change_ms_{0};
     SoloistClient* soloist_{nullptr};
-    struct HiddenEntry {
-        std::string uid;
-        std::string uri;
-    };
-    std::vector<HiddenEntry> hidden_;
-    std::string merged_track_uri_; // to notice track changes in merge_soloist
-    // Soloist mode: the list a "track + queue" play came from, shown as the
-    // context while one of its songs plays (Soloist reports none).
-    std::string list_context_name_;
-    // The playlist / album ZeroSpot last started, for "Playing from" and
-    // Go to > Playlist when Soloist reports no context (song + queue, or a
-    // context Soloist leaves out of its events).
-    std::string started_uri_;
-    std::string started_name_;
-    std::string seen_context_uri_;
-    std::string list_context_uri_;
-    std::vector<std::string> list_context_uris_;
+    QueueSnapshot queue_; // from zerospot-queue (Soloist mode)
+    uint16_t queue_port_{kQueuePort};
+
+public:
+    // Tests: the queue service's port (default 3679).
+    void set_queue_port(uint16_t port) { queue_port_ = port; }
 };
 
 } // namespace spotify

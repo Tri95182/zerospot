@@ -103,6 +103,7 @@ struct ListItem {
     std::string artist_name;
     std::vector<ArtistRef> artists; // songs: every artist (Go to lists them all)
     std::string uid; // queue entries: Soloist's id for this entry
+    std::string source; // Soloist queue entries: queue | context | autoplay
 };
 
 struct Page {

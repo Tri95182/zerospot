@@ -309,29 +309,28 @@ private:
                              true);
             }
         };
-        // Song URIs in list order (without the Play / Shuffle rows).
-        std::vector<std::string> uris;
-        size_t selected_index = 0;
+        // The songs in list order (without the Play / Shuffle rows).
+        std::vector<const ListItem*> songs;
+        int selected_index = -1;
         for (const auto& row : list_->items()) {
             if (row.kind != ItemKind::Track && row.kind != ItemKind::Episode) continue;
-            if (row.uri == item.uri) selected_index = uris.size();
-            uris.push_back(row.uri);
+            if (&row == &item || (selected_index < 0 && row.uri == item.uri)) {
+                selected_index = static_cast<int>(songs.size());
+            }
+            songs.push_back(&row);
         }
         if (item.kind == ItemKind::PlayAll || item.kind == ItemKind::Shuffle) {
             const bool shuffle = item.kind == ItemKind::Shuffle;
-            // Shuffle must be set before play so the context starts on a random track.
-            engine.set_shuffle(shuffle);
-            if (shuffle && engine.soloist_mode() && kind_ == ItemKind::Liked && !uris.empty()) {
-                // Soloist can't play Liked Songs as a context: queue a shuffled run.
-                std::vector<std::string> shuffled = uris;
-                std::shuffle(shuffled.begin(), shuffled.end(), std::mt19937(std::random_device{}()));
-                engine.play_from_list(play_uri_, shuffled, 0, report, name_);
-            } else if (shuffle) {
-                engine.play(play_uri_, "", report);
-                engine.remember_started_list(play_uri_, name_);
-            } else {
-                engine.play_from_list(play_uri_, uris, 0, report, name_);
+            // Start right away with the first (or a random) song; the rest
+            // follows from the list.
+            int start = -1;
+            if (!songs.empty()) {
+                static std::mt19937 rng{std::random_device{}()};
+                start = shuffle ? static_cast<int>(std::uniform_int_distribution<size_t>(0, songs.size() - 1)(rng)) : 0;
             }
+            if (start >= 0 && songs[static_cast<size_t>(start)]->placeholder) start = shuffle ? -1 : start;
+            engine.play_list(play_uri_, name_, start >= 0 ? songs[static_cast<size_t>(start)] : nullptr, start,
+                             shuffle ? 1 : 0, report);
             shell->toast(shuffle ? "Shuffling " + name_ : "Playing " + name_);
             return;
         }
@@ -339,7 +338,7 @@ private:
             shell->toast("Still loading this song");
             return;
         }
-        engine.play_from_list(play_uri_, uris, selected_index, report, name_);
+        engine.play_list(play_uri_, name_, &item, selected_index, -1, report);
         shell->toast("Playing " + item.title, false, 1200);
     }
 

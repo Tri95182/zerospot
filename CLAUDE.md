@@ -4,7 +4,9 @@ ZeroSpot is a native Spotify player for the M5Stack CardputerZero: a C++17/LVGL
 UI (`src/view/player`, `src/spotify`). Playback goes through Spotify Soloist
 (official client, WebSocket API on `127.0.0.1:9878`, `zerospot-soloist.service`,
 plays via the bundled Pulse-to-ALSA shim). Sign-in, library and search come
-from a bundled go-librespot (HTTP API on `127.0.0.1:3678`, `zerospot-engine.service`). Read `README.md` for the
+from a bundled go-librespot (HTTP API on `127.0.0.1:3678`, `zerospot-engine.service`). Up Next
+(list order, queue, shuffle, repeat) is `zerospot-queue.service` (`src/queue`, HTTP on
+`127.0.0.1:3679`), which feeds Soloist one song at a time. Read `README.md` for the
 architecture, controls and configuration.
 
 ## The test device

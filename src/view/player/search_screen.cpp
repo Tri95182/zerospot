@@ -256,7 +256,7 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play") + " " + key_hint("Q", "Queue next") + " " + key_hint("Del", "Remove") +
+        return key_hint("Enter", "Play") + " " + key_hint("Q", "Play next") + " " + key_hint("Del", "Remove") +
                " " + key_hint("R", "Refresh");
     }
 
@@ -280,29 +280,24 @@ public:
                 ctx_.shell->toast("That's playing now");
             } else if (row < current_) {
                 ctx_.shell->toast("Already played");
+            } else if (ctx_.engine.soloist_mode() && !ctx_.engine.queue_driving()) {
+                ctx_.shell->toast("Spotify started this queue: it can't be changed here", true, 2200);
             } else {
-                // Soloist can't remove queue entries: ZeroSpot hides the song
-                // and skips it when it starts, while ZeroSpot is running.
-                ctx_.engine.hide_from_queue(*item);
-                ctx_.shell->toast(ctx_.engine.soloist_mode()
-                                      ? "Removed \xE2\x80\x9C" + item->title +
-                                            "\xE2\x80\x9D.\nIt's skipped while ZeroSpot is running."
-                                      : "Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D",
-                                  false, 2500);
-                reload();
+                ctx_.engine.remove_from_queue(*item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
+                ctx_.shell->toast("Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D", false, 1500);
             }
             return true;
         }
-        // Q: put this song in the queue, so it plays after the current one
-        // (and after songs already queued).
+        // Q: play this song next (it moves to the front of Up Next).
         if (item && (key == 'q' || key == 'Q')) {
             if (row == current_) {
                 ctx_.shell->toast("That's playing now");
                 return true;
             }
             const std::string title = item->title;
-            ctx_.engine.add_to_queue(item->uri, guarded(alive_, [this, title](const spotify::HttpResponse& r) {
-                ctx_.shell->toast(r.ok() ? "Queued next: " + title : "Couldn't queue " + title, !r.ok(), 1500);
+            if (row > current_ && ctx_.engine.queue_driving()) ctx_.engine.remove_from_queue(*item);
+            ctx_.engine.add_to_queue(*item, true, guarded(alive_, [this, title](const spotify::HttpResponse& r) {
+                ctx_.shell->toast(r.ok() ? "Plays next: " + title : "Couldn't queue " + title, !r.ok(), 1500);
                 reload();
             }));
             return true;
@@ -317,7 +312,7 @@ public:
                 play_item(ctx_, *item);
                 return true;
             }
-            ctx_.engine.next(item->uri);
+            ctx_.engine.jump_to(*item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
             ctx_.shell->toast("Playing " + item->title, false, 1200);
             return true;
         }

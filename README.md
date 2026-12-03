@@ -48,6 +48,15 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
   Connect speaker in your other Spotify apps. Soloist may not be redistributed,
   so the device downloads it from Spotify and a timer keeps it current
   (builds expire after 90 days).
+* **Up Next** is ZeroSpot's own (`zerospot-queue.service`, `127.0.0.1:3679`).
+  It takes the playlist, album or Liked Songs from go-librespot in its real
+  order, keeps the songs you queue in front of it, does shuffle and repeat,
+  and tells Soloist one song at a time (the next one waits in Soloist's queue,
+  so there's no gap). So a list plays to its end from any song you pick, and
+  songs can be removed from Up Next. It runs on its own: **Esc twice** closes
+  the screen and the music and Up Next go on; **hold Esc** stops both. Skips
+  on your phone are followed; if the phone starts something else, ZeroSpot
+  shows that instead.
 * **Sign-in, library and search** come from go-librespot (`zerospot-engine.service`),
   which shows up in Spotify as "Cardputer Zero (library)". Set
   `playback=librespot` in `zerospot.conf` to let go-librespot play as well.
@@ -136,7 +145,8 @@ with any plain-HTTP page. Do setup on a Wi-Fi you trust.
 
 No ZeroSpot service runs as root (the CardputerZero store rejects packages
 whose systemd services do). The engine, Soloist and the phone setup page run
-as throwaway system users (systemd `DynamicUser`). Soloist itself is
+as throwaway system users (systemd `DynamicUser`), and so does the Up Next
+service. Soloist itself is
 downloaded into `/opt/zerospot/soloist` by the unprivileged `zerospot`
 system user (`zerospot-soloist-update.service`: a timer, or
 `sudo zerospot-soloist update`); `zerospot-soloist-installed.path` starts
@@ -209,7 +219,7 @@ on every screen except Search.
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
 | `Q` | The playlist you're playing from | `Enter` (playlist) | On the song that's playing: pause / resume |
 | | | `N` (Library, Playlists) | Make a new playlist |
-| | | Up Next | Scroll up for songs already played; `Del` takes a song out (Soloist can't remove queue entries, so ZeroSpot skips it when it comes up, while ZeroSpot is running) |
+| | | Up Next | Scroll up for songs already played; `Del` takes a song out; `Q` plays it next; `Enter` plays it now |
 
 **Search.** Type your query (every letter types, **z f x c** too) and press
 **Enter**: the results get the focus. While typing, **Fn + Z / C** (◀ ▶) switch
@@ -379,6 +389,7 @@ from the headless harness).
 ```text
 src/spotify/            engine client: HTTP over POSIX sockets, JSON, models, album-art cache
 src/setup/              zerospot-setup: phone page for the Soloist API key
+src/queue/              zerospot-queue: Up Next service (list order, queue, shuffle, repeat -> Soloist)
 src/view/player/        UI: shell (title/hint bars, tabs, key routing), screens, virtual list
 packaging/              engine.yml, engine launcher (audio card detection)
 cmake/templates/        systemd units, Debian maintainer scripts

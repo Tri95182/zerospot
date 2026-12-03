@@ -875,7 +875,7 @@ void Shell::stop_and_quit() {
     if (quitting_) return;
     quitting_ = true;
     exit_armed_ = false;
-    ctx_.engine.pause();
+    ctx_.engine.stop_all(); // and Up Next: the queue service stops too
     toast_->show("Music stopped. Closing ZeroSpot\xE2\x80\xA6", ToastTone::Warning, 2000);
     // Give the pause command and the message a moment before exiting.
     lv_timer_t* timer = lv_timer_create(

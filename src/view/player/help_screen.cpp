@@ -31,9 +31,7 @@ constexpr Tip kTips[] = {
     {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 add to playlist, 4 shuffle, 5 previous, "
                      "6 play/pause, 7 next, 8 repeat, 9 like. The small digits on Now Playing show which "
                      "is which; they work on every screen except Search."},
-    {"4 Shuffle", "Works while a whole playlist or album plays. A song picked from the middle of a list plays on "
-                  "its own with the rest queued, so Spotify can't shuffle it: press 4 twice to shuffle-play its "
-                  "playlist (dimmed icon = not available)."},
+    {"4 Shuffle", "Shuffles the rest of the playlist or album playing (not a song played on its own)."},
     {"P", "Play: the selected item in a list, play / pause on Now Playing."},
     {"0 Go to", "A menu for the selected song (or the one playing): its album, each of its artists, and the "
                 "playlist you're playing it from (if any). Nothing starts playing."},
@@ -49,14 +47,13 @@ constexpr Tip kTips[] = {
     {"U / I", "Screen brightness down / up. The lowest step turns the screen off; music keeps "
               "playing and I turns it back on."},
     {"Ctrl + H", "Hide / show the key bar at the bottom. Screens use the extra space."},
-    {"Esc", "Back. On Now Playing: Esc twice exits and the music keeps playing; hold Esc to "
-            "stop the music and exit."},
+    {"Esc", "Back. On Now Playing: Esc twice closes ZeroSpot and the music and Up Next go on; "
+            "hold Esc to stop the music, clear Up Next and exit."},
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
     {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
     {"L / O", "On Now Playing: lyrics, full-screen cover."},
-    {"Up Next", "Scroll up to see songs that already played. Del takes a song out "
-                "(Spotify Soloist can't remove it, so ZeroSpot skips it when it comes up, "
-                "while ZeroSpot is running)."},
+    {"Up Next", "Scroll up to see songs that already played. Enter plays a song now, Q plays it next, "
+                "Del takes it out. Up Next keeps going when ZeroSpot is closed (Esc twice)."},
     {"K", "From Library: Spotify setup. Pick Soloist API key (scan the QR with your phone) or "
           "Spotify account (sign out / switch). Esc goes back, K closes."},
     {"N", "Library, Playlists: make a new playlist."},

@@ -123,6 +123,18 @@ else:
     print(">>> Link it: open Spotify on your phone (same Wi-Fi), tap the devices icon, pick %r." % auth.get("device_name"))
 PY
 
+section "Up Next service"
+echo "service:  $(systemctl is-active zerospot-queue.service 2>/dev/null)"
+sudo journalctl -u zerospot-queue.service -n 20 --no-pager --since "-15min" 2>/dev/null ||
+    journalctl -u zerospot-queue.service -n 20 --no-pager --since "-15min"
+python3 - <<'PY' 2>/dev/null || echo "Up Next API: not reachable"
+import json, urllib.request
+st = json.load(urllib.request.urlopen("http://127.0.0.1:3679/state", timeout=3))
+cur = (st.get("current") or {}).get("item", {}).get("title")
+print("Up Next API: mode=%s list=%r current=%r up next=%s shuffle=%s repeat=%s" % (
+    st.get("mode"), st.get("context_name"), cur, st.get("upcoming_total"), st.get("shuffle"), st.get("repeat")))
+PY
+
 section "Sound cards"
 cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"
 echo "-- processes with the sound card open:"

@@ -80,16 +80,8 @@ public:
         }
         if (key == '4') {
             const uint64_t now = spotify::monotonic_ms();
-            // Second 4 after the offer: shuffle-play the whole playlist.
-            if (shuffle_offer_at_ && now - shuffle_offer_at_ < 5000) {
-                shuffle_offer_at_ = 0;
-                const std::string name = engine.shufflable_list_name();
-                if (engine.shuffle_play_list()) ctx_.shell->toast("Shuffling \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 1800);
-                on_status();
-                return true;
-            }
             if (!status.can_shuffle) {
-                offer_whole_shuffle("Shuffle needs a whole playlist or album playing.");
+                ctx_.shell->toast("Shuffle works while a playlist or album plays", true, 2000);
                 return true;
             }
             const bool want = !status.shuffle;
@@ -107,7 +99,7 @@ public:
             }
             // off -> repeat all -> repeat one -> off. A song started with a
             // queue (no playlist playing) has nothing to "repeat all".
-            const bool single = ctx_.engine.playing_without_context();
+            const bool single = status.context_uri.empty();
             bool ctx = false, track = false;
             if (!status.repeat_context && !status.repeat_track) {
                 if (single) track = true; else ctx = true;
@@ -206,18 +198,6 @@ public:
         return st ? st->error_count : 0;
     }
 
-    // Shuffle can't apply to a single song with a queue: offer to shuffle-play
-    // the list it came from (press 4 again).
-    void offer_whole_shuffle(const std::string& why) {
-        const std::string name = ctx_.engine.shufflable_list_name();
-        if (name.empty()) {
-            ctx_.shell->toast(why + "\nPlay one from its first song (or P), then press 4.", true, 3000);
-            return;
-        }
-        shuffle_offer_at_ = spotify::monotonic_ms();
-        ctx_.shell->toast(why + "\nPress 4 again to shuffle \xE2\x80\x9C" + name + "\xE2\x80\x9D", false, 4500);
-    }
-
     void verify_change(const PlayerStatus& status) {
         if (check_.kind == Check::None) return;
         const auto* st = ctx_.engine.soloist_state();
@@ -235,8 +215,7 @@ public:
         const Check check = check_;
         check_ = Check{};
         if (check.kind == Check::Shuffle && status.shuffle != check.shuffle) {
-            if (check.shuffle) offer_whole_shuffle("Spotify didn't turn shuffle on here.");
-            else ctx_.shell->toast("Spotify didn't turn shuffle off", true, 1800);
+            ctx_.shell->toast(check.shuffle ? "Shuffle didn't turn on" : "Shuffle didn't turn off", true, 1800);
         } else if (check.kind == Check::Repeat &&
                    (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track)) {
             ctx_.shell->toast("Spotify didn't change repeat for what's playing", true, 1800);
@@ -502,7 +481,6 @@ private:
     };
     Check check_;
     uint64_t errors_seen_{0};
-    uint64_t shuffle_offer_at_{0};
 
     lv_obj_t* shuffle_{nullptr};
     lv_obj_t* repeat_{nullptr};
