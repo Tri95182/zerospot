@@ -41,7 +41,7 @@ public:
         // has no icon.
         return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Vol") + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") +
                " " + key_hint("L", "Lyrics") + " " + key_hint("O", "Cover") + " " + key_hint("0", "Go to") + " " +
-               key_hint("A", "Album") + " " + key_hint("2", "Playlist");
+               key_hint("A", "Album") + " " + key_hint("2", "Playlist") + " " + key_hint("H", "Help");
     }
 
     bool handle_key(uint32_t key) override {
