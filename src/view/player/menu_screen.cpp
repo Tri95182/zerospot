@@ -87,9 +87,16 @@ public:
 protected:
     void build(lv_obj_t* root) override {
         const Fonts& f = ctx_.fonts;
+        // Scrolls when there are more rows than fit (a song with many artists).
+        list_ = make_box(root, 0, 0, kWidth, LV_PCT(100));
+        lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scroll_dir(list_, LV_DIR_VER);
+        lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_OFF);
+        lv_obj_set_style_pad_bottom(list_, kTop, 0);
         for (size_t i = 0; i < items_.size(); ++i) {
             Row row;
-            row.box = make_box(root, 6, kTop + static_cast<int>(i) * (kRowH + 4), kWidth - 12, kRowH);
+            row.box = make_box(list_, 6, kTop + static_cast<int>(i) * (kRowH + 4), kWidth - 12, kRowH);
+            lv_obj_remove_flag(row.box, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_set_style_radius(row.box, 6, 0);
             lv_obj_set_style_bg_opa(row.box, LV_OPA_COVER, 0);
             row.title = make_label(row.box, f.body, colors::kText, items_[i].title.c_str(), LV_LABEL_LONG_DOT);
@@ -126,12 +133,18 @@ private:
             lv_obj_set_style_border_width(rows_[i].box, on ? 1 : 0, 0);
             lv_obj_set_style_border_color(rows_[i].box, lv_color_hex(colors::kAccent), 0);
         }
+        if (list_ && selected_ < static_cast<int>(rows_.size())) {
+            // Coordinates must be laid out before scrolling to a row.
+            lv_obj_update_layout(list_);
+            lv_obj_scroll_to_view(rows_[static_cast<size_t>(selected_)].box, LV_ANIM_OFF);
+        }
     }
 
     std::string title_;
     std::vector<MenuItem> items_;
     uint32_t close_key_;
     int selected_{0};
+    lv_obj_t* list_{nullptr};
     std::vector<Row> rows_;
 };
 

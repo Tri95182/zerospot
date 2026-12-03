@@ -62,6 +62,20 @@ std::string album_subtitle(const json::Value& item) {
     return subtitle;
 }
 
+// artist_names / artist_uris side by side (uris may be missing or shorter).
+std::vector<ArtistRef> artist_refs(const json::Value& track) {
+    std::vector<ArtistRef> out;
+    const auto& names = track["artist_names"];
+    const auto& uris = track["artist_uris"];
+    for (size_t i = 0; i < names.size(); ++i) {
+        ArtistRef artist;
+        artist.name = names[i].str();
+        if (i < uris.size()) artist.uri = uris[i].str();
+        if (!artist.name.empty()) out.push_back(std::move(artist));
+    }
+    return out;
+}
+
 ListItem item_from_track_json(const json::Value& track, const std::string& uri_fallback) {
     ListItem item;
     item.uri = track["uri"].str(uri_fallback);
@@ -76,6 +90,7 @@ ListItem item_from_track_json(const json::Value& track, const std::string& uri_f
     item.album_name = track["album_name"].str();
     if (track["artist_uris"].size() > 0) item.artist_uri = track["artist_uris"][0].str();
     if (track["artist_names"].size() > 0) item.artist_name = track["artist_names"][0].str();
+    item.artists = artist_refs(track);
     return item;
 }
 
@@ -387,6 +402,7 @@ Track EngineClient::parse_track(const json::Value& value) {
     track.album = value["album_name"].str();
     track.album_uri = value["album_uri"].str();
     if (value["artist_uris"].size() > 0) track.artist_uri = value["artist_uris"][0].str();
+    track.artist_list = artist_refs(value);
     track.cover_url = value["album_cover_url"].str();
     track.position_ms = value["position"].i64();
     track.duration_ms = value["duration"].i64();
@@ -641,6 +657,7 @@ void EngineClient::queue(PageCallback done) {
                 current.album_name = st.item.album;
                 current.artist_uri = st.item.artist_uri;
                 current.artist_name = st.item.artists.substr(0, st.item.artists.find(", "));
+                current.artists = st.item.artist_list;
                 page.current = static_cast<int>(page.items.size());
                 page.items.push_back(current);
             }

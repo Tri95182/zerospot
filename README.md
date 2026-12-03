@@ -184,7 +184,7 @@ on every screen except Search.
 | `Space` | Play / pause |
 | `-` / `=` `+` | Volume down / up |
 | `P` | Play: the selected item in a list; play / pause on Now Playing |
-| `0` | **Go to** menu for the selected song (or the one playing): album, artist, or the playlist you're playing from. Nothing starts playing |
+| `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists** (featured artists too), and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
 | `2` | Go to the playlist you're playing from (shortcut; only playlists and Liked Songs) |
 | `3` | Add the song (selected, or playing) to one of your playlists, or a new one. If it's already there, **Enter** again removes it |

@@ -12,6 +12,12 @@
 
 namespace spotify {
 
+// One artist on a song (uri may be empty when the source left it out).
+struct ArtistRef {
+    std::string uri;
+    std::string name;
+};
+
 struct Track {
     std::string uri;
     std::string name;
@@ -19,6 +25,7 @@ struct Track {
     std::string album;
     std::string album_uri;
     std::string artist_uri; // first artist
+    std::vector<ArtistRef> artist_list; // every artist, in order
     std::string cover_url;
     int64_t position_ms{0};
     int64_t duration_ms{0};
@@ -94,6 +101,7 @@ struct ListItem {
     std::string album_name;
     std::string artist_uri;
     std::string artist_name;
+    std::vector<ArtistRef> artists; // songs: every artist (Go to lists them all)
     std::string uid; // queue entries: Soloist's id for this entry
 };
 

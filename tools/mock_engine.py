@@ -311,8 +311,11 @@ class Handler(BaseHTTPRequestHandler):
                               "artist_names": [random.choice(ARTISTS)], "year": 2000 + k, "image_url": None}
                              for k, w in enumerate(["", "EP", "(Deluxe)", "Live", "Sessions"])]
                 elif kind == "artists":
-                    items = [{"uri": "spotify:artist:" + fake_id(term + a), "name": a, "image_url": None}
-                             for a in random.sample(ARTISTS, 5)]
+                    # Like Spotify: an artist with exactly that name comes first.
+                    exact = [a for a in ARTISTS if a.lower() == term.lower()]
+                    others = [a for a in random.sample(ARTISTS, 5) if a not in exact]
+                    items = [{"uri": "spotify:artist:" + fake_id(a), "name": a, "image_url": None}
+                             for a in (exact + others)[:5]]
                 else:
                     items = [{"uri": "spotify:playlist:" + fake_id(term + str(k)), "name": "%s %s" % (term.title(), w),
                               "description": "", "owner_username": random.choice(["spotify", "dj_kim", "me"]),

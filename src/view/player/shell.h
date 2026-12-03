@@ -59,6 +59,9 @@ public:
     void open_album_or_artist(bool album, Screen* screen); // A (album), Go to menu
     // Same, for a copy of the selected song (nullopt: the song playing).
     void open_album_or_artist_for(bool album, std::optional<spotify::ListItem> song);
+    // One artist's page; without a uri (Soloist sometimes leaves it out),
+    // found by searching artists for the name.
+    void open_artist(const spotify::ArtistRef& artist);
     void find_album_or_artist(bool album, const spotify::Track& track);
     void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist
     // Full-screen album cover (O on Now Playing; O or Esc close it).

@@ -618,6 +618,24 @@ int main(int argc, char** argv) {
         shot("goto_playlist");
         press(LV_KEY_ESC);
         run_for(400);
+        // Every artist has a row: the second one (Kaito Mori) opens its page.
+        press('0');
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        run_for(300);
+        shot("goto_second_artist_selected");
+        press(LV_KEY_ENTER);
+        run_for(1800);
+        std::printf("second artist: %s\n", shell.title_text().c_str());
+        shot("goto_second_artist");
+        press(LV_KEY_ESC);
+        run_for(400);
+        // Up from the first row wraps to the last (Playlist): it scrolls into view.
+        press('0');
+        press(LV_KEY_UP);
+        run_for(300);
+        shot("goto_scrolled_to_playlist");
+        press(LV_KEY_ESC);
+        run_for(300);
         press('h');
         run_for(400);
         std::printf("h: %s\n", shell.title_text().c_str());

@@ -34,8 +34,8 @@ constexpr Tip kTips[] = {
                   "its own with the rest queued, so Spotify can't shuffle it: press 4 twice to shuffle-play its "
                   "playlist (dimmed icon = not available)."},
     {"P", "Play: the selected item in a list, play / pause on Now Playing."},
-    {"0 Go to", "A menu for the selected song (or the one playing): its album, its artist, or the playlist "
-                "you're playing from. Nothing starts playing."},
+    {"0 Go to", "A menu for the selected song (or the one playing): its album, each of its artists, and the "
+                "playlist you're playing it from (if any). Nothing starts playing."},
     {"A / 2", "Shortcuts: A the album, 2 the playlist you're playing from."},
     {"Space", "Play / pause, on any screen."},
     {"- / = +", "Volume down / up (\xE2\x96\xB2 \xE2\x96\xBC on Now Playing too)."},

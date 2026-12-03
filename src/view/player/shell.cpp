@@ -24,6 +24,7 @@
 #include "toast.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace player {
 
@@ -480,21 +481,74 @@ void Shell::open_goto_menu(Screen* screen) {
         toast("Nothing playing");
         return;
     }
+    // Every artist on the song, in order. Older data may only have the names.
+    std::vector<spotify::ArtistRef> artists = song ? song->artists : status.track.artist_list;
+    if (artists.empty()) {
+        const std::string names = song ? (song->artist_name.empty() ? song->subtitle : song->artist_name)
+                                       : status.track.artists;
+        size_t start = 0;
+        while (start < names.size()) {
+            const size_t comma = names.find(", ", start);
+            const std::string name = names.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+            if (!name.empty()) artists.push_back({artists.empty() ? (song ? song->artist_uri : status.track.artist_uri) : "", name});
+            if (comma == std::string::npos) break;
+            start = comma + 2;
+        }
+    }
     const std::string album = song ? song->album_name : status.track.album;
-    const std::string artist = song ? song->artist_name : status.track.artists.substr(0, status.track.artists.find(", "));
     std::vector<MenuItem> items;
     items.push_back({"Album", album.empty() ? "The song's album" : album,
                      [this, song] { open_album_or_artist_for(true, song); }, 'a'});
-    items.push_back({"Artist", artist.empty() ? "The song's artist" : artist,
-                     [this, song] { open_album_or_artist_for(false, song); }, 0});
-    // The playlist you're playing from (only playlists and Liked Songs).
+    for (const auto& artist : artists) {
+        items.push_back({"Artist", artist.name, [this, artist] { open_artist(artist); }, 0});
+    }
+    // The playlist you're playing from: only about the song that's playing,
+    // and only playlists and Liked Songs.
+    const bool playing_song = !song || (status.has_track && song->uri == status.track.uri);
     const auto kind = spotify::kind_from_uri(status.context_uri);
-    if (status.has_track && !status.context_uri.empty() &&
+    if (playing_song && status.has_track && !status.context_uri.empty() &&
         (kind == spotify::ItemKind::Playlist || kind == spotify::ItemKind::Liked)) {
         items.push_back({"Playlist", status.context_name.empty() ? "Playing from" : status.context_name,
                          [this] { open_playing_context(); }, '2'});
     }
     push(make_menu_screen(ctx_, "Go to", std::move(items), '0'));
+}
+
+void Shell::open_artist(const spotify::ArtistRef& artist) {
+    if (!artist.uri.empty()) {
+        spotify::ListItem target;
+        target.kind = spotify::ItemKind::Artist;
+        target.uri = artist.uri;
+        target.title = artist.name.empty() ? "Artist" : artist.name;
+        open_item(ctx_, target);
+        return;
+    }
+    if (artist.name.empty()) {
+        toast("No artist for this song");
+        return;
+    }
+    toast("Finding " + artist.name + "\xE2\x80\xA6", false, 1000);
+    const std::string name = artist.name;
+    ctx_.engine.search(spotify::SearchType::Artists, name, 0, 10, [this, name](const spotify::Page& page) {
+        auto lower = [](std::string text) {
+            for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        };
+        // Only an artist with exactly this name: opening a different one is
+        // worse than saying it wasn't found.
+        const spotify::ListItem* match = nullptr;
+        for (const auto& item : page.items) {
+            if (lower(item.title) == lower(name)) {
+                match = &item;
+                break;
+            }
+        }
+        if (!match || match->uri.empty()) {
+            toast("Couldn't find " + name, true);
+            return;
+        }
+        open_item(ctx_, *match);
+    });
 }
 
 void Shell::open_setup(bool account_page) {

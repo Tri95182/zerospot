@@ -96,6 +96,7 @@ Track SoloistClient::parse_entity(const json::Value& entity) {
         const std::string name = entity_name(who);
         if (name.empty()) continue;
         if (track.artist_uri.empty()) track.artist_uri = who["uri"].str();
+        track.artist_list.push_back({who["uri"].str(), name});
         if (!artists.empty()) artists += ", ";
         artists += name;
     }
@@ -171,6 +172,7 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
             item.album_name = track.album;
             item.artist_uri = track.artist_uri;
             item.artist_name = track.artists.substr(0, track.artists.find(", "));
+            item.artists = track.artist_list;
             return item;
         };
         state.upcoming.clear();
