@@ -256,9 +256,12 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play") + " " + key_hint("Q", "Play next") + " " + key_hint("Del", "Remove") +
-               " " + key_hint("R", "Refresh");
+        return key_hint("Enter", "Play now") + " " + key_hint("Space", "Play next") + " " + key_hint("P", "To end") +
+               " " + key_hint("Del", "Remove") + " " + key_hint("R", "Refresh");
     }
+
+    // Space plays the selected song next here (not play / pause).
+    bool captures_key(uint32_t key) const override { return key == ' '; }
 
     const ListItem* selected_song() const override {
         const ListItem* item = list_ ? list_->selected_item() : nullptr;
@@ -288,22 +291,27 @@ public:
             }
             return true;
         }
-        // Q: play this song next (it moves to the front of Up Next).
-        if (item && (key == 'q' || key == 'Q')) {
-            if (row == current_) {
+        // Space: play this song next. P: put it at the end of Up Next. An
+        // upcoming song moves; a played (or the playing) one is queued again.
+        const bool play_next = key == ' ';
+        if (item && (play_next || key == 'p' || key == 'P')) {
+            if (row == current_ && play_next) {
                 ctx_.shell->toast("That's playing now");
                 return true;
             }
             const std::string title = item->title;
             if (row > current_ && ctx_.engine.queue_driving()) ctx_.engine.remove_from_queue(*item);
-            ctx_.engine.add_to_queue(*item, true, guarded(alive_, [this, title](const spotify::HttpResponse& r) {
-                ctx_.shell->toast(r.ok() ? "Plays next: " + title : "Couldn't queue " + title, !r.ok(), 1500);
-                reload();
-            }));
+            ctx_.engine.add_to_queue(*item, play_next,
+                                     guarded(alive_, [this, title, play_next](const spotify::HttpResponse& r) {
+                                         ctx_.shell->toast(r.ok() ? (play_next ? "Plays next: " : "At the end: ") + title
+                                                                  : "Couldn't queue " + title,
+                                                           !r.ok(), 1500);
+                                         reload();
+                                     }));
             return true;
         }
-        // Enter / P: play this song (P is Play everywhere).
-        if (item && (is_enter_key(key) || key == 'p' || key == 'P')) {
+        // Enter: play this song now.
+        if (item && is_enter_key(key)) {
             if (row == current_) {
                 ctx_.shell->switch_tab(Tab::NowPlaying);
                 return true;

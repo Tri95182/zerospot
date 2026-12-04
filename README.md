@@ -219,7 +219,7 @@ on every screen except Search.
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
 | `Q` | The playlist you're playing from | `Enter` (playlist) | On the song that's playing: pause / resume |
 | | | `N` (Library, Playlists) | Make a new playlist |
-| | | Up Next | Scroll up for songs already played; `Del` takes a song out; `Q` plays it next; `Enter` plays it now |
+| | | Up Next | Scroll up for songs already played; `Enter` plays a song now, `Space` plays it next, `P` puts it at the end, `Del` takes it out |
 
 **Search.** Type your query (every letter types, **z f x c** too) and press
 **Enter**: the results get the focus. While typing, **Fn + Z / C** (◀ ▶) switch

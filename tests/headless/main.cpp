@@ -400,7 +400,7 @@ int main(int argc, char** argv) {
         // Tab opens Search; Tab again closes it.
         press(LV_KEY_NEXT);
         run_for(300);
-        shot("tab_search_dot");
+        shot("tab_search");
         press(platform::kKeyHelp); // Fn + H opens the help from anywhere
         run_for(300);
         shot("fn_h_help");
@@ -440,9 +440,16 @@ int main(int argc, char** argv) {
         }
         run_for(800);
         press(LV_KEY_DOWN);
-        press('q'); // queue this one next
+        press(' '); // Space: play this one next
         run_for(800);
         shot("queue_next_toast");
+        press(LV_KEY_DOWN);
+        press('p'); // P: to the end of Up Next
+        run_for(800);
+        shot("queue_to_end_toast");
+        std::printf("Up Next after Space / P: next=%s, playing=%s\n",
+                    engine.queue_state().upcoming.empty() ? "" : engine.queue_state().upcoming[0].item.title.c_str(),
+                    engine.status().paused ? "paused" : "playing");
         shell.switch_tab(player::Tab::Library);
         press(LV_KEY_HOME);
         press(LV_KEY_ENTER); // Liked Songs: open the list

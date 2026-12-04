@@ -27,7 +27,6 @@ namespace player {
 
 enum class Tab { NowPlaying = 0, Library = 1, Search = 2, Queue = 3 };
 constexpr int kTabCount = 4;
-constexpr int kDotCount = 2; // Library, Search
 
 // The root of the UI: title bar, content area, hint bar and toasts. Owns the
 // four section tabs, a stack of pushed screens (track lists) and the pairing
@@ -122,10 +121,8 @@ private:
     std::string cover_src_;
     int last_brightness_{0};
     bool screen_turned_off_{false};
-    lv_obj_t* tab_dots_{nullptr};
     // Where 1 / 2 / Tab go back to when they close their section.
     std::array<Tab, kTabCount> return_to_{Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying};
-    std::array<lv_obj_t*, kDotCount> dots_{};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::Toast> toast_;
     std::unique_ptr<SudoPrompt> sudo_;

@@ -38,7 +38,7 @@ constexpr Tip kTips[] = {
     {"A", "Shortcut: go to the album of the selected song (or the one playing)."},
     {"Q", "On Now Playing: open the playlist you're playing from. In lists Q queues the song."},
     {"L / O", "On Now Playing: lyrics / full-screen cover (the same key closes them)."},
-    {"Space", "Play / pause, on any screen."},
+    {"Space", "Play / pause, on any screen (in Up Next: play the selected song next)."},
     {"- / = +", "Volume down / up. On Now Playing \xE2\x96\xB2 \xE2\x96\xBC change the volume and "
                 "\xE2\x97\x80 \xE2\x96\xB6 seek."},
     {"R", "Refresh or retry. It never deletes anything."},
@@ -52,8 +52,8 @@ constexpr Tip kTips[] = {
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
     {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
     {"L / O", "On Now Playing: lyrics, full-screen cover."},
-    {"Up Next", "Scroll up to see songs that already played. Enter plays a song now, Q plays it next, "
-                "Del takes it out. Up Next keeps going when ZeroSpot is closed (Esc twice)."},
+    {"Up Next", "Scroll up to see songs that already played. Enter plays a song now, Space plays it next, "
+                "P puts it at the end, Del takes it out. Up Next keeps going when ZeroSpot is closed (Esc twice)."},
     {"K", "From Library: Spotify setup. Pick Soloist API key (scan the QR with your phone) or "
           "Spotify account (sign out / switch). Esc goes back, K closes."},
     {"N", "Library, Playlists: make a new playlist."},

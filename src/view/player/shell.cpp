@@ -82,7 +82,7 @@ void Shell::build() {
 
     content_ = make_box(root_, 0, kContentY, kWidth, kContentH);
 
-    // Hint bar: key legend for the visible screen plus section dots.
+    // Hint bar: key legend for the visible screen.
     lv_obj_t* hint_bar = make_box(root_, 0, 170 - kHintH, kWidth, kHintH);
     hint_bar_ = hint_bar;
     lv_obj_set_style_bg_color(hint_bar, lv_color_hex(colors::kHintBar), 0);
@@ -91,17 +91,6 @@ void Shell::build() {
     lv_label_set_recolor(hint_label_, true);
     lv_obj_set_width(hint_label_, kWidth - 10);
     lv_obj_align(hint_label_, LV_ALIGN_LEFT_MID, 5, 0);
-
-    // Section dots in the middle of the title bar, between the title (at most
-    // x=150) and the status icons (from about x=190 with the battery shown).
-    // Two dots: Library and Search, the pages Tab switches between.
-    tab_dots_ = make_box(root_, 164, 0, 12, kTitleH);
-    for (int i = 0; i < kDotCount; ++i) {
-        lv_obj_t* dot = make_box(tab_dots_, i * 8, (kTitleH - 4) / 2, 4, 4);
-        lv_obj_set_style_radius(dot, 2, 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        dots_[static_cast<size_t>(i)] = dot;
-    }
 
     view::widgets::ToastConfig toast_config;
     toast_config.bottom_offset = kHintH + 4;
@@ -470,12 +459,6 @@ void Shell::refresh_chrome() {
         last_hints_ = hints;
         lv_label_set_text(hint_label_, hints.c_str());
     }
-    set_hidden(tab_dots_, overlay_active_);
-    for (int i = 0; i < kDotCount; ++i) {
-        const bool active = (i == 0 && tab_ == Tab::Library) || (i == 1 && tab_ == Tab::Search);
-        lv_obj_set_style_bg_color(dots_[static_cast<size_t>(i)],
-                                  lv_color_hex(active ? colors::kAccent : colors::kTextFaint), 0);
-    }
 }
 
 void Shell::run_privileged(const std::string& action, const std::string& reason, std::function<void(bool)> done) {
@@ -763,7 +746,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         return true;
     }
     auto& engine = ctx_.engine;
-    if (key == ' ') {
+    if (key == ' ' && !captured) {
         if (!engine.status().has_track) {
             toast("Nothing to play yet");
         } else {
