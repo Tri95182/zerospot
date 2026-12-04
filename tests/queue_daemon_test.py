@@ -179,6 +179,22 @@ def main():
         check(q("/state")["mode"] == "zerospot", "relinked: still Up Next's after the song change")
         http(ENGINE, "/mock/soloist", {"logged_in": True, "relink": False})
 
+        # P on a whole album: its songs go to the end of Up Next.
+        q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        wait_for(lambda: now()["uri"] == uris[30])
+        wait_for(lambda: q("/state")["upcoming_total"] == len(uris) - 31)
+        n0 = q("/state")["upcoming_total"]
+        st = q("/queue", {"context_uri": albums[0]["uri"], "context_name": albums[0]["name"]})
+        check(wait_for(lambda: q("/state")["upcoming_total"] == n0 + len(atracks), 20),
+              "P on an album queues its %d songs (%d -> %d)" % (len(atracks), n0, q("/state")["upcoming_total"]))
+        first_queued = q("/state")["upcoming"][0]
+        check(first_queued["queued"] and first_queued["item"]["uri"] == atracks[0], "queued album comes first")
+
+        # Del x5: Up Next is cleared, the current song keeps playing.
+        st = q("/clear")
+        check(st["upcoming_total"] == 0 and st["current"]["item"]["uri"] == uris[30], "clear empties Up Next")
+        check(now()["uri"] == uris[30] and now()["status"] == "playing", "clear keeps the song playing")
+
         # Stop (hold Esc).
         st = q("/stop")
         check(st["mode"] == "idle" and not st.get("current"), "stop clears Up Next")

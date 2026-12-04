@@ -59,6 +59,8 @@ public:
     bool jump(const std::string& id);
 
     void enqueue(const ListItem& item, bool front);
+    // Empties Up Next: nothing plays after the current song.
+    void clear_upcoming();
     bool remove(const std::string& id);
 
     void set_shuffle(bool shuffle);

@@ -137,7 +137,8 @@ private:
 
 class QueueService {
 public:
-    QueueService(SoloistClient& soloist, Fetcher& fetcher) : soloist_(soloist), fetcher_(fetcher) {}
+    QueueService(SoloistClient& soloist, Fetcher& fetcher, Fetcher& list_fetcher)
+        : soloist_(soloist), fetcher_(fetcher), list_fetcher_(list_fetcher) {}
 
     void tick();
     std::string handle(const std::string& method, const std::string& path, const json::Value& body, int& status);
@@ -166,6 +167,18 @@ private:
 
     SoloistClient& soloist_;
     Fetcher& fetcher_;
+    // Lists added to the queue with P: fetched one after another.
+    Fetcher& list_fetcher_;
+    struct ListJob {
+        std::string uri;
+        std::string fetch_uri;
+        int attempts{0};
+        uint64_t due_ms{0};
+    };
+    std::deque<ListJob> list_jobs_;
+    uint64_t list_ticket_{0};
+    bool list_fetching_{false};
+    void tick_list_jobs();
     QueueCore core_;
     Mode mode_{Mode::Idle};
 
@@ -400,9 +413,40 @@ void QueueService::on_soloist() {
     }
 }
 
+void QueueService::tick_list_jobs() {
+    while (auto result = list_fetcher_.take()) {
+        if (result->ticket != list_ticket_ || list_jobs_.empty()) continue;
+        list_fetching_ = false;
+        ListJob& job = list_jobs_.front();
+        ++job.attempts;
+        const Page& page = result->page;
+        const bool placeholders =
+            std::any_of(page.items.begin(), page.items.end(), [](const ListItem& i) { return i.placeholder; });
+        if ((!page.ok() || !page.ready || placeholders) && job.attempts < 20) {
+            job.due_ms = now_ms() + (page.ok() ? 700 : 1500);
+            continue;
+        }
+        int added = 0;
+        for (const auto& item : page.items) {
+            if (item.uri.empty()) continue;
+            core_.enqueue(item, false);
+            ++added;
+        }
+        log_line("queued " + std::to_string(added) + " songs from " + job.uri);
+        list_jobs_.pop_front();
+        ++version_;
+        preloaded_for_.clear();
+    }
+    if (!list_fetching_ && !list_jobs_.empty() && now_ms() >= list_jobs_.front().due_ms) {
+        list_fetching_ = true;
+        list_fetcher_.request(++list_ticket_, list_jobs_.front().fetch_uri);
+    }
+}
+
 void QueueService::tick() {
     if (soloist_.pump()) on_soloist();
     while (auto result = fetcher_.take()) on_fetch(*result);
+    tick_list_jobs();
     if (!fetching_ && fetch_due_ms_ && now_ms() >= fetch_due_ms_) {
         fetch_due_ms_ = 0;
         start_fetch();
@@ -505,6 +549,36 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             soloist_.seek(0);
         } else {
             play_current();
+        }
+    } else if (path == "/queue" && !body["context_uri"].str().empty()) {
+        // {context_uri, context_name}: add a whole album / playlist to Up Next.
+        const std::string context = body["context_uri"].str();
+        const bool idle = mode_ != Mode::Ours && !core_.has_current() && !soloist_.state().has_item;
+        if (idle) {
+            // Nothing playing: just play it.
+            core_.begin_context(context, body["context_name"].str(), std::nullopt, -1, core_.shuffle());
+            loading_ = true;
+            fetch_attempts_ = 0;
+            fetch_due_ms_ = 0;
+            mode_ = Mode::Ours;
+            sync_repeat();
+            start_fetch();
+        } else if (external) {
+            status = 409;
+            return "{\"error\":\"Spotify is playing its own queue\"}";
+        } else {
+            ListJob job;
+            job.uri = context;
+            job.fetch_uri = kind_from_uri(context) == ItemKind::Liked ? "spotify:collection:tracks" : context;
+            list_jobs_.push_back(job);
+        }
+    } else if (path == "/clear") {
+        // Del x5 in Up Next: nothing after the song playing now.
+        if (!external) {
+            core_.clear_upcoming();
+            list_jobs_.clear();
+            preloaded_for_.clear();
+            sync_repeat();
         }
     } else if (path == "/queue") {
         // {item, next}: add a song to Up Next (next: before the other queued songs).
@@ -620,7 +694,11 @@ bool read_request(int fd, std::string& method, std::string& path, std::string& b
 }
 
 void send_response(int fd, int status, const std::string& body) {
-    const char* reason = status == 200 ? "OK" : status == 400 ? "Bad Request" : status == 403 ? "Forbidden" : "Not Found";
+    const char* reason = status == 200   ? "OK"
+                         : status == 400 ? "Bad Request"
+                         : status == 403 ? "Forbidden"
+                         : status == 409 ? "Conflict"
+                                         : "Not Found";
     std::string out = "HTTP/1.1 " + std::to_string(status) + " " + reason +
                       "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n"
                       "Content-Length: " +
@@ -678,7 +756,8 @@ int main(int argc, char** argv) {
     SoloistClient soloist("127.0.0.1", soloist_port);
     soloist.start();
     Fetcher fetcher("127.0.0.1", engine_port);
-    QueueService service(soloist, fetcher);
+    Fetcher list_fetcher("127.0.0.1", engine_port);
+    QueueService service(soloist, fetcher, list_fetcher);
     log_line("listening on 127.0.0.1:" + std::to_string(port) + " (Soloist " + std::to_string(soloist_port) +
              ", library " + std::to_string(engine_port) + ")");
 

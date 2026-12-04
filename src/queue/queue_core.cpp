@@ -282,6 +282,20 @@ void QueueCore::enqueue(const ListItem& item, bool front) {
     ++generation_;
 }
 
+void QueueCore::clear_upcoming() {
+    queue_.clear();
+    if (loaded_) {
+        const int idx = has_current_ ? context_index(current_.id) : -1;
+        order_.clear();
+        if (idx >= 0) order_.push_back(idx);
+        pos_ = order_.empty() ? -1 : 0;
+        removed_.assign(tracks_.size(), true);
+        if (idx >= 0) removed_[idx] = false;
+    }
+    if (repeat_ == Repeat::Context) repeat_ = Repeat::Off;
+    ++generation_;
+}
+
 bool QueueCore::remove(const std::string& id) {
     const auto queued = std::find_if(queue_.begin(), queue_.end(), [&](const QueueEntry& e) { return e.id == id; });
     if (queued != queue_.end()) {

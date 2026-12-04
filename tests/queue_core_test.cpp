@@ -192,6 +192,24 @@ int main() {
         q.clear();
         CHECK(!q.has_current() && q.history().empty() && q.upcoming(5).empty());
     }
+    {
+        // Clear: nothing after the current song; repeat-all is turned off.
+        QueueCore q(1);
+        q.begin_context("spotify:playlist:p", "P", song(3), 3, false);
+        q.load_context(songs(10));
+        q.enqueue(song(50), false);
+        q.set_repeat(Repeat::Context);
+        q.clear_upcoming();
+        CHECK(cur(q) == song(3).uri);
+        CHECK(q.upcoming(10).empty());
+        CHECK(!q.peek_next(true));
+        CHECK(q.repeat() == Repeat::Off);
+        CHECK(!q.advance(true));
+        // A new list plays normally again.
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        q.load_context(songs(4));
+        CHECK(q.peek_next(true)->item.uri == song(1).uri);
+    }
     if (failures) {
         std::printf("QUEUE CORE: %d failure(s)\n", failures);
         return 1;
