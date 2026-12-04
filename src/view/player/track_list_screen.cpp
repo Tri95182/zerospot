@@ -66,7 +66,7 @@ public:
     std::vector<KeyTip> screen_keys() const override {
         return {{"Enter", "Play the song (on the one playing: pause / resume). Play / Shuffle play rows: the whole list."},
                 {"Space", "Play the song next."},
-                {"P", "Add the song to Up Next (on Play / Shuffle play: the whole list)."},
+                {"P", "Add the song to Up Next. On the Play row: add the whole list."},
                 {"Del", "Twice: remove the song from your playlist / unsave it from Liked Songs."},
                 {"0 / 3", "Go to menu / Add To for the selected song."},
                 {"R", "Refresh."}};
@@ -118,11 +118,7 @@ public:
             return true;
         }
         if ((key == 'p' || key == 'P') && (item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle)) {
-            ListItem list;
-            list.kind = kind_ == ItemKind::Liked ? ItemKind::Liked : ItemKind::Playlist;
-            list.uri = play_uri_;
-            list.title = name_;
-            queue_item(ctx_, list);
+            queue_list(ctx_, play_uri_, name_);
             return true;
         }
         if (is_enter_key(key)) {

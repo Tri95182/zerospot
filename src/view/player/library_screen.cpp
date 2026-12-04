@@ -32,14 +32,14 @@ public:
 
     std::vector<KeyTip> screen_keys() const override {
         return {{"Enter", "Open the playlist, album or artist."},
-                {"P", "Add all its songs to Up Next (plays it if nothing is playing)."},
+                {"P", "Queues one song only: open the list and press P on its Play row to queue all of it."},
                 {"\xE2\x97\x80 \xE2\x96\xB6", "Switch shelf: Playlists, Albums, Artists."},
                 {"N", "New playlist (on Playlists)."},
                 {"R", "Refresh."}};
     }
 
     std::string hints() const override {
-        return hint_bar({key_hint("Enter", "Open"), key_hint("P", "Queue"),
+        return hint_bar({key_hint("Enter", "Open"),
                          shelf_ == Shelf::Playlists ? key_hint("N", "New") : "",
                          key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Shelf"),
                          key_hint("R", "Refresh")});
@@ -70,7 +70,7 @@ public:
             open_item(ctx_, *item);
             return true;
         }
-        // P: add the playlist / album / artist's songs to Up Next.
+        // P adds one song: here it says how to queue a whole list.
         if (key == 'p' || key == 'P') {
             queue_item(ctx_, *item);
             return true;

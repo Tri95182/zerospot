@@ -56,6 +56,10 @@ public:
     virtual bool captures_key(uint32_t) const { return false; }
     // This screen's own keys, listed first on the help page (H).
     virtual std::vector<KeyTip> screen_keys() const { return {}; }
+    // A key held down for 0.7 s (after its press went to handle_key), and
+    // a key let go. Return true if the long press did something.
+    virtual bool handle_long_press(uint32_t /*key*/) { return false; }
+    virtual void handle_key_release(uint32_t /*key*/) {}
     // Keys that repeat while held (seek, volume): the shell sends them again.
     virtual bool repeats_when_held(uint32_t /*key*/) const { return false; }
     // A song was liked / unliked elsewhere (Add To): update any heart shown.

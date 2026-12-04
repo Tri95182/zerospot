@@ -829,7 +829,11 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
     }
 
     if (long_pressed) {
-        if (key == LV_KEY_ESC) stop_and_quit(); // hold Esc anywhere
+        if (key == LV_KEY_ESC) {
+            stop_and_quit(); // hold Esc anywhere
+        } else if (!overlay_active_) {
+            if (Screen* screen = visible_screen()) screen->handle_long_press(key);
+        }
         return true;
     }
 
@@ -894,6 +898,9 @@ void Shell::stop_and_quit() {
 
 void Shell::handle_key_release(uint32_t key) {
     if (key == held_key_) held_key_ = 0;
+    if (!overlay_active_) {
+        if (Screen* screen = visible_screen()) screen->handle_key_release(key);
+    }
     // Esc stays armed after release: a second press within 1.5 s exits.
 }
 

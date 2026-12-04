@@ -637,22 +637,38 @@ int main(int argc, char** argv) {
         std::remove(error_file.c_str());
         mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
         run_for(2000);
-        // B: P on a playlist in Your Library plays it when nothing plays...
+        // B: P on a playlist row in Your Library only says how; P on the
+        // list's Play row plays it when nothing plays...
         shell.switch_tab(player::Tab::Library);
         run_for(1500);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
         press('p');
+        run_for(300);
+        shot("b_p_on_library_row");
+        press(LV_KEY_ENTER); // open Road Trip
+        run_for(1500);
+        press('p'); // on its Play row
         run_for(2500);
-        std::printf("B: P with nothing playing -> %s, playing from %s\n",
+        std::printf("B: P on Play with nothing playing -> %s, playing from %s\n",
                     engine.status().has_track ? engine.status().track.name.c_str() : "-",
                     engine.status().context_name.c_str());
         // ...and adds all its songs to Up Next while something plays.
         const int before = engine.queue_state().upcoming_total;
+        press(LV_KEY_ESC);
+        run_for(300);
         press(LV_KEY_UP);
+        press(LV_KEY_ENTER); // open Discover Weekly
+        run_for(1500);
         press('p');
         run_for(2500);
         shot("b_p_queues_playlist");
-        std::printf("B: P while playing: up next %d -> %d\n", before, engine.queue_state().upcoming_total);
+        std::printf("B: P on Play while playing: up next %d -> %d\n", before, engine.queue_state().upcoming_total);
+        // P on a song adds just that song.
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        const int before_song = engine.queue_state().upcoming_total;
+        press('p');
+        run_for(800);
+        std::printf("B: P on a song: up next %d -> %d\n", before_song, engine.queue_state().upcoming_total);
         // F: Playing from names the list.
         shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);
@@ -694,10 +710,12 @@ int main(int argc, char** argv) {
         run_for(800);
         const int up2 = engine.queue_state().upcoming_total;
         std::printf("H: Del once %d -> %d, twice -> %d\n", up0, up1, up2);
-        for (int i = 0; i < 5; ++i) press(LV_KEY_BACKSPACE);
+        press(LV_KEY_BACKSPACE);  // Del once...
+        run_for(300);
+        press(LV_KEY_BACKSPACE, 1000); // ...then hold Del
         run_for(1000);
         shot("clear_up_next");
-        std::printf("clear: Del x5 -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
+        std::printf("clear: Del, hold Del -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
                     engine.status().has_track ? "yes" : "no");
         // Esc: hold pauses and closes but keeps Up Next.
         press('1');
