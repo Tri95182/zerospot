@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <fstream>
 #include <cstdio>
 #include <ctime>
 
@@ -149,7 +151,7 @@ public:
     bool handle_key(uint32_t key) override {
         const bool k = key == 'k' || key == 'K';
         const bool requested = ctx_.shell && ctx_.shell->setup_requested();
-        // Opened from K's "Spotify setup" menu: Esc goes back to the menu,
+        // Opened from K's Settings menu: Esc goes back to the menu,
         // K closes both.
         if (k && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
             relogin_armed_ = false;
@@ -242,13 +244,29 @@ public:
             lv_label_set_text(wait_title_, "Starting Spotify Soloist\xE2\x80\xA6");
             lv_label_set_text(wait_detail_, saved_at_ ? "API key saved. This takes a few seconds."
                                                       : "This takes a few seconds.");
+        } else if (state == EngineState::PlaybackNeedsConnect && login_error_.find("API key") != std::string::npos) {
+            // Soloist tried to sign in (you picked it on the phone) and
+            // Spotify refused its API key: no phone tap can fix that.
+            lv_label_set_text(wait_icon_, view::ICON_WARNING);
+            lv_label_set_text(wait_title_, "Spotify rejected the API key");
+            lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kError), 0);
+            lv_label_set_text(wait_detail_,
+                              "Make a new Soloist API key at\n"
+                              "developer.spotify.com/dashboard/soloist,\n"
+                              "then press K to enter it here.");
         } else if (state == EngineState::PlaybackNeedsConnect) {
             lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Pick this Cardputer in Spotify");
-            lv_label_set_text(wait_detail_,
-                              "Open Spotify on a phone on this Wi-Fi,\n"
-                              "tap the devices icon, pick \"Cardputer Zero\".\n"
-                              "Press K to pair a new API key.");
+            if (!login_error_.empty()) {
+                lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kError), 0);
+                lv_label_set_text(wait_detail_, ("Last try failed: " + login_error_ +
+                                                 "\nPick \"Cardputer Zero\" again, or press K.").c_str());
+            } else {
+                lv_label_set_text(wait_detail_,
+                                  "Open Spotify on a phone on this Wi-Fi,\n"
+                                  "tap the devices icon, pick \"Cardputer Zero\".\n"
+                                  "Press K to pair a new API key.");
+            }
         } else if (state == EngineState::Unreachable) {
             lv_label_set_text(wait_icon_, view::ICON_WARNING);
             lv_label_set_text(wait_title_, "Starting the Spotify engine\xE2\x80\xA6");
@@ -281,6 +299,17 @@ public:
             return;
         }
         if (mode_ != Mode::Pair) {
+            // Soloist's last sign-in error (its launcher writes it down).
+            const uint64_t now = spotify::monotonic_ms();
+            if (now - login_error_checked_ms_ >= 2000) {
+                login_error_checked_ms_ = now;
+                const std::string error =
+                    ctx_.engine.state() == EngineState::PlaybackNeedsConnect ? read_login_error() : std::string();
+                if (error != login_error_) {
+                    login_error_ = error;
+                    on_status();
+                }
+            }
             return;
         }
         if (expires_at_ > 0) {
@@ -294,6 +323,19 @@ public:
             lv_label_set_text(expiry_label_, "");
         }
     }
+
+private:
+    static std::string read_login_error() {
+        const char* path = std::getenv("ZEROSPOT_SOLOIST_LOGIN_ERROR");
+        std::ifstream in(path && *path ? path : "/run/zerospot-soloist/login-error");
+        std::string line;
+        if (!in || !std::getline(in, line)) return {};
+        if (line.size() > 120) line.resize(120);
+        return line;
+    }
+
+    std::string login_error_;
+    uint64_t login_error_checked_ms_{0};
 
 protected:
     void on_relayout(int, int extra) override {

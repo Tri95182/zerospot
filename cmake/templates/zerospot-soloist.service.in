@@ -27,6 +27,10 @@ SupplementaryGroups=audio
 StateDirectory=zerospot-soloist
 StateDirectoryMode=0700
 CacheDirectory=zerospot-soloist
+# /run/zerospot-soloist/login-error: Soloist's last sign-in failure, for the
+# ZeroSpot screen (see zerospot-soloist-launch).
+RuntimeDirectory=zerospot-soloist
+RuntimeDirectoryMode=0755
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

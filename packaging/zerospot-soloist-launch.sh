@@ -93,6 +93,33 @@ echo "zerospot-soloist: $("$BIN" --version 2>/dev/null | head -n 1), device ${DE
 
 # The key must be passed as an argument; drop it from the environment. The
 # shim (preloaded) overwrites it in /proc/PID/cmdline after two seconds.
+# Soloist reports a failed sign-in (e.g. Spotify refusing the API key) only
+# in its log. Pass its output on to the journal and write the last failure
+# to /run/zerospot-soloist/login-error (world-readable, gone when the
+# service stops) so ZeroSpot can show it on screen.
+if [ -n "${RUNTIME_DIRECTORY:-}" ] && [ -d "$RUNTIME_DIRECTORY" ] && command -v mkfifo >/dev/null 2>&1; then
+    status="$RUNTIME_DIRECTORY/login-error"
+    fifo="$RUNTIME_DIRECTORY/output"
+    rm -f "$fifo" "$status"
+    if mkfifo -m 600 "$fifo"; then
+        (
+            while IFS= read -r line; do
+                printf '%s\n' "$line"
+                case "$line" in
+                    *"login failed"*)
+                        printf '%s\n' "${line#*login failed: }" > "$status.tmp" &&
+                            chmod 644 "$status.tmp" && mv -f "$status.tmp" "$status"
+                        ;;
+                    *"logged in"*|*"session restored"*|*"login succeeded"*)
+                        rm -f "$status"
+                        ;;
+                esac
+            done < "$fifo"
+        ) &
+        exec > "$fifo" 2>&1
+    fi
+fi
+
 key="$API_KEY"
 unset API_KEY
 exec env LD_PRELOAD="$SHIM" APULSE_PLAYBACK_DEVICE="$device" \
