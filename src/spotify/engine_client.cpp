@@ -243,7 +243,7 @@ void EngineClient::merge_soloist() {
         status_.has_next = !queue_.upcoming.empty();
         // Soloist often leaves out album / artist links; the list has them.
         const ListItem& item = queue_.current.item;
-        if (queue_.has_current && item.uri == status_.track.uri) {
+        if (queue_.has_current && (item.uri == status_.track.uri || item.title == status_.track.name)) {
             Track& t = status_.track;
             if (t.album_uri.empty()) t.album_uri = item.album_uri;
             if (t.album.empty()) t.album = item.album_name;

@@ -148,9 +148,16 @@ private:
     void start_fetch();
     void on_fetch(const FetchResult& result);
     void on_soloist();
-    void on_track_changed(const std::string& uri);
+    void on_track_changed(const std::string& uri, const std::string& title);
     void play_current();
     void maybe_preload();
+    // Soloist plays Up Next's current song (same id, or same name: relinked).
+    bool soloist_on_current() const {
+        const SoloistState& s = soloist_.state();
+        if (!core_.has_current() || !s.has_item) return false;
+        const ListItem& item = core_.current().item;
+        return s.item.uri == item.uri || (!s.item.name.empty() && s.item.name == item.title);
+    }
     void prune_added();
     bool in_added(const std::string& uri) const;
     void erase_added(const std::string& uri);
@@ -271,7 +278,7 @@ void QueueService::play_current() {
     preloaded_for_.clear();
     last_remaining_ms_ = -1;
     was_playing_ = false;
-    if (std::getenv("ZEROSPOT_QUEUE_DEBUG")) log_line("play " + uri);
+    log_line("play " + uri + (core_.context_name().empty() ? "" : " from " + core_.context_name()));
     if (!s.is_active) soloist_.activate();
     // Already next in Soloist's queue (preloaded): skip to it, which uses
     // up that queue entry instead of leaving it behind.
@@ -296,7 +303,7 @@ void QueueService::play_current() {
 void QueueService::maybe_preload() {
     if (mode_ != Mode::Ours || !core_.has_current() || core_.repeat() == Repeat::Track) return;
     const SoloistState& s = soloist_.state();
-    if (!s.has_item || s.item.uri != core_.current().item.uri || s.status != "playing") return;
+    if (!soloist_on_current() || s.status != "playing") return;
     if (preloaded_for_ == core_.current().id) return;
     const int64_t duration = s.item.duration_ms;
     if (duration <= 0) return;
@@ -317,7 +324,7 @@ void QueueService::maybe_preload() {
     }
 }
 
-void QueueService::on_track_changed(const std::string& uri) {
+void QueueService::on_track_changed(const std::string& uri, const std::string& title) {
     if (std::getenv("ZEROSPOT_QUEUE_DEBUG")) log_line("track -> " + uri);
     if (!skipping_uri_.empty() && uri == skipping_uri_) {
         skipping_uri_.clear();
@@ -334,12 +341,23 @@ void QueueService::on_track_changed(const std::string& uri) {
     }
     if (mode_ != Mode::Ours) return;
     if (core_.has_current() && uri == core_.current().item.uri) return;
+    // Spotify can play a song under another id than the list's (the same
+    // song relinked for this market): match by name too.
+    const auto same_song = [&](const QueueEntry& e) {
+        return e.item.uri == uri || (!title.empty() && e.item.title == title);
+    };
+    if (!requested_.empty() && core_.has_current() && same_song(core_.current())) {
+        requested_.clear();
+        skipping_uri_.clear();
+        return;
+    }
 
     const bool ended = last_remaining_ms_ >= 0 && last_remaining_ms_ < 4000;
     const auto next = core_.peek_next(true);
-    if (next && uri == next->item.uri) {
+    if (next && same_song(*next)) {
         // The preloaded song started (end of the last one), or the phone skipped.
         erase_added(uri);
+        erase_added(next->item.uri);
         core_.advance(true);
         preloaded_for_.clear();
         ++version_;
@@ -357,14 +375,16 @@ void QueueService::on_track_changed(const std::string& uri) {
         }
         return;
     }
-    if (!core_.history().empty() && uri == core_.history().back().item.uri) {
+    if (!core_.history().empty() && same_song(core_.history().back())) {
         core_.back(); // previous, from the phone
         preloaded_for_.clear();
         ++version_;
         return;
     }
     // The phone (or Spotify) started something else: follow it.
-    log_line("Soloist plays something else: handing over");
+    log_line("Soloist plays " + uri + ", not ours (current " +
+             (core_.has_current() ? core_.current().item.uri : std::string("-")) + ", next " +
+             (next ? next->item.uri : std::string("-")) + "): handing over");
     mode_ = Mode::External;
     added_.clear();
     ++version_;
@@ -375,7 +395,7 @@ void QueueService::on_soloist() {
     prune_added();
     if (s.has_item && s.item.uri != last_item_uri_) {
         const std::string uri = s.item.uri;
-        on_track_changed(uri);
+        on_track_changed(uri, s.item.name);
         last_item_uri_ = uri;
     }
 }
@@ -393,7 +413,7 @@ void QueueService::tick() {
                      requested_.end());
 
     const SoloistState& s = soloist_.state();
-    if (mode_ == Mode::Ours && core_.has_current() && s.has_item && s.item.uri == core_.current().item.uri &&
+    if (mode_ == Mode::Ours && soloist_on_current() &&
         requested_.empty()) {
         const int64_t duration = s.item.duration_ms;
         const int64_t remaining = duration > 0 ? duration - soloist_.position_ms() : -1;

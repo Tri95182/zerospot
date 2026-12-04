@@ -420,6 +420,7 @@ class Handler(BaseHTTPRequestHandler):
                 with SOLOIST.lock:
                     SOLOIST.logged_in = bool(b.get("logged_in", True))
                     SOLOIST.hide_context = bool(b.get("hide_context", False))
+                    SOLOIST.relink = bool(b.get("relink", False))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -534,7 +535,10 @@ def find_track(uri):
 def entity(t, kind="track"):
     if not t:
         return {"uri": "", "entity_type": "unknown", "decorations": {}}
-    return {"uri": t["uri"], "entity_type": kind, "decorations": {
+    uri = t["uri"]
+    if kind == "track" and getattr(SOLOIST, "relink", False) and ":track:" in uri:
+        uri = uri[:-4] + "ReLk"  # tests: Spotify plays the song under another id (relinking)
+    return {"uri": uri, "entity_type": kind, "decorations": {
         "identity": {"name": t["name"]},
         # As documented: related entities wrapped in "entity". Like the real
         # Soloist, these may omit "uri" (ZeroSpot then looks the song up).

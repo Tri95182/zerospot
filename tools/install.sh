@@ -118,7 +118,8 @@ print("Soloist API: logged_in=%s active=%s device=%r" % (auth.get("logged_in"), 
 if auth.get("logged_in"):
     st = frame()
     item = (st.get("item") or {}).get("decorations", {}).get("identity", {}).get("name")
-    print("Soloist playback: %s, volume %s, track %r" % (st.get("status"), st.get("volume"), item))
+    print("Soloist playback: %s, volume %s, track %r (%s), context %r" % (st.get("status"), st.get("volume"), item,
+          (st.get("item") or {}).get("uri"), (st.get("context") or {}).get("uri")))
 else:
     print(">>> Link it: open Spotify on your phone (same Wi-Fi), tap the devices icon, pick %r." % auth.get("device_name"))
 PY

@@ -166,6 +166,19 @@ def main():
         q("/next")
         check(wait_for(lambda: now()["uri"] != uris[30]), "next still works (forwarded to Soloist)")
 
+        # Relinked songs (Spotify plays them under another id): still ours.
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "relink": True})
+        st = q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        check(wait_for(lambda: now()["uri"] == uris[30]), "relinked: plays song 30")
+        time.sleep(1.0)
+        check(q("/state")["mode"] == "zerospot", "relinked: still Up Next's (not handed over)")
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 8000})
+        check(wait_for(lambda: now()["queue"] == [uris[31]]), "relinked: next song preloaded")
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: q("/state")["current"]["item"]["uri"] == uris[31]), "relinked: moved on to 31")
+        check(q("/state")["mode"] == "zerospot", "relinked: still Up Next's after the song change")
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "relink": False})
+
         # Stop (hold Esc).
         st = q("/stop")
         check(st["mode"] == "idle" and not st.get("current"), "stop clears Up Next")
