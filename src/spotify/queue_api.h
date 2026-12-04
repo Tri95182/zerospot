@@ -55,5 +55,9 @@ json::Value entry_to_json(const QueueEntry& entry);
 QueueEntry entry_from_json(const json::Value& value);
 json::Value snapshot_to_json(const QueueSnapshot& snapshot);
 QueueSnapshot snapshot_from_json(const json::Value& value);
+// Fingerprint of a /state body (FNV-1a 64, hex). The app sends the one it
+// has as GET /state?if=<tag>; the service answers 304 with no body when
+// Up Next is unchanged, so the app doesn't download and parse it again.
+std::string state_tag(const std::string& body);
 
 } // namespace spotify

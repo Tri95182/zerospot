@@ -35,6 +35,21 @@ def q(path, body=None):
     return http(QUEUE, path, body)[1]
 
 
+def fnv_tag(body):
+    h = 1469598103934665603
+    for c in body:
+        h = ((h ^ c) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return "%016x" % h
+
+
+def raw_state(suffix=""):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/state%s" % (QUEUE, suffix), timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
 def now():
     return http(ENGINE, "/mock/soloist/now")[1]
 
@@ -137,6 +152,19 @@ def main():
         check(st["repeat"] == "context" and st["upcoming_total"] == len(uris) - 1,
               "repeat: the list wraps (%d up next)" % st["upcoming_total"])
         q("/repeat", {"mode": "off"})
+
+        # The app polls /state?if=<fingerprint>: 304 and no body while Up Next
+        # is unchanged, the full list as soon as anything changes.
+        status, body = raw_state()
+        tag = fnv_tag(body)
+        status2, body2 = raw_state("?if=" + tag)
+        check(status2 == 304 and body2 == b"", "unchanged Up Next -> 304, no body (%d, %d bytes)" % (status2, len(body2)))
+        status3, body3 = raw_state("?if=0000000000000000")
+        check(status3 == 200 and fnv_tag(body3) == tag, "other fingerprint -> the full list")
+        q("/shuffle", {"enabled": True})
+        status4, body4 = raw_state("?if=" + tag)
+        check(status4 == 200 and json.loads(body4)["shuffle"], "changed Up Next -> the full list again")
+        q("/shuffle", {"enabled": False})
 
         # Play a whole list (no start song): starts once the list is loaded.
         albums = http(ENGINE, "/library/albums?offset=0&limit=5")[1]["items"]

@@ -180,6 +180,9 @@ private:
     uint64_t status_generation_{0};
     uint64_t last_local_change_ms_{0};
     uint64_t last_queue_change_ms_{0};
+    // Set when Up Next changes locally: the next /state poll fetches the
+    // whole list instead of asking "changed since <tag>?".
+    std::atomic<bool> queue_refetch_{true};
     SoloistClient* soloist_{nullptr};
     QueueSnapshot queue_; // from zerospot-queue (Soloist mode)
     uint16_t queue_port_{kQueuePort};

@@ -6,6 +6,8 @@
 
 #include "queue_api.h"
 
+#include <cstdio>
+
 namespace spotify {
 
 json::Value item_to_json(const ListItem& item) {
@@ -103,6 +105,17 @@ QueueSnapshot snapshot_from_json(const json::Value& v) {
     for (const auto& e : v["upcoming"].items()) s.upcoming.push_back(entry_from_json(e));
     s.upcoming_total = v["upcoming_total"].i32(static_cast<int>(s.upcoming.size()));
     return s;
+}
+
+std::string state_tag(const std::string& body) {
+    uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char c : body) {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    char out[17];
+    std::snprintf(out, sizeof out, "%016llx", static_cast<unsigned long long>(hash));
+    return out;
 }
 
 } // namespace spotify

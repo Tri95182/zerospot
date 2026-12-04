@@ -501,7 +501,14 @@ std::string QueueService::handle(const std::string& method, const std::string& p
                                  int& status) {
     status = 200;
     if (std::getenv("ZEROSPOT_QUEUE_DEBUG") && method == "POST") log_line(method + " " + path);
-    if (method == "GET" && path == "/state") return snapshot_to_json(snapshot()).dump();
+    if (method == "GET" && (path == "/state" || path.rfind("/state?if=", 0) == 0)) {
+        std::string out = snapshot_to_json(snapshot()).dump();
+        if (path.size() > 10 && path.compare(10, std::string::npos, state_tag(out)) == 0) {
+            status = 304; // the app already has exactly this
+            return "";
+        }
+        return out;
+    }
     if (method != "POST") {
         status = 404;
         return "{\"error\":\"not found\"}";
@@ -695,6 +702,7 @@ bool read_request(int fd, std::string& method, std::string& path, std::string& b
 
 void send_response(int fd, int status, const std::string& body) {
     const char* reason = status == 200   ? "OK"
+                         : status == 304 ? "Not Modified"
                          : status == 400 ? "Bad Request"
                          : status == 403 ? "Forbidden"
                          : status == 409 ? "Conflict"

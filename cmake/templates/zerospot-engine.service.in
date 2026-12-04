@@ -19,6 +19,11 @@ StateDirectory=@PROJECT_NAME@
 StateDirectoryMode=0700
 CacheDirectory=@PROJECT_NAME@
 Environment=HOME=/var/lib/@PROJECT_NAME@ XDG_CONFIG_HOME=/var/lib/@PROJECT_NAME@ XDG_CACHE_HOME=/var/cache/@PROJECT_NAME@
+# Go's garbage collector: collect at 1.5x the live heap instead of 2x, and
+# return memory to the system sooner. In Soloist mode the engine only serves
+# sign-in, library and search, so the extra collection work is negligible.
+# GOMEMLIMIT is a soft target (about 2.5x what the engine was seen using).
+Environment=GOGC=50 GOMEMLIMIT=64MiB
 
 NoNewPrivileges=yes
 ProtectSystem=strict

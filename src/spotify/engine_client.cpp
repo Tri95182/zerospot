@@ -322,6 +322,7 @@ void EngineClient::poller_loop() {
     // Short timeouts: the engine is local, a slow answer means it is busy.
     HttpClient http(http_.host(), http_.port());
     http.set_timeout_ms(2500);
+    std::string queue_tag; // fingerprint of the last /state body we parsed
 
     while (running_) {
         EngineState state = EngineState::Unreachable;
@@ -365,8 +366,17 @@ void EngineClient::poller_loop() {
         if (soloist_) {
             HttpClient queue_http("127.0.0.1", queue_port_);
             queue_http.set_timeout_ms(1500);
-            const HttpResponse q = queue_http.get("/state");
-            queue = q.status == 200 ? snapshot_from_json(json::parse(q.body)) : QueueSnapshot{};
+            if (queue_refetch_.exchange(false)) queue_tag.clear();
+            const HttpResponse q = queue_http.get(queue_tag.empty() ? "/state" : "/state?if=" + queue_tag);
+            if (q.status == 304) {
+                // Unchanged: keep what we have (no download, no parse).
+            } else if (q.status == 200) {
+                queue = snapshot_from_json(json::parse(q.body));
+                queue_tag = state_tag(q.body);
+            } else {
+                queue = QueueSnapshot{};
+                queue_tag.clear();
+            }
         }
 
         const bool playing = !soloist_ && state == EngineState::Ready && status.has_track && !status.paused;
@@ -930,11 +940,13 @@ void EngineClient::set_repeat(bool context, bool track) {
 void EngineClient::queue_command(const std::string& path, const json::Value& body, DoneCallback done) {
     const std::string text = body.dump();
     const uint16_t port = queue_port_;
+    queue_refetch_ = true; // Up Next is about to differ from the last poll
     enqueue_job([this, path, text, port, done = std::move(done)]() {
         HttpClient http("127.0.0.1", port);
         http.set_timeout_ms(4000);
         const HttpResponse response = http.post(path, text);
         post([this, response, done]() {
+            queue_refetch_ = true;
             if (response.status == 200) {
                 QueueSnapshot snapshot = snapshot_from_json(json::parse(response.body));
                 if (snapshot.reachable) {

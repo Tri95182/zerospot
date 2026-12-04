@@ -154,20 +154,23 @@ system user (`zerospot-soloist-update.service`: a timer, or
 `sudo zerospot-soloist update`); `zerospot-soloist-installed.path` starts
 Soloist when a new build lands.
 
-Two things you trigger in the app do need root, and it asks you first:
+ZeroSpot never asks for your Linux password and never uses `sudo`. The two
+things that used to need root are now done by systemd itself:
 
 - **Restarting Soloist** with a key you just saved from the phone (or with
-  **R** on the API key page).
-- **Signing out** (Spotify account page, Enter twice).
+  **R** on the API key page): the setup service touches
+  `/run/zerospot-setup/soloist-restart`; `zerospot-soloist-restart.path`
+  sees it and starts `zerospot-soloist-restart.service`, which conflicts with
+  Soloist (systemd stops it normally) and, once done, has systemd start
+  Soloist again (`OnSuccess=`) with the new key.
+- **Signing out** (Settings › Spotify account, Enter twice): the setup service
+  touches `/run/zerospot-setup/sign-out`; `zerospot-engine-signout.service`
+  stops the engine the same way, deletes only its saved login as the engine's
+  own user, and systemd starts it again (the sign-in QR code shows).
 
-ZeroSpot then shows **Password needed** with what it's for, and you type your
-Linux password (the one you use for `sudo`). It's handed to `sudo` and
-wiped from memory: never stored, logged or sent anywhere. `sudo` only ever runs
-`/usr/lib/zerospot/zerospot-privileged restart-soloist|relogin`, nothing else.
-If sudo needs no password for your user (Raspberry Pi OS sets the first
-user up that way), or ZeroSpot runs as root, you won't be asked: it just
-happens. Cancel (Esc) and nothing changes; the key stays saved and **R**
-restarts Soloist later (so does a reboot).
+Both requests are accepted only from the Cardputer itself (loopback), never
+from the network, and carry no data. Another program on the Cardputer could
+sign ZeroSpot out or restart Soloist; it can't read the key or your login.
 
 ## Lyrics
 
@@ -264,6 +267,26 @@ sudo systemctl stop zerospot-engine
 sudo rm -rf /var/cache/private/zerospot/*
 sudo systemctl start zerospot-engine
 ```
+
+### Memory
+
+The Cardputer has about 350 MB of RAM, much of it used by the system. What
+ZeroSpot does to stay small:
+
+- **Up Next polling:** the app asks the Up Next service `GET /state?if=<fingerprint>`
+  about once a second; while nothing changed the answer is an empty 304
+  instead of the whole list (about 34 KB of JSON for 84 songs), so the app
+  doesn't download and parse it again.
+- **The app** uses the C library's allocator for LVGL (freed memory, such as
+  a decoded cover, goes back to the system), a 1 MB decoded-image cache (one
+  cover shows at a time) and two malloc arenas for its seven threads.
+- **The engine** (go-librespot) runs with `GOGC=50 GOMEMLIMIT=64MiB`: Go collects
+  garbage at 1.5x the live heap instead of 2x and returns memory sooner. It
+  keeps details of up to about 1,000 songs in memory, so playlists of up to
+  800 songs list in full.
+- The services have limits: Soloist `MemoryHigh=200M`, engine `MemoryHigh=192M`,
+  Up Next `MemoryMax=24M`, phone setup `MemoryMax=16M`.
+- `zerospot-update --check` lists each process's resident memory.
 
 ## Troubleshooting
 

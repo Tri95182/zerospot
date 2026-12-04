@@ -7,6 +7,9 @@
 #include "app.h"
 
 #include <cstdlib>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <filesystem>
 #include <string>
 
@@ -34,6 +37,13 @@ void remove_old_cache() {
 } // namespace
 
 int main() {
+#ifdef __GLIBC__
+    // glibc gives each thread that allocates its own heap ("arena"), each
+    // keeping freed memory for itself. ZeroSpot has 7 threads (UI, LVGL
+    // drawing, polling, commands, Soloist, covers, lyrics) that mostly pass
+    // small strings around: two shared arenas keep less memory idle.
+    mallopt(M_ARENA_MAX, 2);
+#endif
     remove_old_cache();
     app::Application application;
     return application.run();

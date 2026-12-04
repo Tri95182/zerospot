@@ -11,9 +11,10 @@
    MEMORY
  *====================*/
 
-#define LV_USE_STDLIB_MALLOC               LV_STDLIB_BUILTIN
-
-#define LV_MEM_SIZE                        (32U * 1024U * 1024U)
+/* The C library's malloc, not LVGL's built-in pool: a pool keeps every page
+ * it ever touched (the app's peak stays resident), while glibc hands freed
+ * memory back, e.g. a decoded cover (>128 KB, mmap'd) as soon as it goes. */
+#define LV_USE_STDLIB_MALLOC               LV_STDLIB_CLIB
 
 #define LV_USE_FLOAT                       1
 
@@ -128,8 +129,9 @@
 #define LV_USE_QRCODE                      1
 
 /* Keep decoded covers (300x300 RGB888 = 270 KB each) instead of decoding the
- * JPEG again on every redraw; 2 MB holds several. */
-#define LV_CACHE_DEF_SIZE                  (2U * 1024U * 1024U)
+ * JPEG again on every redraw. One cover shows at a time (Now Playing or the
+ * full-screen view, same image); 1 MB keeps it plus the last few. */
+#define LV_CACHE_DEF_SIZE                  (1U * 1024U * 1024U)
 
 /*====================
    THEMES
