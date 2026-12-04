@@ -34,9 +34,9 @@ public:
 
     std::string hints() const override {
         if (naming_) {
-            return key_hint("Enter", create_only() ? "Create" : "Create and add") + "  " + key_hint("Esc", "Cancel");
+            return hint_bar({key_hint("Enter", create_only() ? "Create" : "Create and add"), key_hint("Esc", "Cancel")});
         }
-        return key_hint("Enter", "Add here") + "  " + key_hint("Esc", "Back");
+        return hint_bar({key_hint("Enter", "Add here"), key_hint("3", "Close"), key_hint("Esc", "Back")});
     }
 
     bool wants_text_input() const override { return naming_; }

@@ -32,14 +32,16 @@ public:
     std::string hints() const override {
         if (editing_) {
             // Every letter types (z f x c too); Fn + Z/C/X are the arrows here.
-            std::string text = key_hint("Enter", "Search") + " " + key_hint("Fn+" LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") +
-                               " " + key_hint("Fn+" LV_SYMBOL_DOWN, "Results");
-            return text;
+            return hint_bar({key_hint("Enter", "Search"), key_hint("Fn+" LV_SYMBOL_DOWN, "Results"),
+                             key_hint("Fn+" LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type")});
         }
         const ListItem* item = list_ ? list_->selected_item() : nullptr;
-        std::string text = is_song(item) ? song_key_hints()
-                                         : key_hint("Enter", "Open") + " " + key_hint("P", "Play");
-        return text + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
+        if (is_song(item)) {
+            return hint_bar({song_key_hints(), key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"),
+                             key_hint("Esc", "Edit")});
+        }
+        return hint_bar({key_hint("Enter", "Open"), key_hint("P", "Play"),
+                         key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"), key_hint("Esc", "Edit")});
     }
 
     // Results: Space plays the selected song next (typing: a space).
@@ -263,7 +265,7 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return song_key_hints() + " " + key_hint("Del", "Remove") + " " + key_hint("R", "Refresh");
+        return hint_bar({song_key_hints(), key_hint("Del", "Remove"), key_hint("R", "Refresh")});
     }
 
     // Space plays the selected song next here (not play / pause).

@@ -28,12 +28,9 @@ public:
     std::string title() const override { return title_; }
 
     std::string hints() const override {
-        std::string text = key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Pick") + "  " + key_hint("Enter", "Open") + "  ";
-        if (close_key_) {
-            const char k[2] = {static_cast<char>(std::toupper(static_cast<int>(close_key_))), '\0'};
-            text += key_hint(k, "Close") + "  ";
-        }
-        return text + key_hint("Esc", "Back");
+        const char k[2] = {static_cast<char>(std::toupper(static_cast<int>(close_key_))), '\0'};
+        return hint_bar({key_hint("Enter", "Open"), key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Pick"),
+                         close_key_ ? key_hint(k, "Close") : "", key_hint("Esc", "Back")});
     }
 
     bool captures_key(uint32_t key) const override {

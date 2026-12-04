@@ -149,7 +149,7 @@ void SudoPrompt::render() {
 
     std::string hints;
     if (phase_ == Phase::Asking) {
-        hints = key_hint("Enter", "OK") + "  " + key_hint("Del", "Erase") + "  " + key_hint("Esc", "Cancel");
+        hints = hint_bar({key_hint("Enter", "OK"), key_hint("Del", "Erase"), key_hint("Esc", "Cancel")});
     } else if (phase_ == Phase::Error) {
         hints = key_hint("Enter", "OK");
     }

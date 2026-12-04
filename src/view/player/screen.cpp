@@ -6,6 +6,8 @@
 
 #include "screen.h"
 
+#include <vector>
+
 #include "engine_client.h"
 #include "screens.h"
 #include "shell.h"
@@ -109,6 +111,27 @@ void play_item(UiContext& ctx, const spotify::ListItem& item) {
         ctx.engine.play_list(uri, title, nullptr, -1, -1, report);
     }
     shell->toast("Playing " + title);
+}
+
+std::string hint_bar(std::initializer_list<std::string> parts) {
+    std::vector<std::string> shown;
+    size_t visible = 0;
+    for (const auto& part : parts) {
+        if (part.empty()) continue;
+        shown.push_back(part);
+        // Count what's drawn: no recolor markup, one per UTF-8 character.
+        for (size_t i = 0; i < part.size(); ++i) {
+            if (part[i] == '#') {
+                if (i + 7 < part.size() && part[i + 7] == ' ' && part.compare(i + 1, 6, "1ed760") == 0) i += 7;
+                continue;
+            }
+            if ((static_cast<unsigned char>(part[i]) & 0xC0) != 0x80) ++visible;
+        }
+    }
+    const std::string gap = visible + shown.size() * 2 <= 56 ? "  " : " ";
+    std::string out;
+    for (const auto& part : shown) out += (out.empty() ? "" : gap) + part;
+    return out;
 }
 
 std::string song_key_hints() {

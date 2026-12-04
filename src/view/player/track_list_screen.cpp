@@ -58,10 +58,9 @@ public:
     }
 
     std::string hints() const override {
-        std::string text = song_key_hints() + " ";
-        if (kind_ == ItemKind::Playlist && editable_) text += key_hint("Del", "Remove") + " ";
-        if (kind_ == ItemKind::Liked) text += key_hint("Del", "Unsave") + " ";
-        return text + key_hint("0", "Go to") + " " + key_hint("R", "Refresh");
+        const bool removable = (kind_ == ItemKind::Playlist && editable_) || kind_ == ItemKind::Liked;
+        return hint_bar({song_key_hints(), removable ? key_hint("Del", kind_ == ItemKind::Liked ? "Unsave" : "Remove") : "",
+                         key_hint("0", "Go to"), key_hint("R", "Refresh")});
     }
 
     // Space plays the selected song next (on other rows: play / pause).

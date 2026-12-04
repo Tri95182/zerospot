@@ -62,5 +62,11 @@ protected:
 
 // Hint helper: key("Enter") -> "#1ed760 Enter#".
 std::string key_hint(const char* key, const char* action);
+// A key bar, in the same order on every screen:
+//   1. Enter (the main action), 2. other keys for the selected item,
+//   3. moving within the screen (arrows), 4. going to other screens
+//   (0 Go to, Q, 1, 2, Tab, K), 5. R Refresh / H Help, 6. Esc last.
+// Empty parts are skipped; short bars get wider gaps.
+std::string hint_bar(std::initializer_list<std::string> parts);
 
 } // namespace player

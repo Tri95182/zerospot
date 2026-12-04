@@ -129,19 +129,19 @@ public:
         }
         if (mode_ == Mode::Account) {
             if (relogin_at_) return key_hint("Esc", "Back");
-            return key_hint("Enter", relogin_armed_ ? "Confirm sign out" : "Sign out") + "  " +
-                   key_hint("Esc", "Back") + "  " + key_hint("K", "Close");
+            return hint_bar({key_hint("Enter", relogin_armed_ ? "Confirm sign out" : "Sign out"),
+                             key_hint("K", "Close"), key_hint("Esc", "Back")});
         }
         if (mode_ == Mode::Key) {
-            const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") + "  " : "";
+            const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") : "";
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return key_hint("Enter", "New code") + "  " + restart + key_hint("Esc", "Back") + "  " +
-                       key_hint("K", "Close");
+                return hint_bar({key_hint("Enter", "New code"), restart, key_hint("K", "Close"),
+                                 key_hint("Esc", "Back")});
             }
-            return key_hint("Enter", "New code") + "  " + restart + key_hint("Esc", "Hold to exit");
+            return hint_bar({key_hint("Enter", "New code"), restart, key_hint("Esc", "Hold to exit")});
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
-            return key_hint("K", "Pair") + "  " + key_hint("Esc", "Hold to exit");
+            return hint_bar({key_hint("K", "Pair"), key_hint("Esc", "Hold to exit")});
         }
         return key_hint("Esc", "Hold to exit");
     }

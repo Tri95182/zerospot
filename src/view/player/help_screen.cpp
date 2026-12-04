@@ -70,8 +70,8 @@ public:
     std::string title() const override { return "Keys & tips"; }
 
     std::string hints() const override {
-        return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " + key_hint("H", "Close") + "  " +
-               key_hint("Esc", "Back");
+        return hint_bar({key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll"), key_hint("H", "Close"),
+                         key_hint("Esc", "Back")});
     }
 
     bool captures_key(uint32_t key) const override {

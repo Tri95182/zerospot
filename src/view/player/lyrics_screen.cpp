@@ -42,20 +42,14 @@ public:
     std::string title() const override { return "Lyrics"; }
 
     std::string hints() const override {
-        if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Synced) {
-            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + " " +
-                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + " " + key_hint("P", "Follow") + " " +
-                   key_hint("Enter", "Play") + " " + key_hint("Esc", "Back");
-        }
-        if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Plain) {
-            return key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") + "  " +
-                   key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") + "  " + key_hint("Enter", "Play") + "  " +
-                   key_hint("Esc", "Back");
-        }
-        if (state_ == State::Loaded && lyrics_.kind == Lyrics::Kind::Error) {
-            return key_hint("R", "Retry") + "  " + key_hint("Enter", "Play") + "  " + key_hint("Esc", "Back");
-        }
-        return key_hint("Enter", "Play") + "  " + key_hint("Esc", "Back");
+        const bool loaded = state_ == State::Loaded;
+        const bool synced = loaded && lyrics_.kind == Lyrics::Kind::Synced;
+        const bool text = synced || (loaded && lyrics_.kind == Lyrics::Kind::Plain);
+        const bool error = loaded && lyrics_.kind == Lyrics::Kind::Error;
+        return hint_bar({key_hint("Enter", "Play"), synced ? key_hint("P", "Follow") : "",
+                         text ? key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Scroll") : "",
+                         text ? key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Seek") : "",
+                         error ? key_hint("R", "Retry") : "", key_hint("Esc", "Back")});
     }
 
     bool handle_key(uint32_t key) override {
