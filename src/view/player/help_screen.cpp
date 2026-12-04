@@ -42,8 +42,8 @@ constexpr Tip kEverywhere[] = {
 };
 
 constexpr Tip kTips[] = {
-    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). Press Del 5 times quickly in Up Next to "
-                "clear it; the song playing now finishes."},
+    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). In Up Next, press Del once, then "
+                "hold Del for 10 seconds to clear it; the song playing now finishes."},
     {"R", "Refresh or retry. It never deletes anything."},
     {"Lyrics", "From LRCLIB, a free lyrics database: newer or rare songs may have none."},
 };

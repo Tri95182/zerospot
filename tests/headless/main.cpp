@@ -694,10 +694,23 @@ int main(int argc, char** argv) {
         run_for(800);
         const int up2 = engine.queue_state().upcoming_total;
         std::printf("H: Del once %d -> %d, twice -> %d\n", up0, up1, up2);
-        for (int i = 0; i < 5; ++i) press(LV_KEY_BACKSPACE);
+        press(LV_KEY_BACKSPACE);  // Del once, then hold Del 3 s: let go early, Up Next kept
+        run_for(300);
+        press(LV_KEY_BACKSPACE, 3000);
+        run_for(300);
+        std::printf("clear: let go after 3 s -> up next %d\n", engine.queue_state().upcoming_total);
+        press(LV_KEY_BACKSPACE);  // Del once...
+        run_for(300);
+        pending_keys.emplace_back(LV_KEY_BACKSPACE, true); // ...then hold Del 10 s
+        lv_indev_read(keypad);
+        run_for(5000);
+        shot("clear_up_next_countdown");
+        run_for(5500);
+        pending_keys.emplace_back(LV_KEY_BACKSPACE, false);
+        lv_indev_read(keypad);
         run_for(1000);
         shot("clear_up_next");
-        std::printf("clear: Del x5 -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
+        std::printf("clear: Del, hold Del 10 s -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
                     engine.status().has_track ? "yes" : "no");
         // Esc: hold pauses and closes but keeps Up Next.
         press('1');

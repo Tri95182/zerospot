@@ -55,7 +55,7 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
   so there's no gap). So a list plays to its end from any song you pick, and
   songs can be removed from Up Next. It runs on its own: **Esc twice** closes
   the screen and the music and Up Next go on; **hold Esc** pauses the music
-  and closes (Up Next is kept; **Del** five times quickly in Up Next clears it). Skips
+  and closes (Up Next is kept; in Up Next, **Del** then holding **Del** for 10 seconds clears it). Skips
   on your phone are followed; if the phone starts something else, ZeroSpot
   shows that instead.
 * **Sign-in, library and search** come from go-librespot (`zerospot-engine.service`),
@@ -223,7 +223,7 @@ search results, Up Next):
 | --- | --- |
 | Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist you're playing from |
 | Your Library | `◀` `▶` shelf (Playlists, Albums, Artists), `N` new playlist |
-| Up Next | Scroll up for songs already played; `P` moves a song to the end of your queued songs; **`Del` five times quickly clears Up Next** (the song playing finishes) |
+| Up Next | Scroll up for songs already played; `P` moves a song to the end of your queued songs; **`Del`, then hold `Del` for 10 seconds, clears Up Next** (the song playing finishes) |
 | Lyrics | `▲` `▼` scroll, `◀` `▶` seek 5 s, `P` follow the song again, `Enter` play / pause |
 | Add To (`3`) | `Enter` adds the song to Liked Songs, a new playlist or one of yours; `Del` `Del` takes it out |
 
