@@ -2,12 +2,16 @@
 # @APP_DISPLAY_NAME@: on purge, forget linked accounts, the Soloist key and caches.
 set -e
 if [ "$1" = "purge" ]; then
-    rm -rf /var/lib/private/@PROJECT_NAME@ /var/lib/@PROJECT_NAME@ \
-           /var/cache/private/@PROJECT_NAME@ /var/cache/@PROJECT_NAME@ \
-           /var/lib/private/zerospot-soloist /var/lib/zerospot-soloist \
-           /var/cache/private/zerospot-soloist /var/cache/zerospot-soloist \
-           /var/lib/private/zerospot-setup /var/lib/zerospot-setup \
-           /opt/zerospot /etc/zerospot/soloist.env
+    # Only ZeroSpot's own folders (systemd's private state and cache of each
+    # service, the Soloist download and the key file).
+    for name in @PROJECT_NAME@ zerospot-soloist zerospot-setup; do
+        for dir in "/var/lib/private/$name" "/var/lib/$name" \
+                   "/var/cache/private/$name" "/var/cache/$name"; do
+            rm -rf "$dir"
+        done
+    done
+    rm -rf "/opt/zerospot"
+    rm -f "/etc/zerospot/soloist.env"
 fi
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload || true

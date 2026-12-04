@@ -24,7 +24,7 @@ if [ "$1" = "configure" ]; then
     migrate /etc/zerotune/soloist.env /etc/zerospot/soloist.env
     # The unprivileged account that owns Soloist's folder and runs its updater.
     if command -v systemd-sysusers >/dev/null 2>&1; then
-        systemd-sysusers zerospot.conf || true
+        systemd-sysusers /usr/lib/zerospot/sysusers.conf || true
     fi
     if ! getent passwd zerospot >/dev/null 2>&1; then
         adduser --system --group --no-create-home --home /nonexistent zerospot >/dev/null 2>&1 || true

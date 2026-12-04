@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -162,6 +163,62 @@ def service_runs_as_root(text):
     return not user or user in ("root", "0")
 
 
+# The store's install-path policy (CardputerZero/packages
+# .github/scripts/install_path_policy.py): files in shared folders must be
+# named after the package, so an app cannot shadow system files.
+PKG_DIR_ROOTS = ("usr/share/", "usr/lib/", "opt/", "var/lib/")
+FILE_NAMED_DIRS = (
+    (re.compile(r"etc/default/"), None),
+    (re.compile(r"etc/logrotate\.d/"), None),
+    (re.compile(r"usr/share/lintian/overrides/"), None),
+    (re.compile(r"usr/share/bash-completion/completions/"), None),
+    (re.compile(r"usr/lib/tmpfiles\.d/"), re.compile(r"\.conf$")),
+    (re.compile(r"usr/lib/udev/rules\.d/"), re.compile(r"^\d+-|\.rules$")),
+    (re.compile(r"usr/share/man/(?:[^/]+/)?man[1-9][^/]*/"), re.compile(r"\.[1-9][^.]*(?:\.gz)?$")),
+)
+# The store's maintainer-script scan (validate-package-pr.sh).
+DANGEROUS_SCRIPT = re.compile(
+    r"rm\s+(-[a-zA-Z]+\s+)*(/(\s|$)|/(bin|etc|usr|var|home|boot|lib))"
+    r"|(curl|wget)[^|]*\|\s*(ba)?sh|mkfs|/etc/(passwd|shadow|sudoers)|dd\s[^|]*of=/dev/", re.M)
+
+
+def named_after(name, package):
+    norm = lambda s: re.sub(r"[-_.]", "", s.lower())
+    name = norm(re.sub(r"\.(service|socket|timer|target|path|mount)$", "", name))
+    return bool(name) and name.startswith(norm(package))
+
+
+def install_path_issue(path, package):
+    if path.startswith("usr/local/"):
+        return "the store forbids usr/local"
+    for d in ("lib/systemd/system/", "usr/lib/systemd/system/"):
+        if path.startswith(d):
+            unit = path[len(d):]
+            return None if "/" not in unit and named_after(unit, package) else "unit name must start with the package name"
+    if path.startswith(("bin/", "sbin/", "lib/", "lib32/", "lib64/", "libx32/")):
+        return "usr-merge alias path; use the /usr equivalent"
+    if path.startswith(("usr/share/APPLaunch/", "usr/share/doc/")):
+        return None
+    for pattern, strip in FILE_NAMED_DIRS:
+        m = pattern.match(path)
+        if m:
+            name = path[m.end():]
+            ok = "/" not in name and named_after(strip.sub("", name) if strip else name, package)
+            return None if ok else f"file name under {m.group(0)} must start with the package name"
+    if path.startswith("etc/"):
+        return None if named_after(path[4:].split("/", 1)[0], package) else "etc/ entries must be named after the package"
+    if path.startswith("usr/bin/"):
+        exe = path[len("usr/bin/"):]
+        return None if "/" not in exe and named_after(exe, package) else "usr/bin names must start with the package name"
+    for root in PKG_DIR_ROOTS:
+        if path.startswith(root):
+            rest = path[len(root):]
+            if "/" in rest and named_after(rest.split("/", 1)[0], package):
+                return None
+            return f"must be inside {root}<package>/"
+    return "not an allowed install location"
+
+
 def dpkg_field(deb, field):
     return subprocess.run(["dpkg-deb", "-f", str(deb), field], capture_output=True,
                           text=True, check=True).stdout.strip()
@@ -192,14 +249,29 @@ def check_deb(deb, manifest):
     with tarfile.open(fileobj=io.BytesIO(tar_bytes)) as tf:
         for member in tf.getmembers():
             name = member.name.lstrip("./")
-            if name.endswith(".desktop"):
+            if member.isdir() or not name:
+                continue
+            if member.mode & 0o6000:
+                error(f"setuid/setgid file (the store rejects it): {name}")
+            if member.isdev():
+                error(f"device file (the store rejects it): {name}")
+            issue = install_path_issue(name, package)
+            if issue:
+                error(f"install path the store rejects: {name} ({issue})")
+            if name.startswith("usr/share/APPLaunch/applications/") and name.endswith(".desktop"):
                 has_desktop = True
             if member.isfile() and name.endswith(".service") and name.startswith(SYSTEMD_SYSTEM_DIRS):
                 text = tf.extractfile(member).read().decode("utf-8", "replace")
                 if service_runs_as_root(text):
                     error(f"systemd service runs as root (the store rejects it): {name}")
     if not has_desktop:
-        error("the package has no .desktop file")
+        error("the package has no usr/share/APPLaunch/applications/*.desktop file")
+    with tempfile.TemporaryDirectory() as control:
+        subprocess.run(["dpkg-deb", "-e", str(deb), control], check=True)
+        for script in ("preinst", "postinst", "prerm", "postrm"):
+            path = Path(control) / script
+            if path.is_file() and DANGEROUS_SCRIPT.search(path.read_text(errors="replace")):
+                error(f"maintainer script {script} matches the store's dangerous-pattern scan")
 
 
 def main():

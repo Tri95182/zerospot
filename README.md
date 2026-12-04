@@ -374,9 +374,10 @@ layout and its release contract, and is published with the `czdev` CLI from
    code, summary of 80 characters or less, no placeholders) plus the store's
    preflight (a `.desktop` file, no systemd service running as root, arm64,
    maintainer set). Run it locally the same way.
-2. Download the `.deb` from the `latest` release and give it its versioned
-   name (the release asset is `zerospot_arm64.deb`; the store wants
-   `ZeroSpot_<version>_<revision>_arm64.deb`, as the release notes name it).
+2. Download the `.deb` from the `latest` release and give it a versioned
+   name such as `ZeroSpot_1.0.0_rev1+ciNN_arm64.deb` (our validator wants the
+   version in the name; `czdev publish` uploads it as
+   `zerospot_<Debian version>_arm64.deb`, the name the store expects).
 3. From this directory, with AppBuilder checked out next to it:
 
    ```bash
@@ -401,6 +402,8 @@ covers and lyrics) and redraws the icon.
 **Before publishing, check:**
 
 - [ ] `tools/validate_app_builder.py --deb ZeroSpot_<version>_..._arm64.deb` passes
+      (it mirrors the store's checks: no root services, no setuid files,
+      install paths named after the package, maintainer-script scan)
 - [ ] the store title "ZeroSpot" and share code `ZSPO` aren't taken (names are first come, first served)
 - [ ] a video of ZeroSpot on a Cardputer: first-run setup, playing a playlist, Up Next
 - [ ] the bundled go-librespot is GPL-3.0: its licence ships in

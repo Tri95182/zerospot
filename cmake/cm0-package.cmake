@@ -54,12 +54,6 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
     RENAME "zerospot-update"
 )
-# Old name (ZeroTune), so scripts that still call zerotune-update keep working.
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated/compat")
-file(CREATE_LINK zerospot-update "${CMAKE_CURRENT_BINARY_DIR}/generated/compat/zerotune-update" SYMBOLIC)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/compat/zerotune-update"
-    DESTINATION "${CMAKE_INSTALL_BINDIR}"
-)
 
 # Spotify engine: launcher + bundled go-librespot + systemd unit.
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-engine-launch.sh"
@@ -127,9 +121,11 @@ if(EXISTS "${ZEROSPOT_SOLOIST_SHIM}")
 elseif(ZEROSPOT_REQUIRE_ENGINE)
     message(FATAL_ERROR "Soloist shim not found at ${ZEROSPOT_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
 endif()
+# The store only allows files in folders named after the package, so the
+# sysusers config lives in /usr/lib/zerospot and postinst passes its path.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot.sysusers"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/sysusers.d"
-    RENAME "zerospot.conf"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/zerospot"
+    RENAME "sysusers.conf"
 )
 foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
                              zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service)
