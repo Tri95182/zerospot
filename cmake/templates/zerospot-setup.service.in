@@ -15,6 +15,9 @@ RestartSec=3
 
 DynamicUser=yes
 StateDirectory=zerospot-setup
+# Markers for zerospot-soloist-restart.path and zerospot-engine-signout.path.
+RuntimeDirectory=zerospot-setup
+RuntimeDirectoryMode=0700
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=yes

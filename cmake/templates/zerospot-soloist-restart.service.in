@@ -1,0 +1,21 @@
+# Started by zerospot-soloist-restart.path. Starting this unit makes systemd
+# stop Soloist (Conflicts=, a normal stop: Soloist saves its state); when it
+# finishes, systemd starts Soloist again (OnSuccess=), which reads the new
+# key. It runs nothing itself and has no privileges.
+[Unit]
+Description=Restart Spotify Soloist for @APP_DISPLAY_NAME@
+Conflicts=zerospot-soloist.service
+After=zerospot-soloist.service
+OnSuccess=zerospot-soloist.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=

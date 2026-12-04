@@ -15,8 +15,14 @@
  * - A phone opens http://<cardputer-ip>:<port>/#c=CODE, pastes the key, and
  *   the page encrypts it with keys derived from the code (HMAC-SHA256
  *   keystream + HMAC tag) before posting it to /api/key. The key is written
- *   to $STATE_DIRECTORY/soloist.env (0600); a systemd path unit restarts
- *   Spotify Soloist with it.
+ *   to $STATE_DIRECTORY/soloist.env (0600). The service then touches
+ *   $RUNTIME_DIRECTORY/soloist-restart; a systemd path unit sees it and
+ *   systemd restarts Spotify Soloist with the new key.
+ * - The Cardputer UI can ask for the same Soloist restart, or sign the
+ *   library engine out (POST /local/restart-soloist, /local/sign-out,
+ *   loopback only). Both only touch a marker file; systemd does the rest
+ *   (zerospot-soloist-restart.path, zerospot-engine-signout.path), so no
+ *   part of ZeroSpot needs root or a password.
  * - Only IP-address Host headers (no DNS rebinding), JSON-only posts, the
  *   page's script pinned by hash in the CSP, a 10 s limit per request.
  * - The key and the code are never logged or sent back to the network.
@@ -57,6 +63,7 @@ constexpr size_t kCodeLength = 20; // 100 bits
 struct Options {
     int port = 8088;
     std::string state_dir;
+    std::string runtime_dir; // markers the systemd path units watch
     int window_seconds = 600;
 };
 
@@ -223,6 +230,20 @@ bool write_key(const std::string& key) {
         return false;
     }
     return true;
+}
+
+// Touches $RUNTIME_DIRECTORY/<name>. A systemd path unit (PathChanged=)
+// fires when the file is closed after writing and starts a unit that makes
+// systemd restart Soloist or sign the engine out. No data is passed.
+bool touch_marker(const char* name) {
+    if (g_options.runtime_dir.empty()) return false;
+    const std::string path = g_options.runtime_dir + "/" + name;
+    int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return false;
+    char stamp[32];
+    const int len = std::snprintf(stamp, sizeof stamp, "%lld\n", static_cast<long long>(now()));
+    const bool ok = ::write(fd, stamp, static_cast<size_t>(len)) == len;
+    return ::close(fd) == 0 && ok;
 }
 
 // --- The phone page -------------------------------------------------------
@@ -574,7 +595,11 @@ void handle_save_key(int fd, const Request& req) {
     }
     ++g_state.saved;
     close_window("API key saved");
-    log_line("API key saved from the phone page; Spotify Soloist will restart");
+    if (touch_marker("soloist-restart")) {
+        log_line("API key saved from the phone page; Spotify Soloist will restart");
+    } else {
+        log_line("API key saved from the phone page, but Soloist could not be restarted (no runtime directory)");
+    }
     json::Value ok = json::Value::make_object();
     ok.set("ok", json::Value::make_bool(true));
     respond_json(fd, 200, ok);
@@ -624,6 +649,17 @@ void handle(int fd, const Request& req) {
             }
             g_state.open_until = now() + g_options.window_seconds;
             respond_json(fd, 200, info_json(true));
+        } else if ((req.path == "/local/restart-soloist" || req.path == "/local/sign-out") && req.method == "POST") {
+            const bool sign_out = req.path == "/local/sign-out";
+            if (!touch_marker(sign_out ? "sign-out" : "soloist-restart")) {
+                respond_json(fd, 500, error_json("Could not reach systemd."));
+                return;
+            }
+            log_line(sign_out ? "signing the library engine out (asked on the device)"
+                              : "restarting Spotify Soloist (asked on the device)");
+            json::Value ok = json::Value::make_object();
+            ok.set("ok", json::Value::make_bool(true));
+            respond_json(fd, 200, ok);
         } else if (req.path == "/local/close" && req.method == "POST") {
             if (g_state.open) log_line("setup window closed on the device");
             close_window("");
@@ -659,7 +695,7 @@ void handle(int fd, const Request& req) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zerospot-setup [--port N] [--state-dir DIR] [--window SECONDS]\n");
+    std::fprintf(stderr, "usage: zerospot-setup [--port N] [--state-dir DIR] [--runtime-dir DIR] [--window SECONDS]\n");
     return 2;
 }
 
@@ -671,6 +707,12 @@ int main(int argc, char** argv) {
     // STATE_DIRECTORY may list several directories separated by ':'.
     const size_t colon = g_options.state_dir.find(':');
     if (colon != std::string::npos) g_options.state_dir.resize(colon);
+    const char* runtime_env = std::getenv("RUNTIME_DIRECTORY");
+    if (runtime_env && *runtime_env) {
+        g_options.runtime_dir = runtime_env;
+        const size_t sep = g_options.runtime_dir.find(':');
+        if (sep != std::string::npos) g_options.runtime_dir.resize(sep);
+    }
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -679,6 +721,8 @@ int main(int argc, char** argv) {
             g_options.port = std::atoi(argv[++i]);
         } else if (arg == "--state-dir") {
             g_options.state_dir = argv[++i];
+        } else if (arg == "--runtime-dir") {
+            g_options.runtime_dir = argv[++i];
         } else if (arg == "--window") {
             g_options.window_seconds = std::atoi(argv[++i]);
         } else {

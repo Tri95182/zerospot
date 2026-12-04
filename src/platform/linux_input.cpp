@@ -190,21 +190,10 @@ bool fn_down = false;
 bool ctrl_down = false;
 bool alt_down = false;            // only if the keyboard reports Fn as a key
 bool text_entry_active = false;  // a text field (Search) has focus
-bool raw_text_active = false;    // password field: Z/F/X/C are plain letters
 uint32_t pressed_as[KEY_MAX + 1] = {}; // key delivered for each held code
 
 bool is_fn_code(uint16_t code) {
     return code == KEY_FN;
-}
-
-char letter_for_arrow_legend(uint16_t code) {
-    switch (code) {
-        case KEY_UP: return 'f';
-        case KEY_DOWN: return 'x';
-        case KEY_LEFT: return 'z';
-        case KEY_RIGHT: return 'c';
-        default: return 0;
-    }
 }
 
 bool is_shift_code(uint16_t code) {
@@ -241,9 +230,8 @@ uint32_t map_letter(char letter) {
 uint32_t map_evdev_key(uint16_t code) {
     if (code == KEY_H && ctrl_down) return kKeyToggleHints; // Ctrl + H
     // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn. In a text
-    // field (Search) they type their letters, and Fn + Z/F/X/C are the arrows;
-    // in a password field they are always letters.
-    const bool letters_first = raw_text_active || (text_entry_active && !fn_down);
+    // field (Search) they type their letters, and Fn + Z/F/X/C are the arrows.
+    const bool letters_first = text_entry_active && !fn_down;
     switch (code) {
         case KEY_F: return letters_first ? map_letter('f') : static_cast<uint32_t>(LV_KEY_UP);
         case KEY_X: return letters_first ? map_letter('x') : static_cast<uint32_t>(LV_KEY_DOWN);
@@ -252,12 +240,7 @@ uint32_t map_evdev_key(uint16_t code) {
         default: break;
     }
     // Fn + Z/F/X/C may reach us as the kernel's arrow codes: arrows, also in
-    // a text field; only the password field types the printed letter.
-    if (raw_text_active) {
-        if (const char letter = letter_for_arrow_legend(code)) {
-            return map_letter(letter);
-        }
-    }
+    // a text field.
     // Letters: KEY_Q.. are not contiguous, so map through a table.
     struct LetterMap {
         uint16_t code;
@@ -548,15 +531,6 @@ void set_nav_shortcut_mode(bool enabled) {
 void set_text_entry_active(bool active) {
 #if !USE_DESKTOP
     text_entry_active = active;
-#else
-    (void)active;
-#endif
-}
-
-void set_raw_text_entry(bool active) {
-#if !USE_DESKTOP
-    raw_text_active = active;
-    if (active) text_entry_active = true;
 #else
     (void)active;
 #endif

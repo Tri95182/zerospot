@@ -1,0 +1,24 @@
+# Started by zerospot-engine-signout.path. Starting it makes systemd stop the
+# engine (Conflicts=); then it deletes only the engine's saved login, as the
+# engine's own (non-root) user, and systemd starts the engine again
+# (OnSuccess=), which shows the sign-in QR code. Settings and cache stay.
+[Unit]
+Description=Sign @APP_DISPLAY_NAME@'s Spotify library out
+Conflicts=@PROJECT_NAME@-engine.service
+After=@PROJECT_NAME@-engine.service
+OnSuccess=@PROJECT_NAME@-engine.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/@PROJECT_NAME@/zerospot-engine-launch --sign-out
+DynamicUser=yes
+User=zerospot-engine
+StateDirectory=@PROJECT_NAME@
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+CapabilityBoundingSet=

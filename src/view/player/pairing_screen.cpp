@@ -75,6 +75,10 @@ public:
     Info open() { return parse(http_.post("/local/open")); }
     Info info() { return parse(http_.get("/local/info")); }
     void close() { http_.post("/local/close"); }
+    // zerospot-setup touches a marker; systemd restarts Soloist / signs the
+    // engine out (no root, no password). True if the request was taken.
+    bool restart_soloist() { return http_.post("/local/restart-soloist").ok(); }
+    bool sign_out() { return http_.post("/local/sign-out").ok(); }
 
 private:
     static Info parse(const spotify::HttpResponse& response) {
@@ -164,14 +168,9 @@ public:
                     relogin_armed_ = true; // ask once more: this signs the library out
                 } else if (ctx_.shell) {
                     relogin_armed_ = false;
-                    // Signing out deletes the engine's saved login: needs root.
-                    ctx_.shell->run_privileged("relogin", "Sign Spotify out on this Cardputer, so you can sign in again or use another account.",
-                                               [this](bool ok) {
-                                                   if (ok) relogin_at_ = std::time(nullptr);
-                                                   else if (ctx_.shell) ctx_.shell->toast("Not signed out", true, 2000);
-                                                   render_account();
-                                                   if (ctx_.shell) ctx_.shell->refresh_chrome();
-                                               });
+                    // systemd stops the engine, deletes its saved login and starts it again.
+                    if (setup_.sign_out()) relogin_at_ = std::time(nullptr);
+                    else ctx_.shell->toast("Not signed out: the setup service isn't running", true, 2500);
                 }
                 render_account();
                 if (ctx_.shell) ctx_.shell->refresh_chrome();
@@ -191,9 +190,9 @@ public:
                 start_window(); // a fresh setup code and QR code
                 return true;
             }
-            // R: restart Soloist with the key already saved (asks for the password).
+            // R: restart Soloist with the key already saved.
             if ((key == 'r' || key == 'R') && info_.key_file && ctx_.shell) {
-                restart_soloist();
+                restart_soloist(true);
                 return true;
             }
             if (key == LV_KEY_ESC && ctx_.shell && ctx_.shell->setup_requested()) {
@@ -521,26 +520,21 @@ private:
         render_key();
     }
 
-    // Soloist reads the key only when it starts; restarting it needs root.
-    void restart_soloist() {
-        if (!ctx_.shell || restarting_) return;
-        restarting_ = true; // don't reopen the phone page meanwhile
-        ctx_.shell->run_privileged("restart-soloist", "Restart Spotify Soloist so it uses your API key.", [this](bool ok) {
-            restarting_ = false;
-            if (!ctx_.shell) return;
-            if (ok) {
-                saved_at_ = std::time(nullptr); // give Soloist time to start
-                ctx_.shell->toast("Starting Spotify Soloist\xE2\x80\xA6", false, 3000);
-                ctx_.shell->close_setup();
-            } else {
-                ctx_.shell->toast("Key saved. Press R here to restart Soloist with it.", true, 3500);
-            }
-            on_status();
-        });
+    // Soloist reads the key only when it starts. zerospot-setup has systemd
+    // restart it after a phone save; R asks again (asked = true).
+    void restart_soloist(bool asked) {
+        if (!ctx_.shell) return;
+        if (asked && !setup_.restart_soloist()) {
+            ctx_.shell->toast("Couldn't restart Soloist: the setup service isn't running", true, 3000);
+            return;
+        }
+        saved_at_ = std::time(nullptr); // give Soloist time to start
+        ctx_.shell->toast("Starting Spotify Soloist\xE2\x80\xA6", false, 3000);
+        ctx_.shell->close_setup();
+        on_status();
     }
 
     void tick_key() {
-        if (restarting_) return;
         const time_t now = std::time(nullptr);
         if (now >= next_poll_) {
             next_poll_ = now + 2;
@@ -553,7 +547,7 @@ private:
                     saved_seen_ = info.saved;
                     window_wanted_ = false;
                     info_.key_file = true;
-                    restart_soloist();
+                    restart_soloist(false);
                     return;
                 }
                 if (!info.open && !locked_) {
@@ -686,7 +680,6 @@ private:
     lv_obj_t* key_heading_{nullptr};
     lv_obj_t* key_step_{nullptr};
     lv_obj_t* key_address_{nullptr};
-    bool restarting_{false}; // waiting for the password prompt / restart
     lv_obj_t* key_pin_caption_{nullptr};
     lv_obj_t* key_pin_{nullptr};
     lv_obj_t* key_status_{nullptr};

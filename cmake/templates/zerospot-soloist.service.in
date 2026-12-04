@@ -10,8 +10,7 @@ OnFailure=zerospot-soloist-update.service
 Type=simple
 # Settings and API key from `sudo zerospot-soloist set-key` (root-readable only), then
 # a key saved from the phone setup page (zerospot-setup), which wins. After a
-# phone save, ZeroSpot asks for your password and restarts this service via
-# sudo /usr/lib/zerospot/zerospot-privileged restart-soloist.
+# phone save, zerospot-soloist-restart.path has systemd restart this service.
 EnvironmentFile=-/etc/zerospot/soloist.env
 EnvironmentFile=-/var/lib/private/zerospot-setup/soloist.env
 # Skipped (not failed) until Soloist is downloaded and a key is set.

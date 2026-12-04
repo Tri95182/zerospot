@@ -1,0 +1,11 @@
+# Sign the library engine out when zerospot-setup asks for it (Sign out in
+# @APP_DISPLAY_NAME@'s Settings). zerospot-setup only touches this file.
+[Unit]
+Description=Sign @APP_DISPLAY_NAME@'s Spotify library out when asked
+
+[Path]
+PathChanged=/run/zerospot-setup/sign-out
+Unit=zerospot-engine-signout.service
+
+[Install]
+WantedBy=multi-user.target

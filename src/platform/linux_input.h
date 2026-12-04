@@ -30,8 +30,6 @@ void set_nav_shortcut_mode(bool enabled);
 // CardputerZero arrow keys: Z/F/X/C (the ◀ ▲ ▼ ▶ legends) are arrows on their
 // own. While a text field has focus, Fn + Z/F/X/C types those letters.
 void set_text_entry_active(bool active);
-// Password entry: every letter key types its letter (Z/F/X/C too).
-void set_raw_text_entry(bool active);
 void register_nav_button(size_t index, lv_obj_t* button);
 void unregister_nav_button(size_t index, lv_obj_t* button);
 void set_key_release_listener(KeyReleaseListener listener, void* user_data);

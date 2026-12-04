@@ -7,7 +7,6 @@
 #pragma once
 
 #include "screen.h"
-#include "sudo_prompt.h"
 #include "ui_context.h"
 
 #include <array>
@@ -85,9 +84,6 @@ public:
     void open_goto_menu(Screen* screen);
     // close_menu: also close K's setup menu under it.
     void close_setup(bool close_menu = false);
-    // Runs a root-only action (see zerospot-privileged) via sudo, asking for
-    // the user's Linux password first if sudo needs it.
-    void run_privileged(const std::string& action, const std::string& reason, std::function<void(bool)> done);
     bool setup_requested() const { return setup_requested_; }
     // The title shown in the title bar now (for tests).
     std::string title_text();
@@ -127,7 +123,6 @@ private:
     std::array<Tab, kTabCount> return_to_{Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
     std::unique_ptr<view::widgets::Toast> toast_;
-    std::unique_ptr<SudoPrompt> sudo_;
     std::array<std::unique_ptr<Screen>, kTabCount> tabs_;
     std::vector<std::unique_ptr<Screen>> stack_;
     std::unique_ptr<Screen> overlay_;

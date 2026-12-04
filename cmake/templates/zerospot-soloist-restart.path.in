@@ -1,0 +1,12 @@
+# Restart Spotify Soloist when zerospot-setup asks for it (a key was saved
+# from the phone, or R on the Cardputer's key screen). zerospot-setup only
+# touches this file; systemd does the restart, so nothing needs root.
+[Unit]
+Description=Restart Spotify Soloist when @APP_DISPLAY_NAME@ asks
+
+[Path]
+PathChanged=/run/zerospot-setup/soloist-restart
+Unit=zerospot-soloist-restart.service
+
+[Install]
+WantedBy=multi-user.target

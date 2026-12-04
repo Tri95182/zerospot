@@ -8,6 +8,14 @@
 set -eu
 
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot}"
+
+# zerospot-engine-signout.service (engine stopped): forget the saved login
+# only; settings and cache stay.
+if [ "${1:-}" = "--sign-out" ]; then
+    rm -f "$STATE_DIR/state.json" "$STATE_DIR/credentials.json"
+    echo "zerospot-engine: signed out; the sign-in QR code shows next"
+    exit 0
+fi
 # go-librespot resolves the user config/cache dirs at startup and exits if
 # neither HOME nor XDG_CONFIG_HOME is set, which is the case for a systemd
 # DynamicUser service. Point them at the private state directory.

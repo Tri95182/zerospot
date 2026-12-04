@@ -80,8 +80,11 @@ def seal(code, text, nonce=None):
     return {"nonce": nonce.hex(), "ct": bytes(ct).hex(), "tag": tag.hex()}
 
 
-with tempfile.TemporaryDirectory() as state:
-    proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--window", "3"],
+with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as run_dir:
+    restart_marker = os.path.join(run_dir, "soloist-restart")
+    signout_marker = os.path.join(run_dir, "sign-out")
+    proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--runtime-dir", run_dir,
+                             "--window", "3"],
                             stderr=subprocess.PIPE, text=True)
     code = "0000000000"
     try:
@@ -145,8 +148,12 @@ with tempfile.TemporaryDirectory() as state:
         status, body = call("POST", "/api/key", seal(code, 'abc"def$ghijklmnopqrstu'))
         check("key with quotes rejected", status == 400)
 
+        check("no Soloist restart before a key is saved", not os.path.exists(restart_marker))
         status, body = call("POST", "/api/key", seal(code, "  " + KEY + "\n"))
         check("good key saved", status == 200 and body.get("ok") is True)
+        check("saving the key asks systemd to restart Soloist (marker)", os.path.exists(restart_marker))
+        with open(restart_marker) as f:
+            check("marker holds no key", KEY not in f.read())
         with open(key_file) as f:
             content = f.read()
         check("key file content", f"API_KEY={KEY}\n" in content)
@@ -175,8 +182,15 @@ with tempfile.TemporaryDirectory() as state:
         status, info = call("GET", "/local/info")
         check("window times out", info["open"] is False)
 
+        os.unlink(restart_marker)
+        status, body = call("POST", "/local/restart-soloist")
+        check("R on the key screen: restart marker", status == 200 and os.path.exists(restart_marker))
+        status, body = call("GET", "/local/sign-out")
+        check("sign-out needs POST", status == 404 and not os.path.exists(signout_marker))
+        status, body = call("POST", "/local/sign-out")
+        check("sign out: marker for zerospot-engine-signout.path", status == 200 and os.path.exists(signout_marker))
         status, body = call("POST", "/local/relogin")
-        check("no sign-out endpoint (the app uses sudo)", status == 404)
+        check("old sudo-era endpoint name unknown", status == 404)
 
         status, body = call("POST", "/api/key", {"ct": "x" * 5000})
         check("oversized body rejected", status == 413)
@@ -234,6 +248,11 @@ with tempfile.TemporaryDirectory() as state:
             check("other devices get the page while setup is open", status == 200)
             status, body = call("POST", "/local/open", host=ip)
             check("local endpoints refuse non-loopback peers", status == 403)
+            os.unlink(signout_marker)
+            status, body = call("POST", "/local/sign-out", host=ip)
+            check("other devices can't sign the Cardputer out", status == 403 and not os.path.exists(signout_marker))
+            status, body = call("POST", "/local/restart-soloist", host=ip)
+            check("other devices can't restart Soloist", status == 403)
             call("POST", "/local/close")
         else:
             print("skip non-loopback checks (no LAN address)")
