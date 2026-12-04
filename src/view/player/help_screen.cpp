@@ -28,7 +28,7 @@ constexpr Tip kTips[] = {
     {"1", "Open Up Next; 1 again closes it."},
     {"2", "Open Your Library; 2 again closes it."},
     {"H", "Show / hide this help, from any screen (Fn + H while typing)."},
-    {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 add to playlist, 4 shuffle, 5 previous, "
+    {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 Add To (Liked Songs or a playlist), 4 shuffle, 5 previous, "
                      "6 play/pause, 7 next, 8 repeat, 9 like. The small digits on Now Playing show which "
                      "is which; they work on every screen except Search."},
     {"4 Shuffle", "Shuffles the rest of the playlist or album playing (not a song played on its own)."},

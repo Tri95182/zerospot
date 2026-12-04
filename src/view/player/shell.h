@@ -51,6 +51,8 @@ public:
     // Closes the top screen on the next UI tick: for a screen closing itself
     // from its own key handler.
     void pop_soon();
+    // Tells Now Playing a song's Liked state changed (from Add To).
+    void liked_changed(const std::string& uri, bool liked) { tab_screen(Tab::NowPlaying).on_liked_changed(uri, liked); }
     // Closes the top screen, then runs `then` (e.g. open what a menu picked).
     void pop_then(std::function<void()> then);
     void toggle_hints();

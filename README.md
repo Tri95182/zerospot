@@ -186,7 +186,7 @@ for the current screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as prin
 them); **; . , /** also work as up, down, left, right.
 
 **The playback row.** On Now Playing the controls sit right above the keys
-that press them, each with its digit: **3** add to playlist, **4** shuffle,
+that press them, each with its digit: **3** Add To (Liked Songs or a playlist), **4** shuffle,
 **5** previous, **6** play/pause, **7** next, **8** repeat, **9** like. They work
 on every screen except Search.
 

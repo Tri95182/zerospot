@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
         shot("lyrics_seek_forward");
         press('l'); // L closes Lyrics again
         run_for(300);
-        // 0: add the song to a playlist (first own playlist, then again -> "Already in").
+        // 3: Add To (Liked Songs first, then again -> "Already in Liked Songs").
         press('3');
         run_for(1200);
         shot("playlist_add_list");

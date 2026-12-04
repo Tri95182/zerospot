@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-// "Add to playlist" (3 anywhere but Search): the song playing now goes
-// into one of the user's own playlists, or into a new one named here.
+// "Add To" (3 anywhere but Search): the song (selected, or playing now)
+// goes into Liked Songs, one of the user's own playlists, or a new one
+// named here.
 
 #include "engine_client.h"
 #include "item_list.h"
@@ -23,12 +24,13 @@ using spotify::ListItem;
 
 constexpr int kHeaderH = 16;
 constexpr size_t kMaxName = 100;
+constexpr const char* kLikedUri = "spotify:collection:tracks";
 
 class PlaylistAddScreen final : public Screen {
 public:
     PlaylistAddScreen(UiContext& ctx, spotify::Track track) : Screen(ctx), track_(std::move(track)) {}
 
-    std::string title() const override { return naming_ ? "New playlist" : "Add to playlist"; }
+    std::string title() const override { return naming_ ? "New playlist" : "Add To"; }
 
     std::string hints() const override {
         if (naming_) {
@@ -57,6 +59,12 @@ public:
             if (!item) return true;
             if (item->kind == ItemKind::NewPlaylist) {
                 start_naming();
+            } else if (item->kind == ItemKind::Liked) {
+                if (remove_armed_uri_ == kLikedUri) {
+                    set_liked(false); // second Enter on "Already in Liked Songs"
+                } else {
+                    add_to_liked();
+                }
             } else if (item->uri == remove_armed_uri_) {
                 remove_from(item->uri, item->title); // second Enter on "Already in"
             } else {
@@ -123,6 +131,14 @@ private:
             create.title = "New playlist";
             create.subtitle = "Create one with this song";
             items.push_back(create);
+            if (spotify::kind_from_uri(track_.uri) == ItemKind::Track) {
+                ListItem liked;
+                liked.kind = ItemKind::Liked;
+                liked.uri = kLikedUri;
+                liked.title = "Liked Songs";
+                liked.subtitle = "Your favourites";
+                items.push_back(liked);
+            }
             for (const auto& item : page.items) {
                 if (item.kind == ItemKind::Playlist && item.editable) items.push_back(item);
             }
@@ -218,6 +234,37 @@ private:
                 return;
             }
             put_song(playlist_uri, name, false);
+        }));
+    }
+
+    // Liked Songs: like the song (or, if it already is, offer to unlike it).
+    void add_to_liked() {
+        busy_ = true;
+        ctx_.engine.is_liked(track_.uri, guarded(alive_, [this](bool ok, bool liked) {
+            if (ok && liked) {
+                busy_ = false;
+                remove_armed_uri_ = kLikedUri;
+                ctx_.shell->toast("Already in Liked Songs.\nPress Enter again to remove it.", false, 3000);
+                return;
+            }
+            set_liked(true);
+        }));
+    }
+
+    void set_liked(bool liked) {
+        busy_ = true;
+        remove_armed_uri_.clear();
+        Shell* shell = ctx_.shell;
+        const std::string uri = track_.uri;
+        ctx_.engine.set_liked(uri, liked, guarded(alive_, [this, shell, uri](bool ok, bool value) {
+            busy_ = false;
+            if (!ok) {
+                shell->toast("Couldn't update Liked Songs", true, 2500);
+                return;
+            }
+            shell->liked_changed(uri, value);
+            shell->toast(value ? "Added to Liked Songs" : "Removed from Liked Songs", false, 2000);
+            shell->pop_soon();
         }));
     }
 

@@ -47,6 +47,8 @@ public:
     virtual const spotify::ListItem* selected_song() const { return nullptr; }
     // Keys the shell's global shortcuts should leave to this screen.
     virtual bool captures_key(uint32_t) const { return false; }
+    // A song was liked / unliked elsewhere (Add To): update any heart shown.
+    virtual void on_liked_changed(const std::string& /*uri*/, bool /*liked*/) {}
 
 protected:
     virtual void build(lv_obj_t* root) = 0;

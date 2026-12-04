@@ -397,6 +397,13 @@ protected:
         on_status();
     }
 
+    void on_liked_changed(const std::string& uri, bool liked) override {
+        if (uri != shown_uri_) return;
+        liked_ = liked;
+        like_known_ = true;
+        refresh_like();
+    }
+
 private:
     void refresh_like() {
         lv_obj_set_style_text_color(like_, lv_color_hex(liked_ ? colors::kAccent : colors::kTextFaint), 0);
