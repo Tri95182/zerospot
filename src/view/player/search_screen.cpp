@@ -36,9 +36,15 @@ public:
                                " " + key_hint("Fn+" LV_SYMBOL_DOWN, "Results");
             return text;
         }
-        std::string text = key_hint("Enter", "Open") + " " + key_hint("P", "Play") + " " + key_hint("Q", "Queue") +
-                           " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
-        return text;
+        const ListItem* item = list_ ? list_->selected_item() : nullptr;
+        std::string text = is_song(item) ? song_key_hints()
+                                         : key_hint("Enter", "Open") + " " + key_hint("P", "Play");
+        return text + " " + key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type") + " " + key_hint("Esc", "Edit");
+    }
+
+    // Results: Space plays the selected song next (typing: a space).
+    bool captures_key(uint32_t key) const override {
+        return key == ' ' && !editing_ && list_ && is_song(list_->selected_item());
     }
 
     bool wants_text_input() const override { return editing_; }
@@ -150,12 +156,13 @@ private:
             open_item(ctx_, *item);
             return true;
         }
-        if (item && (key == 'p' || key == 'P')) {
-            play_item(ctx_, *item);
+        // Songs: Space plays next, P adds to the queue. Albums, playlists: P plays.
+        if (is_song(item) && (key == ' ' || key == 'p' || key == 'P')) {
+            queue_item(ctx_, *item, key == ' ');
             return true;
         }
-        if (item && (key == 'q' || key == 'Q')) {
-            queue_item(ctx_, *item);
+        if (item && (key == 'p' || key == 'P')) {
+            play_item(ctx_, *item);
             return true;
         }
         if (key == LV_KEY_BACKSPACE) {
@@ -256,8 +263,7 @@ public:
     std::string title() const override { return "Up Next"; }
 
     std::string hints() const override {
-        return key_hint("Enter", "Play now") + " " + key_hint("Space", "Play next") + " " + key_hint("P", "To end") +
-               " " + key_hint("Del", "Remove") + " " + key_hint("R", "Refresh");
+        return song_key_hints() + " " + key_hint("Del", "Remove") + " " + key_hint("R", "Refresh");
     }
 
     // Space plays the selected song next here (not play / pause).
@@ -303,7 +309,7 @@ public:
             if (row > current_ && ctx_.engine.queue_driving()) ctx_.engine.remove_from_queue(*item);
             ctx_.engine.add_to_queue(*item, play_next,
                                      guarded(alive_, [this, title, play_next](const spotify::HttpResponse& r) {
-                                         ctx_.shell->toast(r.ok() ? (play_next ? "Plays next: " : "At the end: ") + title
+                                         ctx_.shell->toast(r.ok() ? (play_next ? "Plays next: " : "Queued: ") + title
                                                                   : "Couldn't queue " + title,
                                                            !r.ok(), 1500);
                                          reload();

@@ -944,9 +944,12 @@ int main(int argc, char** argv) {
         shot("search_results");
 
         press(LV_KEY_DOWN);
-        press('q');
+        press('p'); // P: add the song to the queue
         run_for(500);
         shot("search_queued_toast");
+        press(' '); // Space: play it next
+        run_for(500);
+        shot("search_play_next_toast");
 
         press(LV_KEY_RIGHT);
         run_for(1500);

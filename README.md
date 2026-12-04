@@ -192,9 +192,9 @@ on every screen except Search.
 
 | Anywhere (not while typing) | |
 | --- | --- |
-| `Space` | Play / pause |
+| `Space` | Play / pause; on a song in a list: play it next |
 | `-` / `=` `+` | Volume down / up |
-| `P` | Play: the selected item in a list; play / pause on Now Playing |
+| `P` | On a song in a list: add it to the queue; on an album / playlist: play it; on Now Playing: play / pause |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists** (featured artists too), and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
 | `1` | Open Up Next; `1` again closes it |
@@ -214,7 +214,7 @@ on every screen except Search.
 | --- | --- | --- | --- |
 | `↑` `↓` | Volume | `↑` `↓` | Move |
 | `←` `→` | Seek −1 s / +1 s | `Enter` / `P` | Open / play |
-| `6` / `Enter` / `P` | Play / pause | `Q` | Add song to queue (Up Next: queue it next) |
+| `6` / `Enter` / `P` | Play / pause | `Space` / `P` | Song: play next / add to the queue |
 | `L` | Lyrics (`L` again closes them) | `<` `>` | Page up / down |
 | `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
 | `Q` | The playlist you're playing from | `Enter` (playlist) | On the song that's playing: pause / resume |

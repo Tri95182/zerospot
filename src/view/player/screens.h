@@ -57,6 +57,11 @@ void open_item(UiContext& ctx, const spotify::ListItem& item, const std::string&
                const std::string& focus_title = "");
 // Plays an item immediately (containers start from their first track).
 void play_item(UiContext& ctx, const spotify::ListItem& item);
-void queue_item(UiContext& ctx, const spotify::ListItem& item);
+// Adds a song to Up Next: at the end of your queued songs, or (next) first.
+void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next = false);
+// The song keys, the same in every list of songs (Up Next included):
+// Enter play, Space play next, P add to the queue, Del remove.
+std::string song_key_hints();
+bool is_song(const spotify::ListItem* item);
 
 } // namespace player

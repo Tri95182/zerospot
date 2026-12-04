@@ -58,12 +58,14 @@ public:
     }
 
     std::string hints() const override {
-        std::string text = key_hint("Enter", "Play") + " " + key_hint("Q", "Queue") + " " + key_hint("3", "+") + " ";
+        std::string text = song_key_hints() + " ";
         if (kind_ == ItemKind::Playlist && editable_) text += key_hint("Del", "Remove") + " ";
         if (kind_ == ItemKind::Liked) text += key_hint("Del", "Unsave") + " ";
-        text += key_hint("0", "Go to") + " " + key_hint("R", "Refresh") + " ";
-        return text + key_hint("Esc", "Back");
+        return text + key_hint("0", "Go to") + " " + key_hint("R", "Refresh");
     }
+
+    // Space plays the selected song next (on other rows: play / pause).
+    bool captures_key(uint32_t key) const override { return key == ' ' && is_song(selected_song()); }
 
     const ListItem* selected_song() const override {
         const ListItem* item = list_ ? list_->selected_item() : nullptr;
@@ -101,12 +103,14 @@ public:
             ctx_.shell->toast(was_paused ? "Playing" : "Paused", false, 800);
             return true;
         }
-        if (is_enter_key(key) || key == 'p' || key == 'P') {
-            activate(*item);
+        const bool song = is_song(item);
+        // Space: play next. P: add to the queue (on Play / Shuffle play: play).
+        if (song && (key == ' ' || key == 'p' || key == 'P')) {
+            queue_item(ctx_, *item, key == ' ');
             return true;
         }
-        if (key == 'q' || key == 'Q') {
-            queue_item(ctx_, *item);
+        if (is_enter_key(key) || key == 'p' || key == 'P') {
+            activate(*item);
             return true;
         }
         return false;
