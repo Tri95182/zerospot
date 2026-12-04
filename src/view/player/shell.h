@@ -79,7 +79,7 @@ public:
     // The phone setup screen (Soloist API key). It opens on its own while
     // playback needs a key; K opens it any time to change the key.
     void open_setup(bool account_page = false);
-    // K on Your Library: the "Spotify setup" menu (API key / account).
+    // K anywhere: Settings (Soloist API key, Spotify account, key bar).
     void open_setup_menu();
     // 0: the "Go to" menu for the selected song (or the one playing).
     void open_goto_menu(Screen* screen);
@@ -138,7 +138,7 @@ private:
     bool overlay_active_{true};
     bool setup_requested_{false};
     bool setup_account_{false};
-    Screen* setup_menu_{nullptr}; // K's "Spotify setup" menu, while open
+    Screen* setup_menu_{nullptr}; // K's Settings menu, while open
     bool was_ready_{false};
     bool exit_armed_{false};
     uint64_t exit_armed_at_ms_{0};
@@ -151,6 +151,10 @@ private:
     uint64_t seen_soloist_errors_{0};
     std::string last_title_;
     std::string last_hints_;
+    // A key held down that the visible screen repeats (seek, volume).
+    uint32_t held_key_{0};
+    uint64_t held_since_ms_{0};
+    uint64_t held_repeat_ms_{0};
 };
 
 } // namespace player

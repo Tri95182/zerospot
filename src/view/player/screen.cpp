@@ -144,11 +144,28 @@ bool is_song(const spotify::ListItem* item) {
 
 void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next) {
     using spotify::ItemKind;
-    if (item.kind != ItemKind::Track && item.kind != ItemKind::Episode) {
-        ctx.shell->toast("Only songs can be queued");
+    Shell* shell = ctx.shell;
+    if (item.kind == ItemKind::Playlist || item.kind == ItemKind::Album || item.kind == ItemKind::Liked ||
+        item.kind == ItemKind::Artist) {
+        // A whole list: its songs go to the end of Up Next (or it plays, if
+        // nothing is playing).
+        const std::string title = item.title;
+        const bool queues = ctx.engine.queue_available();
+        ctx.engine.add_list_to_queue(item.uri, title, [shell, title, queues](const spotify::HttpResponse& response) {
+            if (response.ok()) {
+                shell->toast(queues ? "Queued all of " + title : "Playing " + title);
+            } else if (response.status == 409) {
+                shell->toast("Spotify is playing its own queue: play something here first", true, 2500);
+            } else {
+                shell->toast("Could not queue (HTTP " + std::to_string(response.status) + ")", true);
+            }
+        });
         return;
     }
-    Shell* shell = ctx.shell;
+    if (item.kind != ItemKind::Track && item.kind != ItemKind::Episode) {
+        ctx.shell->toast("Only songs and lists can be queued");
+        return;
+    }
     const std::string title = item.title;
     ctx.engine.add_to_queue(item, next, [shell, title, next](const spotify::HttpResponse& response) {
         if (response.ok()) {

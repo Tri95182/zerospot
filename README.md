@@ -54,7 +54,8 @@ Spotify Connect clients) and Wi-Fi or Ethernet.
   and tells Soloist one song at a time (the next one waits in Soloist's queue,
   so there's no gap). So a list plays to its end from any song you pick, and
   songs can be removed from Up Next. It runs on its own: **Esc twice** closes
-  the screen and the music and Up Next go on; **hold Esc** stops both. Skips
+  the screen and the music and Up Next go on; **hold Esc** pauses the music
+  and closes (Up Next is kept; **Del** five times quickly in Up Next clears it). Skips
   on your phone are followed; if the phone starts something else, ZeroSpot
   shows that instead.
 * **Sign-in, library and search** come from go-librespot (`zerospot-engine.service`),
@@ -117,7 +118,8 @@ All three are remembered; after that the Cardputer needs no other device.
 Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
 helper (go-librespot) signs in too but stays hidden from the device list,
 via a small ZeroSpot patch in `packaging/engine-patches/`.
-To change the API key later, press **K** in ZeroSpot.
+To change the API key later, press **K** (Settings) in ZeroSpot and pick
+**Soloist API key**.
 
 The setup page (`zerospot-setup.service`, port 8088) is locked down:
 
@@ -171,55 +173,59 @@ restarts Soloist later (so does a reboot).
 
 Press **L** on Now Playing. Timed lyrics follow the song, with the line being
 sung in green; **↑**/**↓** scroll (the page follows the song again after a
-few seconds, or press **P**), **←**/**→** seek 1 s and **Enter** plays / pauses. Lyrics come from [LRCLIB](https://lrclib.net),
+few seconds, or press **P**), **←**/**→** seek 5 s (hold to keep going) and **Enter** plays / pauses. Lyrics come from [LRCLIB](https://lrclib.net),
 a free, open lyrics database, so newer or rare songs may have none. Lyrics you
 have viewed are kept in `~/.cache/zerospot/lyrics` and work offline. Needs
 `curl`; set `lyrics=no` under `[ui]` in `zerospot.conf` to turn it off.
 
 ## Controls
 
-Sections: **Tab** opens Search · **1** opens Up Next · **2** opens Your Library.
-The same key again closes it and takes you back; **Esc** from any of them
-returns to Now Playing · **H** shows / hides the help on any screen (**Fn+H**
-while typing). The bottom bar always shows the keys
-for the current screen. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as printed on
-them); **; . , /** also work as up, down, left, right.
+Every screen shows its keys in the bar at the bottom, in the same order:
+**Enter** first, then the other keys for the selected item, then the arrows,
+then other screens, and **Esc** last. **H** opens the help with the keys of
+the screen you're on first. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as
+printed on them); **; . , /** also work as up, down, left, right.
+
+**Screens.** **Tab** Search · **1** Up Next · **2** Your Library. The same key
+again closes it. **K** opens Settings from anywhere.
 
 **The playback row.** On Now Playing the controls sit right above the keys
-that press them, each with its digit: **3** Add To (Liked Songs or a playlist), **4** shuffle,
-**5** previous, **6** play/pause, **7** next, **8** repeat, **9** like. They work
-on every screen except Search.
+that press them, each with its digit: **3** Add To (Liked Songs or a playlist),
+**4** shuffle, **5** previous, **6** play/pause, **7** next, **8** repeat,
+**9** like. They work on every screen except while typing in Search.
+
+**The same keys in every list** (playlists, albums, Liked Songs, artists,
+search results, Up Next):
+
+| Key | Does |
+| --- | --- |
+| `Enter` | Play the song (or open the album / playlist / artist) |
+| `Space` | Play the song next |
+| `P` | Add to Up Next: the song, or a whole album, playlist or artist (if nothing is playing, it plays) |
+| `Del` `Del` | Remove: from your playlist, Liked Songs, Up Next or (on Add To) that playlist. The first press asks |
 
 | Anywhere (not while typing) | |
 | --- | --- |
-| `Space` | Play / pause; on a song in a list: play it next |
+| `Space` | Play / pause (on a song in a list: play it next) |
 | `-` / `=` `+` | Volume down / up |
-| `P` | On a song in a list: add it to the queue; on an album / playlist: play it; on Now Playing: play / pause |
-| `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists** (featured artists too), and the playlist you're playing it from, if any. Nothing starts playing |
+| `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists**, and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
-| `1` | Open Up Next; `1` again closes it |
-| `2` | Open Your Library; `2` again closes it |
-| `3` | Add the song (selected, or playing) to one of your playlists, or a new one. If it's already there, **Enter** again removes it |
+| `K` | **Settings**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist), Spotify account (sign out / switch), key bar. **Esc** goes back to the menu, **K** closes |
+| `H` | Help: this screen's keys, then everything else |
 | `R` | Refresh / retry. Never deletes anything |
-| `Del` | Remove: in your playlist **Del, Del** removes the song; in Liked Songs **Del, Del** unsaves it; in Up Next it takes a song out |
-| `Esc` | Back. On Now Playing: **Esc twice** exits and the music keeps playing; **hold Esc** (anywhere) stops the music and exits |
-| `H` | Keys & tips |
-| `K` (Library) | **Spotify setup**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist) or Spotify account (sign out / switch). **Esc** goes back to the menu, **K** closes |
-| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again; it comes back on when ZeroSpot exits) |
-| `Ctrl` + `H` | Hide / show the key bar at the bottom (remembered); screens use the extra space |
+| `Esc` | Back. On Now Playing: **Esc twice** closes ZeroSpot and the music keeps playing; **hold Esc** pauses the music and closes. Up Next is always kept |
+| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again) |
+| `Ctrl` + `H` | Hide / show the key bar (remembered) |
 | `PrtSc` (Fn+J) | Screenshot |
-| Media keys (▶‖ ◀◀ ▶▶ on Fn+Q W E, mute and volume on Fn+A S D) | Play/pause, previous, next, mute, volume; also while typing |
+| Media keys (Fn+Q W E, Fn+A S D) | Play/pause, previous, next, mute, volume; also while typing |
 
-| Now Playing | | Lists (Library, playlists, search, Up Next) | |
-| --- | --- | --- | --- |
-| `↑` `↓` | Volume | `↑` `↓` | Move |
-| `←` `→` | Seek −1 s / +1 s | `Enter` / `P` | Open / play |
-| `6` / `Enter` / `P` | Play / pause | `Space` / `P` | Song: play next / add to the queue |
-| `L` | Lyrics (`L` again closes them) | `<` `>` | Page up / down |
-| `O` | Full-screen album cover (`O` or `Esc` closes it) | `←` `→` | Library shelf / search type |
-| `Q` | The playlist you're playing from | `Enter` (playlist) | On the song that's playing: pause / resume |
-| | | `N` (Library, Playlists) | Make a new playlist |
-| | | Up Next | Scroll up for songs already played; `Enter` plays a song now, `Space` plays it next, `P` puts it at the end, `Del` takes it out |
+| Screen | Its own keys |
+| --- | --- |
+| Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist you're playing from |
+| Your Library | `◀` `▶` shelf (Playlists, Albums, Artists), `N` new playlist |
+| Up Next | Scroll up for songs already played; `P` moves a song to the end of your queued songs; **`Del` five times quickly clears Up Next** (the song playing finishes) |
+| Lyrics | `▲` `▼` scroll, `◀` `▶` seek 5 s, `P` follow the song again, `Enter` play / pause |
+| Add To (`3`) | `Enter` adds the song to Liked Songs, a new playlist or one of yours; `Del` `Del` takes it out |
 
 **Search.** Type your query (every letter types, **z f x c** too) and press
 **Enter**: the results get the focus. While typing, **Fn + Z / C** (◀ ▶) switch
@@ -264,6 +270,8 @@ sudo systemctl start zerospot-engine
 * **"Starting Spotify Soloist…" stays on screen:** after a few seconds the
   API key screen appears; enter the key from your phone. If it keeps coming
   back, the key is wrong or expired: generate a new one and press **K**.
+  ZeroSpot says so on screen ("Spotify rejected the API key") when Soloist
+  logs `login failed: make sure the API key is valid`.
   Details: `sudo zerospot-soloist status`, `journalctl -u zerospot-soloist -e`.
 * **The phone can't open the setup page:** the phone must be on the same
   Wi-Fi as the Cardputer (not mobile data or a guest network). Check

@@ -22,10 +22,12 @@ std::unique_ptr<Screen> make_search_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_queue_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_pairing_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_lyrics_screen(UiContext& ctx);
-std::unique_ptr<Screen> make_help_screen(UiContext& ctx);
+// Keys & tips: the keys of the screen it was opened from (`from`) first,
+// then the keys that work everywhere, then tips.
+std::unique_ptr<Screen> make_help_screen(UiContext& ctx, const Screen* from = nullptr);
 std::unique_ptr<Screen> make_playlist_add_screen(UiContext& ctx, const spotify::Track& track);
 
-// A short menu (Go to, Spotify setup). Enter runs the selected item's action,
+// A short menu (Go to, Settings). Enter runs the selected item's action,
 // after closing the menu unless keep_menu; `shortcut` (a key) runs it directly.
 // close_key (if set) closes the menu, like Esc.
 struct MenuItem {
@@ -62,6 +64,8 @@ void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next = false
 // The song keys, the same in every list of songs (Up Next included):
 // Enter play, Space play next, P add to the queue, Del remove.
 std::string song_key_hints();
+// ◀ ▶ on Now Playing and Lyrics; held, they repeat.
+constexpr int kSeekStepMs = 5000;
 bool is_song(const spotify::ListItem* item);
 
 } // namespace player

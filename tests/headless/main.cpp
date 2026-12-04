@@ -367,7 +367,10 @@ int main(int argc, char** argv) {
         press(LV_KEY_ENTER); // Liked Songs again
         run_for(900);
         shot("playlist_already_in");
-        press(LV_KEY_ENTER); // Enter again removes it
+        press(LV_KEY_BACKSPACE); // Del twice removes it
+        run_for(300);
+        shot("playlist_remove_ask");
+        press(LV_KEY_BACKSPACE);
         run_for(900);
         shot("playlist_removed_toast");
         press('3');
@@ -427,7 +430,10 @@ int main(int argc, char** argv) {
                 removed = st->upcoming[0].title;
                 after = st->upcoming[1].title;
             }
-            press(LV_KEY_BACKSPACE); // take it out of Up Next
+            press(LV_KEY_BACKSPACE); // Del twice takes it out of Up Next
+            run_for(300);
+            shot("queue_remove_ask");
+            press(LV_KEY_BACKSPACE);
             run_for(800);
             shot("queue_removed_toast");
             // It's out of Up Next: 7 (next) lands on the one after.
@@ -611,6 +617,104 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("p_on_playlist_opens");
         std::printf("Go to > Playlist: %s\n", shell.title_text().c_str());
+    } else if (scenario == "fixes") {
+        // Fixes A-H of the December review.
+        // A: Soloist's last sign-in failure shows on the Connect screen.
+        const std::string error_file = out_dir + "/login-error";
+        {
+            FILE* f = std::fopen(error_file.c_str(), "w");
+            if (f) {
+                std::fputs("make sure the API key is valid\n", f);
+                std::fclose(f);
+            }
+        }
+        setenv("ZEROSPOT_SOLOIST_LOGIN_ERROR", error_file.c_str(), 1);
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": false}");
+        run_for(3000);
+        shot("a_api_key_rejected");
+        std::remove(error_file.c_str());
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(2000);
+        // B: P on a playlist in Your Library plays it when nothing plays...
+        shell.switch_tab(player::Tab::Library);
+        run_for(1500);
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
+        press('p');
+        run_for(2500);
+        std::printf("B: P with nothing playing -> %s, playing from %s\n",
+                    engine.status().has_track ? engine.status().track.name.c_str() : "-",
+                    engine.status().context_name.c_str());
+        // ...and adds all its songs to Up Next while something plays.
+        const int before = engine.queue_state().upcoming_total;
+        press(LV_KEY_UP);
+        press('p');
+        run_for(2500);
+        shot("b_p_queues_playlist");
+        std::printf("B: P while playing: up next %d -> %d\n", before, engine.queue_state().upcoming_total);
+        // F: Playing from names the list.
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(800);
+        shot("f_playing_from");
+        // C: seek 5 s a press; holding keeps seeking.
+        const int64_t p0 = engine.status().track.position_ms;
+        press(LV_KEY_RIGHT);
+        run_for(300);
+        const int64_t p1 = engine.status().track.position_ms;
+        press(LV_KEY_RIGHT, 1300);
+        run_for(300);
+        const int64_t p2 = engine.status().track.position_ms;
+        std::printf("C: one press %+lld ms, held 1.3 s %+lld ms\n", static_cast<long long>(p1 - p0),
+                    static_cast<long long>(p2 - p1));
+        // G: help opened on Now Playing lists Now Playing's keys first.
+        press('h');
+        run_for(500);
+        shot("g_help_now_playing");
+        press('h');
+        run_for(300);
+        // D: K opens Settings from Now Playing.
+        press('k');
+        run_for(500);
+        shot("d_settings_from_now_playing");
+        std::printf("D: K on Now Playing -> %s\n", shell.title_text().c_str());
+        press('k');
+        run_for(300);
+        // H / clear: Up Next, Del twice removes; Del five times clears.
+        press('1');
+        run_for(1200);
+        press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN);
+        const int up0 = engine.queue_state().upcoming_total;
+        press(LV_KEY_BACKSPACE);
+        run_for(200);
+        shot("h_up_next_del_once");
+        const int up1 = engine.queue_state().upcoming_total;
+        press(LV_KEY_BACKSPACE);
+        run_for(800);
+        const int up2 = engine.queue_state().upcoming_total;
+        std::printf("H: Del once %d -> %d, twice -> %d\n", up0, up1, up2);
+        for (int i = 0; i < 5; ++i) press(LV_KEY_BACKSPACE);
+        run_for(1000);
+        shot("clear_up_next");
+        std::printf("clear: Del x5 -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
+                    engine.status().has_track ? "yes" : "no");
+        // Esc: hold pauses and closes but keeps Up Next.
+        press('1');
+        run_for(300);
+        press('p'); // nothing selected-specific: queue something back first
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(500);
+        pending_keys.emplace_back(LV_KEY_ESC, true);
+        lv_indev_read(keypad);
+        run_for(950);
+        pending_keys.emplace_back(LV_KEY_ESC, false);
+        lv_indev_read(keypad);
+        run_for(300);
+        shot("esc_hold_keeps_up_next");
+        run_for(800);
+        std::printf("hold Esc: paused=%s quit=%s mode=%s\n", engine.status().paused ? "yes" : "no",
+                    quit ? "yes" : "no", engine.queue_state().mode.c_str());
     } else if (scenario == "q_playlist") {
         // A playlist played with P from Your Library, on a Soloist that
         // leaves the context out of its events: Q still opens it.
@@ -621,7 +725,9 @@ int main(int argc, char** argv) {
         shell.switch_tab(player::Tab::Library);
         run_for(1500);
         press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN);
-        press('p');
+        press(LV_KEY_ENTER); // open the playlist
+        run_for(1500);
+        press(LV_KEY_ENTER); // Play
         run_for(1500);
         shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);

@@ -11,12 +11,19 @@
 #include "ui_context.h"
 
 #include <string>
+#include <vector>
 
 namespace player {
 
 // One page of the UI (a section tab, a pushed track list or the pairing
 // overlay). Screens are created lazily, live inside the shell's content area
 // (320x134) and receive keys, status changes and a 4 Hz tick while visible.
+// One line of the help page: the keys, then what they do.
+struct KeyTip {
+    std::string keys;
+    std::string text;
+};
+
 class Screen {
 public:
     explicit Screen(UiContext& ctx) : ctx_(ctx) {}
@@ -47,6 +54,10 @@ public:
     virtual const spotify::ListItem* selected_song() const { return nullptr; }
     // Keys the shell's global shortcuts should leave to this screen.
     virtual bool captures_key(uint32_t) const { return false; }
+    // This screen's own keys, listed first on the help page (H).
+    virtual std::vector<KeyTip> screen_keys() const { return {}; }
+    // Keys that repeat while held (seek, volume): the shell sends them again.
+    virtual bool repeats_when_held(uint32_t /*key*/) const { return false; }
     // A song was liked / unliked elsewhere (Add To): update any heart shown.
     virtual void on_liked_changed(const std::string& /*uri*/, bool /*liked*/) {}
 

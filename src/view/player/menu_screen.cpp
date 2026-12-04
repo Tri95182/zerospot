@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// A short menu of choices (Go to: album / artist / playlist; Spotify setup:
+// A short menu of choices (Go to: album / artist / playlist; Settings:
 // API key / account). Up/down pick, Enter runs, Esc (or the key that opened
 // it) closes. Choices that don't apply are left out by the caller.
 
@@ -31,6 +31,12 @@ public:
         const char k[2] = {static_cast<char>(std::toupper(static_cast<int>(close_key_))), '\0'};
         return hint_bar({key_hint("Enter", "Open"), key_hint(LV_SYMBOL_UP LV_SYMBOL_DOWN, "Pick"),
                          close_key_ ? key_hint(k, "Close") : "", key_hint("Esc", "Back")});
+    }
+
+    std::vector<KeyTip> screen_keys() const override {
+        return {{"Enter", "Open the selected row (or press the letter next to it)."},
+                {"\xE2\x96\xB2 \xE2\x96\xBC", "Pick a row."},
+                {"Esc", "Back."}};
     }
 
     bool captures_key(uint32_t key) const override {

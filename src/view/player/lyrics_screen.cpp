@@ -41,6 +41,18 @@ public:
 
     std::string title() const override { return "Lyrics"; }
 
+    std::vector<KeyTip> screen_keys() const override {
+        return {{"Enter", "Play / pause."},
+                {"P", "Follow the song again after scrolling."},
+                {"\xE2\x96\xB2 \xE2\x96\xBC", "Scroll (the page follows the song again after a few seconds)."},
+                {"\xE2\x97\x80 \xE2\x96\xB6", "Seek 5 s back / ahead (hold to keep going)."},
+                {"L / Esc", "Close the lyrics."}};
+    }
+
+    bool repeats_when_held(uint32_t key) const override {
+        return is_left_key(key) || is_right_key(key) || is_up_key(key) || is_down_key(key);
+    }
+
     std::string hints() const override {
         const bool loaded = state_ == State::Loaded;
         const bool synced = loaded && lyrics_.kind == Lyrics::Kind::Synced;
@@ -64,7 +76,7 @@ public:
         }
         // Left/right: scrub 1 s (works for any lyrics, like on Now Playing).
         if ((is_left_key(key) || is_right_key(key)) && ctx_.engine.status().has_track) {
-            ctx_.engine.seek(is_left_key(key) ? -1000 : 1000, true);
+            ctx_.engine.seek(is_left_key(key) ? -kSeekStepMs : kSeekStepMs, true);
             manual_ = false; // follow the song to the new spot
             shown_ = -2;
             on_tick();

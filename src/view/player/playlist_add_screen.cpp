@@ -36,12 +36,19 @@ public:
         if (naming_) {
             return hint_bar({key_hint("Enter", create_only() ? "Create" : "Create and add"), key_hint("Esc", "Cancel")});
         }
-        return hint_bar({key_hint("Enter", "Add here"), key_hint("3", "Close"), key_hint("Esc", "Back")});
+        return hint_bar({key_hint("Enter", "Add here"), key_hint("Del", "Remove"), key_hint("3", "Close"),
+                         key_hint("Esc", "Back")});
     }
 
     bool wants_text_input() const override { return naming_; }
     // 3 closes this screen again (it opens it from everywhere else).
     bool captures_key(uint32_t key) const override { return !naming_ && key == '3'; }
+
+    std::vector<KeyTip> screen_keys() const override {
+        return {{"Enter", "Add the song here (Liked Songs, a new playlist or one of yours)."},
+                {"Del", "Twice: take the song out of Liked Songs / that playlist."},
+                {"3 / Esc", "Close."}};
+    }
 
     bool handle_key(uint32_t key) override {
         if (busy_) return true;
@@ -54,19 +61,30 @@ public:
             remove_armed_uri_.clear(); // moved to another playlist
             return true;
         }
+        // Del twice: take the song out of Liked Songs / that playlist (as in every list).
+        if (key == LV_KEY_BACKSPACE || key == LV_KEY_DEL) {
+            const ListItem* item = list_->selected_item();
+            if (!item || item->kind == ItemKind::NewPlaylist) return true;
+            if (remove_armed_uri_ != item->uri) {
+                remove_armed_uri_ = item->uri;
+                ctx_.shell->toast("Remove this song from \xE2\x80\x9C" + item->title +
+                                      "\xE2\x80\x9D?\nPress Del again to remove it.",
+                                  true, 2500);
+            } else if (item->kind == ItemKind::Liked) {
+                set_liked(false);
+            } else {
+                remove_from(item->uri, item->title);
+            }
+            return true;
+        }
+        remove_armed_uri_.clear();
         if (is_enter_key(key)) {
             const ListItem* item = list_->selected_item();
             if (!item) return true;
             if (item->kind == ItemKind::NewPlaylist) {
                 start_naming();
             } else if (item->kind == ItemKind::Liked) {
-                if (remove_armed_uri_ == kLikedUri) {
-                    set_liked(false); // second Enter on "Already in Liked Songs"
-                } else {
-                    add_to_liked();
-                }
-            } else if (item->uri == remove_armed_uri_) {
-                remove_from(item->uri, item->title); // second Enter on "Already in"
+                add_to_liked();
             } else {
                 add_to(item->uri, item->title);
             }
@@ -227,9 +245,8 @@ private:
                                       guarded(alive_, [this, playlist_uri, name](bool ok, bool contained) {
             if (ok && contained) {
                 busy_ = false;
-                remove_armed_uri_ = playlist_uri;
                 ctx_.shell->toast("Already in \xE2\x80\x9C" + name +
-                                      "\xE2\x80\x9D.\nPress Enter again to remove it from the playlist.",
+                                      "\xE2\x80\x9D.\nDel twice removes it from the playlist.",
                                   false, 3000);
                 return;
             }
@@ -243,8 +260,7 @@ private:
         ctx_.engine.is_liked(track_.uri, guarded(alive_, [this](bool ok, bool liked) {
             if (ok && liked) {
                 busy_ = false;
-                remove_armed_uri_ = kLikedUri;
-                ctx_.shell->toast("Already in Liked Songs.\nPress Enter again to remove it.", false, 3000);
+                ctx_.shell->toast("Already in Liked Songs.\nDel twice removes it.", false, 3000);
                 return;
             }
             set_liked(true);
@@ -310,7 +326,7 @@ private:
     std::string name_;
     bool naming_{false};
     bool busy_{false};
-    std::string remove_armed_uri_; // "Already in": Enter again removes it
+    std::string remove_armed_uri_; // row Del was pressed on once
 };
 
 } // namespace

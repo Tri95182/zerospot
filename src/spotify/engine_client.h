@@ -77,6 +77,10 @@ public:
     void queue(PageCallback done);
     // Takes a song out of Up Next (an entry of queue()).
     void remove_from_queue(const ListItem& item, DoneCallback done = {});
+    // Empties Up Next after the song playing now.
+    void clear_queue(DoneCallback done = {});
+    // Adds a whole list (album, playlist, Liked Songs) to the end of Up Next.
+    void add_list_to_queue(const std::string& context_uri, const std::string& context_name, DoneCallback done = {});
     // Plays an Up Next entry now.
     void jump_to(const ListItem& item, DoneCallback done = {});
 
@@ -109,6 +113,7 @@ public:
     // The queue service (zerospot-queue) keeps Up Next with Soloist.
     const QueueSnapshot& queue_state() const { return queue_; }
     bool queue_driving() const { return soloist_ && queue_.driving(); }
+    bool queue_available() const { return soloist_ && queue_.reachable; }
 
     // --- Library edits --------------------------------------------------------
     void is_liked(const std::string& track_uri, BoolCallback done);
@@ -144,7 +149,6 @@ private:
     void post_command(const std::string& path, const std::string& body, DoneCallback done = {});
     // POST to the queue service; its answer (the new Up Next) is applied.
     void queue_command(const std::string& path, const json::Value& body, DoneCallback done = {});
-    bool queue_available() const { return soloist_ && queue_.reachable; }
     void fetch_page(const std::string& path, ItemKind kind, PageCallback done);
     void mark_local_change();
     void merge_soloist();

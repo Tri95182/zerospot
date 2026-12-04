@@ -11,6 +11,7 @@
 #include "ui_const.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 namespace player {
@@ -32,6 +33,21 @@ public:
     explicit NowPlayingScreen(UiContext& ctx) : Screen(ctx) {}
 
     std::string title() const override { return "Now Playing"; }
+
+    std::vector<KeyTip> screen_keys() const override {
+        return {{"\xE2\x96\xB2 \xE2\x96\xBC", "Volume (hold to keep going)."},
+                {"\xE2\x97\x80 \xE2\x96\xB6", "Seek 5 s back / ahead (hold to keep going)."},
+                {"Enter / 6 / Space", "Play / pause."},
+                {"L / O", "Lyrics / full-screen cover (the same key closes them)."},
+                {"Q", "Open the playlist you're playing from."},
+                {"3 / 9", "Add To (Liked Songs or a playlist) / like."}};
+    }
+
+    // Held ◀ ▶ keep seeking, held ▲ ▼ keep changing the volume.
+    bool repeats_when_held(uint32_t key) const override {
+        return ctx_.engine.status().has_track &&
+               (is_left_key(key) || is_right_key(key) || is_up_key(key) || is_down_key(key));
+    }
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
@@ -69,7 +85,7 @@ public:
             return true;
         }
         if (is_left_key(key) || is_right_key(key)) {
-            engine.seek(is_left_key(key) ? -1000 : 1000, true);
+            engine.seek(is_left_key(key) ? -kSeekStepMs : kSeekStepMs, true);
             on_tick();
             return true;
         }
@@ -118,13 +134,6 @@ public:
             toggle_like();
             return true;
         }
-        // P is Play everywhere: here, play / pause. (A album, 0 Go to and 2
-        // playlist are the shell's.)
-        if (key == 'p' || key == 'P') {
-            engine.play_pause();
-            on_status();
-            return true;
-        }
         if ((key == 'o' || key == 'O') && ctx_.shell) {
             ctx_.shell->show_cover(art_src_, art_color_); // full-screen cover
             return true;
@@ -163,20 +172,26 @@ public:
             update_art(track);
         }
 
+        // "Playing from" names the real list, or isn't shown: never a bare
+        // "Playlist" (Soloist often leaves the name out).
         std::string context = status.context_name;
         if (context.empty() && !status.context_uri.empty()) {
             switch (spotify::kind_from_uri(status.context_uri)) {
-                case spotify::ItemKind::Album: context = "Album"; break;
-                case spotify::ItemKind::Artist: context = "Artist"; break;
+                case spotify::ItemKind::Album: context = track.album; break;
+                case spotify::ItemKind::Artist:
+                    context = track.artist_list.empty() ? track.artists : track.artist_list.front().name;
+                    break;
                 case spotify::ItemKind::Liked: context = "Liked Songs"; break;
-                default: context = "Playlist"; break;
+                case spotify::ItemKind::Playlist: context = playlist_name(status.context_uri); break;
+                default: break;
             }
         }
-        if (context.empty()) context = status.device_name.empty() ? "Spotify" : status.device_name;
+        const bool from = !context.empty();
+        if (!from) context = status.device_name.empty() ? "Spotify" : status.device_name;
         // Section label in accent green, the playlist/album name in full
         // brightness. Two plain labels (no recolor markup), so names with '#'
         // like "#1 Hits" show as they are.
-        lv_label_set_text(context_label_, status.buffering ? "BUFFERING\xE2\x80\xA6" : "PLAYING FROM");
+        lv_label_set_text(context_label_, status.buffering ? "BUFFERING\xE2\x80\xA6" : from ? "PLAYING FROM" : "PLAYING ON");
         lv_label_set_text(context_name_, context.c_str());
 
         lv_label_set_text(play_icon_, status.paused || status.stopped ? view::ICON_PLAY : view::ICON_PAUSE);
@@ -406,6 +421,30 @@ protected:
     }
 
 private:
+    // A playlist's name from Your Library (once per playlist), for when
+    // Spotify doesn't say. Empty until known, or if it isn't yours.
+    std::string playlist_name(const std::string& uri) {
+        const auto known = playlist_names_.find(uri);
+        if (known != playlist_names_.end()) return known->second;
+        // Once per playlist not found, at most every 30 s.
+        const uint64_t now = spotify::monotonic_ms();
+        if (playlists_pending_ || (playlists_asked_ms_ && now - playlists_asked_ms_ < 30000)) return {};
+        playlists_pending_ = true;
+        playlists_asked_ms_ = now;
+        ctx_.engine.library_playlists(0, 200, guarded(alive_, [this, uri](const spotify::Page& page) {
+            playlists_pending_ = false;
+            if (!page.ok()) return;
+            for (const auto& item : page.items) playlist_names_[item.uri] = item.title;
+            if (!playlist_names_.count(uri)) playlist_names_[uri] = ""; // not one of yours
+            on_status();
+        }));
+        return {};
+    }
+
+    std::map<std::string, std::string> playlist_names_;
+    bool playlists_pending_{false};
+    uint64_t playlists_asked_ms_{0};
+
     void refresh_like() {
         lv_obj_set_style_text_color(like_, lv_color_hex(liked_ ? colors::kAccent : colors::kTextFaint), 0);
         lv_obj_set_style_text_opa(like_, like_known_ ? LV_OPA_COVER : LV_OPA_50, 0);

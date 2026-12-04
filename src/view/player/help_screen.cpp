@@ -19,53 +19,40 @@ struct Tip {
     const char* text;
 };
 
-constexpr Tip kTips[] = {
+// Keys that work on every screen (not while typing in Search, unless said).
+constexpr Tip kEverywhere[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
-    {"Typing", "In the search box every letter types, z f x c too. Fn + Z F X C are the arrows there: "
-               "Fn + \xE2\x97\x80 \xE2\x96\xB6 switch Songs / Albums / Artists / Playlists, Fn + \xE2\x96\xBC goes to the results. "
-               "Enter searches, Esc goes back to typing."},
-    {"Tab", "Open Search; Tab again closes it (works while typing too)."},
-    {"1", "Open Up Next; 1 again closes it."},
-    {"2", "Open Your Library; 2 again closes it."},
-    {"H", "Show / hide this help, from any screen (Fn + H while typing)."},
-    {"3 \xE2\x80\x93 9", "The playback row, left to right: 3 Add To (Liked Songs or a playlist), 4 shuffle, 5 previous, "
-                     "6 play/pause, 7 next, 8 repeat, 9 like. The small digits on Now Playing show which "
-                     "is which; they work on every screen except Search."},
-    {"4 Shuffle", "Shuffles the rest of the playlist or album playing (not a song played on its own)."},
-    {"Songs", "In every list of songs (playlists, albums, Liked Songs, search, Up Next): Enter plays it, "
-              "Space plays it next, P adds it to the queue, Del removes it (from your playlist, Liked "
-              "Songs or Up Next)."},
-    {"P", "On an album or playlist: play it. On Now Playing: play / pause."},
-    {"0 Go to", "A menu for the selected song (or the one playing): its album, each of its artists, and the "
-                "playlist you're playing it from (if any). Nothing starts playing."},
-    {"A", "Shortcut: go to the album of the selected song (or the one playing)."},
-    {"Q", "On Now Playing: open the playlist you're playing from."},
-    {"L / O", "On Now Playing: lyrics / full-screen cover (the same key closes them)."},
-    {"Space", "Play / pause (on a song in a list: play it next)."},
-    {"- / = +", "Volume down / up. On Now Playing \xE2\x96\xB2 \xE2\x96\xBC change the volume and "
-                "\xE2\x97\x80 \xE2\x96\xB6 seek."},
-    {"R", "Refresh or retry. It never deletes anything."},
-    {"Del", "In your playlist: Del, Del removes the song. In Liked Songs: Del, Del unsaves it. "
-            "In Up Next: takes a song out."},
-    {"U / I", "Screen brightness down / up. The lowest step turns the screen off; music keeps "
-              "playing and I turns it back on."},
-    {"Ctrl + H", "Hide / show the key bar at the bottom. Screens use the extra space."},
-    {"Esc", "Back. On Now Playing: Esc twice closes ZeroSpot and the music and Up Next go on; "
-            "hold Esc to stop the music, clear Up Next and exit."},
+    {"Tab / 1 / 2", "Search / Up Next / Your Library. The same key again closes it."},
+    {"3 \xE2\x80\x93 9", "The playback row: 3 Add To, 4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, "
+                     "9 like. The digits on Now Playing show which is which."},
+    {"Space", "Play / pause. On a song in a list: play it next."},
+    {"P", "Add to Up Next: a song, or a whole album or playlist (plays it if nothing is playing)."},
+    {"Del", "Twice: remove the song from your playlist, Liked Songs or Up Next."},
+    {"0 / A", "Go to menu for the selected song (or the one playing) / its album."},
+    {"- / = +", "Volume down / up."},
+    {"K", "Settings: Soloist API key, Spotify account, key bar."},
+    {"H", "This help (Fn + H while typing)."},
+    {"Esc", "Back. On Now Playing: Esc twice closes ZeroSpot and the music keeps playing; hold Esc to "
+            "pause the music and close. Up Next is always kept."},
+    {"U / I", "Screen brightness down / up. The lowest step turns the screen off; I turns it back on."},
+    {"Ctrl + H", "Hide / show the key bar at the bottom."},
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
     {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
-    {"L / O", "On Now Playing: lyrics, full-screen cover."},
-    {"Up Next", "Scroll up to see songs that already played. Enter plays a song now, Space plays it next, "
-                "P puts it at the end, Del takes it out. Up Next keeps going when ZeroSpot is closed (Esc twice)."},
-    {"K", "From Library: Spotify setup. Pick Soloist API key (scan the QR with your phone) or "
-          "Spotify account (sign out / switch). Esc goes back, K closes."},
-    {"N", "Library, Playlists: make a new playlist."},
     {"Fn + J", "PrtSc: save a screenshot."},
 };
 
+constexpr Tip kTips[] = {
+    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). Press Del 5 times quickly in Up Next to "
+                "clear it; the song playing now finishes."},
+    {"R", "Refresh or retry. It never deletes anything."},
+    {"Lyrics", "From LRCLIB, a free lyrics database: newer or rare songs may have none."},
+};
+
+
 class HelpScreen final : public Screen {
 public:
-    explicit HelpScreen(UiContext& ctx) : Screen(ctx) {}
+    HelpScreen(UiContext& ctx, std::string from_title, std::vector<KeyTip> from_keys)
+        : Screen(ctx), from_title_(std::move(from_title)), from_keys_(std::move(from_keys)) {}
 
     std::string title() const override { return "Keys & tips"; }
 
@@ -103,23 +90,38 @@ protected:
         lv_obj_set_style_pad_row(page_, 6, 0);
         lv_obj_set_scrollbar_mode(page_, LV_SCROLLBAR_MODE_ACTIVE);
         lv_obj_set_scroll_dir(page_, LV_DIR_VER);
-        for (const Tip& tip : kTips) {
+        auto heading = [&](const std::string& text) {
+            lv_obj_t* label = make_label(page_, f.small, colors::kText, text.c_str(), LV_LABEL_LONG_WRAP);
+            lv_obj_set_width(label, kWidth - 16);
+        };
+        auto line = [&](const std::string& keys, const std::string& text) {
             lv_obj_t* label = make_label(page_, f.small, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
             lv_label_set_recolor(label, true);
             lv_obj_set_width(label, kWidth - 16);
-            const std::string text = std::string("#1ed760 ") + tip.keys + "#  " + tip.text;
-            lv_label_set_text(label, text.c_str());
+            const std::string shown = "#1ed760 " + keys + "#  " + text;
+            lv_label_set_text(label, shown.c_str());
+        };
+        if (!from_keys_.empty()) {
+            heading(from_title_);
+            for (const KeyTip& tip : from_keys_) line(tip.keys, tip.text);
         }
+        heading("Everywhere");
+        for (const Tip& tip : kEverywhere) line(tip.keys, tip.text);
+        heading("Tips");
+        for (const Tip& tip : kTips) line(tip.keys, tip.text);
     }
 
 private:
+    std::string from_title_;
+    std::vector<KeyTip> from_keys_;
     lv_obj_t* page_{nullptr};
 };
 
 } // namespace
 
-std::unique_ptr<Screen> make_help_screen(UiContext& ctx) {
-    return std::make_unique<HelpScreen>(ctx);
+std::unique_ptr<Screen> make_help_screen(UiContext& ctx, const Screen* from) {
+    return std::make_unique<HelpScreen>(ctx, from ? from->title() : std::string(),
+                                        from ? from->screen_keys() : std::vector<KeyTip>{});
 }
 
 } // namespace player

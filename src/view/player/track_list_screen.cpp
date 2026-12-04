@@ -63,6 +63,15 @@ public:
                          key_hint("0", "Go to"), key_hint("R", "Refresh")});
     }
 
+    std::vector<KeyTip> screen_keys() const override {
+        return {{"Enter", "Play the song (on the one playing: pause / resume). Play / Shuffle play rows: the whole list."},
+                {"Space", "Play the song next."},
+                {"P", "Add the song to Up Next (on Play / Shuffle play: the whole list)."},
+                {"Del", "Twice: remove the song from your playlist / unsave it from Liked Songs."},
+                {"0 / 3", "Go to menu / Add To for the selected song."},
+                {"R", "Refresh."}};
+    }
+
     // Space plays the selected song next (on other rows: play / pause).
     bool captures_key(uint32_t key) const override { return key == ' ' && is_song(selected_song()); }
 
@@ -103,12 +112,20 @@ public:
             return true;
         }
         const bool song = is_song(item);
-        // Space: play next. P: add to the queue (on Play / Shuffle play: play).
+        // Space: play next. P: add to the queue (on Play / Shuffle play: the whole list).
         if (song && (key == ' ' || key == 'p' || key == 'P')) {
             queue_item(ctx_, *item, key == ' ');
             return true;
         }
-        if (is_enter_key(key) || key == 'p' || key == 'P') {
+        if ((key == 'p' || key == 'P') && (item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle)) {
+            ListItem list;
+            list.kind = kind_ == ItemKind::Liked ? ItemKind::Liked : ItemKind::Playlist;
+            list.uri = play_uri_;
+            list.title = name_;
+            queue_item(ctx_, list);
+            return true;
+        }
+        if (is_enter_key(key)) {
             activate(*item);
             return true;
         }

@@ -469,13 +469,18 @@ void Shell::run_privileged(const std::string& action, const std::string& reason,
 void Shell::open_setup_menu() {
     const auto& status = ctx_.engine.status();
     std::vector<MenuItem> items;
-    items.push_back({"Soloist API key", "Add or change it from your phone (QR code)",
-                     [this] { open_setup(false); }, 0, true});
+    if (ctx_.engine.soloist_mode()) {
+        items.push_back({"Soloist API key", "Add or change it from your phone (QR code)",
+                         [this] { open_setup(false); }, 0, true});
+    }
     items.push_back({"Spotify account",
                      status.username.empty() ? "Sign out, or switch account"
                                              : "Signed in as " + status.username + ": sign out or switch",
                      [this] { open_setup(true); }, 0, true});
-    auto menu = make_menu_screen(ctx_, "Spotify setup", std::move(items), 'k');
+    items.push_back({"Key bar", hints_hidden_ ? "Hidden: show the keys at the bottom (also Ctrl + H)"
+                                              : "Shown: hide the keys at the bottom (also Ctrl + H)",
+                     [this] { toggle_hints(); }, 0, false});
+    auto menu = make_menu_screen(ctx_, "Settings", std::move(items), 'k');
     setup_menu_ = menu.get();
     push(std::move(menu));
 }
@@ -616,6 +621,17 @@ void Shell::sync_text_entry() {
 
 void Shell::on_timer() {
     if (sudo_) sudo_->tick();
+    if (held_key_) {
+        // Held seek / volume: again every 200 ms after the first 400 ms.
+        const uint64_t now = spotify::monotonic_ms();
+        Screen* screen = overlay_active_ ? nullptr : visible_screen();
+        if (!screen || !screen->repeats_when_held(held_key_)) {
+            held_key_ = 0;
+        } else if (now - held_since_ms_ >= 400 && now - held_repeat_ms_ >= 200) {
+            held_repeat_ms_ = now;
+            screen->handle_key(held_key_);
+        }
+    }
     sync_text_entry();
     ctx_.engine.pump();
     ctx_.art.pump();
@@ -665,7 +681,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     // Fn + H: show / hide the help (Keys & tips), as the CardputerZero key spec asks.
     if (key == platform::kKeyHelp) {
         if (screen && screen->captures_key(key)) return false; // the help page closes itself
-        push(make_help_screen(ctx_));
+        push(make_help_screen(ctx_, screen));
         return true;
     }
     // Hardware media keys work everywhere, even while typing a search.
@@ -704,7 +720,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     const bool captured = screen && screen->captures_key(key);
     // H: Keys & tips, from any screen (Fn + H works while typing too).
     if ((key == 'h' || key == 'H') && !captured) {
-        push(make_help_screen(ctx_));
+        push(make_help_screen(ctx_, screen));
         return true;
     }
     // Go to (nothing starts playing): 0 the menu (album / artists / playlist),
@@ -739,9 +755,8 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         change_brightness(key == 'i' || key == 'I' ? +1 : -1);
         return true;
     }
-    // K: the "Spotify setup" menu (API key / account), from Your Library.
-    if ((key == 'k' || key == 'K') && !captured && ctx_.engine.soloist_mode() && tab_ == Tab::Library &&
-        stack_.empty()) {
+    // K: Settings (Soloist API key, Spotify account, key bar), from any screen.
+    if ((key == 'k' || key == 'K') && !captured) {
         open_setup_menu();
         return true;
     }
@@ -766,6 +781,13 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
 }
 
 bool Shell::handle_key(uint32_t key, bool long_pressed) {
+    if (!long_pressed) {
+        Screen* screen = overlay_active_ ? nullptr : visible_screen();
+        const bool repeats = screen && screen->repeats_when_held(key);
+        if (repeats && held_key_ == key) return true; // the keyboard's own repeat: the timer paces it
+        held_key_ = repeats ? key : 0;
+        held_since_ms_ = held_repeat_ms_ = spotify::monotonic_ms();
+    }
     const bool handled = route_key(key, long_pressed);
     sync_text_entry();
     return handled;
@@ -850,7 +872,7 @@ bool Shell::esc_at_top() {
     }
     exit_armed_ = true;
     exit_armed_at_ms_ = now;
-    toast_->show("Esc again: exit, music keeps playing\nHold Esc: stop music and exit", ToastTone::Warning, 1500);
+    toast_->show("Esc again: exit, music keeps playing\nHold Esc: pause the music and exit", ToastTone::Warning, 1500);
     return true;
 }
 
@@ -858,8 +880,8 @@ void Shell::stop_and_quit() {
     if (quitting_) return;
     quitting_ = true;
     exit_armed_ = false;
-    ctx_.engine.stop_all(); // and Up Next: the queue service stops too
-    toast_->show("Music stopped. Closing ZeroSpot\xE2\x80\xA6", ToastTone::Warning, 2000);
+    ctx_.engine.stop_all(); // pause; Up Next stays for next time
+    toast_->show("Music paused. Closing ZeroSpot\xE2\x80\xA6\nUp Next is kept.", ToastTone::Warning, 2000);
     // Give the pause command and the message a moment before exiting.
     lv_timer_t* timer = lv_timer_create(
         [](lv_timer_t* t) {
@@ -870,7 +892,8 @@ void Shell::stop_and_quit() {
     lv_timer_set_repeat_count(timer, 1);
 }
 
-void Shell::handle_key_release(uint32_t) {
+void Shell::handle_key_release(uint32_t key) {
+    if (key == held_key_) held_key_ = 0;
     // Esc stays armed after release: a second press within 1.5 s exits.
 }
 

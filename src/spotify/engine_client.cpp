@@ -1017,8 +1017,29 @@ void EngineClient::jump_to(const ListItem& item, DoneCallback done) {
 }
 
 void EngineClient::stop_all() {
-    if (queue_available()) queue_command("/stop", json::Value::make_object());
+    // Hold Esc: the music stops; Up Next stays for next time.
     pause();
+}
+
+void EngineClient::clear_queue(DoneCallback done) {
+    if (!queue_available()) {
+        post_result(std::move(done), false);
+        return;
+    }
+    queue_command("/clear", json::Value::make_object(), std::move(done));
+}
+
+void EngineClient::add_list_to_queue(const std::string& context_uri, const std::string& context_name,
+                                     DoneCallback done) {
+    if (!queue_available()) {
+        // Without the queue service a list can't be queued: play it.
+        play(context_uri, "", std::move(done));
+        return;
+    }
+    json::Value body = json::Value::make_object();
+    body.set("context_uri", json::Value::make_string(context_uri));
+    body.set("context_name", json::Value::make_string(context_name));
+    queue_command("/queue", body, std::move(done));
 }
 
 void EngineClient::is_liked(const std::string& track_uri, BoolCallback done) {
