@@ -26,7 +26,7 @@ constexpr Tip kEverywhere[] = {
     {"3 \xE2\x80\x93 9", "The playback row: 3 Add To, 4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, "
                      "9 like. The digits on Now Playing show which is which."},
     {"Space", "Play / pause. On a song in a list: play it next."},
-    {"P", "Add the selected song to Up Next. On a list's Play row: add the whole list."},
+    {"P", "Add to Up Next: a song, or a whole album or playlist (plays it if nothing is playing)."},
     {"Del", "Twice: remove the song from your playlist, Liked Songs or Up Next."},
     {"0 / A", "Go to menu for the selected song (or the one playing) / its album."},
     {"- / = +", "Volume down / up."},
@@ -42,8 +42,8 @@ constexpr Tip kEverywhere[] = {
 };
 
 constexpr Tip kTips[] = {
-    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). In Up Next, press Del once, then "
-                "hold Del to clear it; the song playing now finishes."},
+    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). Press Del 5 times quickly in Up Next to "
+                "clear it; the song playing now finishes."},
     {"R", "Refresh or retry. It never deletes anything."},
     {"Lyrics", "From LRCLIB, a free lyrics database: newer or rare songs may have none."},
 };

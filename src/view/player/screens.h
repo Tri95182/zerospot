@@ -61,9 +61,6 @@ void open_item(UiContext& ctx, const spotify::ListItem& item, const std::string&
 void play_item(UiContext& ctx, const spotify::ListItem& item);
 // Adds a song to Up Next: at the end of your queued songs, or (next) first.
 void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next = false);
-// Adds every song of a list (album, playlist, Liked Songs) to Up Next: P on
-// a list's Play / Shuffle play row.
-void queue_list(UiContext& ctx, const std::string& uri, const std::string& title);
 // The song keys, the same in every list of songs (Up Next included):
 // Enter play, Space play next, P add to the queue, Del remove.
 std::string song_key_hints();

@@ -40,7 +40,7 @@ public:
             return hint_bar({song_key_hints(), key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"),
                              key_hint("Esc", "Edit")});
         }
-        return hint_bar({key_hint("Enter", "Open"),
+        return hint_bar({key_hint("Enter", "Open"), key_hint("P", "Queue"),
                          key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"), key_hint("Esc", "Edit")});
     }
 
@@ -49,7 +49,7 @@ public:
                 {"Fn + \xE2\x97\x80 \xE2\x96\xB6", "While typing: Songs / Albums / Artists / Playlists."},
                 {"Fn + \xE2\x96\xBC", "While typing: go to the results (then Esc types again)."},
                 {"Enter", "Results: play the song, or open the album / artist / playlist."},
-                {"Space / P", "Results: play the song next / add it to Up Next."}};
+                {"Space / P", "Results: play the song next / add it (or the whole album or playlist) to Up Next."}};
     }
 
     // Results: Space plays the selected song next (typing: a space).
@@ -166,7 +166,7 @@ private:
             open_item(ctx_, *item);
             return true;
         }
-        // Space plays a song next; P adds it to Up Next (on a list: how to queue all of it).
+        // Space plays a song next; P adds a song, album, playlist or artist to Up Next.
         if (item && (key == 'p' || key == 'P' || (key == ' ' && is_song(item)))) {
             queue_item(ctx_, *item, key == ' ');
             return true;
@@ -276,7 +276,7 @@ public:
         return {{"Enter", "Play the song now."},
                 {"Space", "Play it next."},
                 {"P", "Move it to the end of your queued songs."},
-                {"Del", "Twice: take it out of Up Next. Del, then hold Del: clear Up Next."},
+                {"Del", "Twice: take it out of Up Next. Five times quickly: clear Up Next."},
                 {"\xE2\x96\xB2", "Scroll up for songs that already played."}};
     }
 
@@ -289,74 +289,63 @@ public:
                                                                                                             : nullptr;
     }
 
-    void handle_key_release(uint32_t key) override {
-        if (key != LV_KEY_BACKSPACE && key != LV_KEY_DEL) return;
-        if (armed_row_ >= 0) arm_released_ = true;
-        if (!second_down_) return;
-        second_down_ = false;
-        const int row = pending_remove_;
-        pending_remove_ = -1;
-        // A short second press: remove the song it was on.
-        const auto& items = list_->items();
-        if (row < 0 || row >= static_cast<int>(items.size())) return;
-        const ListItem item = items[static_cast<size_t>(row)];
-        ctx_.engine.remove_from_queue(item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
-        ctx_.shell->toast("Removed \xE2\x80\x9C" + item.title + "\xE2\x80\x9D", false, 1500);
-    }
-
-    bool handle_long_press(uint32_t key) override {
-        if ((key != LV_KEY_BACKSPACE && key != LV_KEY_DEL) || !second_down_) return false;
-        // Del, then hold Del: clear Up Next (the song playing finishes).
-        disarm();
-        ctx_.engine.clear_queue(guarded(alive_, [this](const spotify::HttpResponse& r) {
-            ctx_.shell->toast(r.ok() ? "Up Next cleared" : "Couldn't clear Up Next", !r.ok(), 1800);
-            reload();
-        }));
-        return true;
-    }
-
     bool handle_key(uint32_t key) override {
         const bool del = key == LV_KEY_BACKSPACE || key == LV_KEY_DEL;
-        if (!del) disarm();
+        if (!del) del_presses_ = 0;
         if (list_->handle_key(key)) {
-            disarm();
+            remove_armed_ = -1;
             return true;
         }
         if (key == 'r' || key == 'R') {
+            remove_armed_ = -1;
             reload();
             return true;
         }
         const ListItem* item = list_->selected_item();
         const int row = list_->selected();
-        // Del, then Del again: take the song out of Up Next (when the second
-        // press is let go). Del, then hold Del: clear Up Next.
-        if (del && item) {
-            const bool changeable = !ctx_.engine.soloist_mode() || ctx_.engine.queue_driving();
-            if (!changeable) {
+        if (del) {
+            // Del pressed 5 times quickly (each within 0.7 s of the last)
+            // clears Up Next (the song playing finishes). Presses 1 and 2
+            // still remove the selected song; 3 and 4 only warn.
+            const uint64_t now = spotify::monotonic_ms();
+            del_presses_ = now - last_del_ms_ < 700 ? del_presses_ + 1 : 1;
+            last_del_ms_ = now;
+            if (del_presses_ >= 3 && ctx_.engine.queue_driving()) {
+                if (del_presses_ < kClearPresses) {
+                    ctx_.shell->toast("Keep pressing Del to clear Up Next (" + std::to_string(del_presses_) + "/" +
+                                          std::to_string(kClearPresses) + ")",
+                                      true, 1500);
+                    return true;
+                }
+                del_presses_ = 0;
+                remove_armed_ = -1;
+                ctx_.engine.clear_queue(guarded(alive_, [this](const spotify::HttpResponse& r) {
+                    ctx_.shell->toast(r.ok() ? "Up Next cleared" : "Couldn't clear Up Next", !r.ok(), 1800);
+                    reload();
+                }));
+                return true;
+            }
+        }
+        // Backspace / Del, twice: take an upcoming song out of Up Next.
+        if (item && del) {
+            if (row == current_) {
+                ctx_.shell->toast("That's playing now");
+            } else if (row < current_) {
+                ctx_.shell->toast("Already played");
+            } else if (ctx_.engine.soloist_mode() && !ctx_.engine.queue_driving()) {
                 ctx_.shell->toast("Spotify started this queue: it can't be changed here", true, 2200);
-                return true;
-            }
-            if (armed_row_ == row && arm_released_) {
-                second_down_ = true;
-                pending_remove_ = row > current_ ? row : -1;
-                armed_row_ = -1;
-                return true;
-            }
-            armed_row_ = row;
-            arm_released_ = false;
-            second_down_ = false;
-            pending_remove_ = -1;
-            if (row > current_) {
-                ctx_.shell->toast("Del again: take \xE2\x80\x9C" + item->title +
-                                      "\xE2\x80\x9D out of Up Next.\nHold Del: clear Up Next.",
-                                  true, 3000);
+            } else if (remove_armed_ != row) {
+                remove_armed_ = row;
+                ctx_.shell->toast("Take \xE2\x80\x9C" + item->title + "\xE2\x80\x9D out of Up Next?\nPress Del again to remove it.",
+                                  true, 2500);
             } else {
-                ctx_.shell->toast(std::string(row == current_ ? "That's playing now." : "Already played.") +
-                                      "\nHold Del: clear Up Next.",
-                                  true, 3000);
+                remove_armed_ = -1;
+                ctx_.engine.remove_from_queue(*item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
+                ctx_.shell->toast("Removed \xE2\x80\x9C" + item->title + "\xE2\x80\x9D", false, 1500);
             }
             return true;
         }
+        remove_armed_ = -1;
         // Space: play this song next. P: put it at the end of Up Next. An
         // upcoming song moves; a played (or the playing) one is queued again.
         const bool play_next = key == ' ';
@@ -437,17 +426,10 @@ private:
     }
 
     int current_{-1}; // row of the song playing
-    // Del, Del removes; Del, hold Del clears Up Next.
-    int armed_row_{-1};       // row the first Del was pressed on
-    bool arm_released_{false}; // that first press was let go
-    bool second_down_{false};  // the second Del is held down now
-    int pending_remove_{-1};   // row to remove when the second Del is let go
-    void disarm() {
-        armed_row_ = -1;
-        arm_released_ = false;
-        second_down_ = false;
-        pending_remove_ = -1;
-    }
+    int remove_armed_{-1}; // row Del was pressed on once
+    static constexpr int kClearPresses = 5;
+    int del_presses_{0};   // Del presses in a row (5 clears Up Next)
+    uint64_t last_del_ms_{0};
     std::unique_ptr<ItemList> list_;
     std::string last_track_uri_;
 };
