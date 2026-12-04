@@ -5,14 +5,16 @@
   "description": "Spotify player for CardputerZero",
   "store": {
     "summary": "Spotify on your Cardputer: library, search, lyrics and full keyboard control.",
-    "description": "ZeroSpot turns the CardputerZero into a pocket Spotify player. Setup happens on your phone: scan the QR code on the screen to enter your Spotify Soloist API key, then link your Spotify Premium account at spotify.com/pair. After that, browse your playlists, albums, artists and Liked Songs, search the catalog, see what's Up Next (and what already played), read synced lyrics, add songs to playlists and control playback from the keyboard, through the built-in speaker or the 3.5 mm jack. Audio plays through Spotify Soloist, Spotify's official client; your library and search come from the bundled open-source go-librespot (GPL-3.0). Music keeps playing after you leave the app (press Esc twice), or hold Esc to stop it and exit. Press H (or Fn+H) in the app for all keys and tips. Requires Spotify Premium and Wi-Fi. Not affiliated with or endorsed by Spotify.",
+    "description": "ZeroSpot turns the CardputerZero into a pocket Spotify player. Setup happens on your phone: scan the QR codes on the screen to link your Spotify Premium account and to enter your Spotify Soloist API key. Then browse your playlists, albums, artists and Liked Songs, search the catalog, and play any song: the rest of its playlist or album follows. Manage Up Next (play next, queue, remove, shuffle, repeat), read synced lyrics, like songs and add them to your playlists, all from the keyboard, through the built-in speaker or the 3.5 mm jack. Up Next keeps playing after you close the app (press Esc twice); hold Esc to pause and close. Press H on any screen for its keys, K for settings. Audio plays through Spotify Soloist, Spotify's official client; your library and search come from the bundled open-source go-librespot (GPL-3.0). Requires Spotify Premium, a Soloist API key (from developer.spotify.com) and Wi-Fi. Not affiliated with or endorsed by Spotify.",
     "categories": [
       "Media"
     ],
     "screenshots": [
       "screenshot/now_playing.png",
+      "screenshot/up_next.png",
       "screenshot/library.png",
       "screenshot/search.png",
+      "screenshot/lyrics.png",
       "screenshot/pairing.png"
     ],
     "icon": "assets/images/zerospot_256.png",

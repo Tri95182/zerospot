@@ -195,7 +195,10 @@ int main(int argc, char** argv) {
     engine.start();
     spotify::ArtCache art(out_dir + "/art");
     player::UiContext context{engine, art, assets, view_model, player::Fonts::load(assets)};
-    context.album_art = false;
+    // Covers only with ZEROSPOT_HEADLESS_ART=1 (store screenshots: the art
+    // cache under --out is seeded, nothing is downloaded).
+    context.album_art = std::getenv("ZEROSPOT_HEADLESS_ART") != nullptr;
+    if (context.album_art) art.start();
     context.setup_port = setup_port;
     // Fake backlight for U / I.
     std::filesystem::create_directories(out_dir + "/backlight");
@@ -617,6 +620,52 @@ int main(int argc, char** argv) {
         run_for(1500);
         shot("p_on_playlist_opens");
         std::printf("Go to > Playlist: %s\n", shell.title_text().c_str());
+    } else if (scenario == "store") {
+        // Store screenshots (tools/make_store_screens.sh): run with
+        // ZEROSPOT_MOCK_COVERS=1 and the art cache seeded with covers.
+        run_for(2500);
+        shot("store_pairing"); // first run: sign in from the phone
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(2000);
+        shell.switch_tab(player::Tab::Library);
+        run_for(1500);
+        shot("store_library");
+        press(LV_KEY_DOWN); press(LV_KEY_DOWN); press(LV_KEY_DOWN); // Road Trip
+        press(LV_KEY_ENTER);
+        run_for(2000);
+        for (int i = 0; i < 6; ++i) press(LV_KEY_DOWN);
+        press(LV_KEY_ENTER); // play from this song: the rest of the list follows
+        run_for(3000);
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(2500);
+        press(LV_KEY_RIGHT); press(LV_KEY_RIGHT); press(LV_KEY_RIGHT); press(LV_KEY_RIGHT); // into the song
+        run_for(1500);
+        shot("store_now_playing");
+        press('1');
+        run_for(1500);
+        press(LV_KEY_DOWN);
+        run_for(300);
+        shot("store_up_next");
+        press('1');
+        run_for(300);
+        press('l');
+        run_for(2500);
+        shot("store_lyrics");
+        press('l');
+        run_for(300);
+        press(LV_KEY_NEXT); // Tab: Search
+        run_for(300);
+        for (const char c : std::string("night")) press(static_cast<uint32_t>(c));
+        press(LV_KEY_ENTER);
+        run_for(2500);
+        shot("store_search");
+        press(LV_KEY_NEXT);
+        run_for(300);
+        press('3'); // Add To
+        run_for(1500);
+        shot("store_add_to");
     } else if (scenario == "fixes") {
         // Fixes A-H of the December review.
         // A: Soloist's last sign-in failure shows on the Connect screen.

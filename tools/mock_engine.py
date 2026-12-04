@@ -20,6 +20,7 @@ With --soloist-port N it also runs a mock Spotify Soloist WebSocket API
 """
 import argparse
 import json
+import os
 import random
 import threading
 import time
@@ -48,11 +49,11 @@ def make_track(i, album_name=None, album_uri=None):
     return {
         "uri": "spotify:track:" + fake_id("t%d" % i),
         "name": name,
-        "artist_names": [artist] + ([random.choice(ARTISTS)] if i % 4 == 0 else []),
+        "artist_names": [artist] + ([a for a in [random.choice(ARTISTS)] if a != artist] if i % 4 == 0 else []),
         "artist_uris": ["spotify:artist:" + fake_id(artist)],
         "album_name": album,
         "album_uri": album_uri or "spotify:album:" + fake_id(album),
-        "album_cover_url": None,
+        "album_cover_url": mock_cover(album),
         "position": 0,
         "duration": 150000 + (i * 7919) % 120000,
         "release_date": "2024-05-01",
@@ -532,6 +533,14 @@ def find_track(uri):
     return None
 
 
+def mock_cover(album):
+    """ZEROSPOT_MOCK_COVERS=1: one of 8 made-up cover URLs per album (store
+    screenshots seed the art cache with pictures for them)."""
+    if not os.environ.get("ZEROSPOT_MOCK_COVERS"):
+        return None
+    return "https://i.scdn.co/image/zsmock%d" % (sum(album.encode()) % 8)
+
+
 def entity(t, kind="track"):
     if not t:
         return {"uri": "", "entity_type": "unknown", "decorations": {}}
@@ -546,7 +555,8 @@ def entity(t, kind="track"):
                                  "decorations": {"identity": {"name": a}}}} for a in t["artist_names"]],
         "parent": {"entity": {"entity_type": "album",
                               "decorations": {"identity": {"name": t["album_name"]}}}},
-        "visual_identity": {"cover": []},
+        "visual_identity": {"cover": [{"url": t["album_cover_url"], "size": "default"}]
+                            if t.get("album_cover_url") else []},
         "playback": {"duration_ms": t["duration"]}}}
 
 

@@ -374,7 +374,9 @@ layout and its release contract, and is published with the `czdev` CLI from
    code, summary of 80 characters or less, no placeholders) plus the store's
    preflight (a `.desktop` file, no systemd service running as root, arm64,
    maintainer set). Run it locally the same way.
-2. Download the `.deb` from the `latest` release (or the run's artifacts).
+2. Download the `.deb` from the `latest` release and give it its versioned
+   name (the release asset is `zerospot_arm64.deb`; the store wants
+   `ZeroSpot_<version>_<revision>_arm64.deb`, as the release notes name it).
 3. From this directory, with AppBuilder checked out next to it:
 
    ```bash
@@ -383,14 +385,27 @@ layout and its release contract, and is published with the `czdev` CLI from
    ../AppBuilder/czdev publish --meta-only       # store text / screenshots only
    ```
 
-   The first release needs a short video of ZeroSpot running on a Cardputer,
-   posted on the publish pull request. Bump `project(... VERSION ...)` and
-   `version` in `app-builder.json` together for every store update.
+   The first release is not merged automatically: post a short video of
+   ZeroSpot running on a real Cardputer in the publish pull request's
+   comments. Later versions merge once validation passes. Bump
+   `project(... VERSION ...)` and `version` in `app-builder.json` together for
+   every store update.
 
-Store listing: `app-builder.json` (`store` section; share code `ZSPO`),
-screenshots in `screenshot/` and the 256 px icon
-`assets/images/zerospot_256.png` (both made by `tools/make_store_assets.py`
-from the headless harness).
+Store listing: `app-builder.json` (`store` section; share code `ZSPO`), six
+320x170 screenshots in `screenshot/` (Now Playing, Up Next, Your Library,
+Search, Lyrics, first-run pairing) and the 256 px icon
+`assets/images/zerospot_256.png`. `tools/make_store_screens.sh` renders the
+screenshots from the headless harness (`--scenario store`, with made-up album
+covers and lyrics) and redraws the icon.
+
+**Before publishing, check:**
+
+- [ ] `tools/validate_app_builder.py --deb ZeroSpot_<version>_..._arm64.deb` passes
+- [ ] the store title "ZeroSpot" and share code `ZSPO` aren't taken (names are first come, first served)
+- [ ] a video of ZeroSpot on a Cardputer: first-run setup, playing a playlist, Up Next
+- [ ] the bundled go-librespot is GPL-3.0: its licence ships in
+      `/usr/share/doc/zerospot/`, and its source is the pinned commit in
+      `tools/build-engine.sh` plus `packaging/engine-patches/` in this repo
 
 ## Project layout (additions to the template)
 
