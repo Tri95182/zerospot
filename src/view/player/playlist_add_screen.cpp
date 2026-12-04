@@ -5,8 +5,8 @@
  */
 
 // "Add To" (3 anywhere but Search): the song (selected, or playing now)
-// goes into Liked Songs, one of the user's own playlists, or a new one
-// named here.
+// goes into Liked Songs (first), a new playlist named here, or one of the
+// user's own playlists.
 
 #include "engine_client.h"
 #include "item_list.h"
@@ -126,11 +126,6 @@ private:
     void load() {
         ctx_.engine.library_playlists(0, 500, guarded(alive_, [this](const spotify::Page& page) {
             std::vector<ListItem> items;
-            ListItem create;
-            create.kind = ItemKind::NewPlaylist;
-            create.title = "New playlist";
-            create.subtitle = "Create one with this song";
-            items.push_back(create);
             if (spotify::kind_from_uri(track_.uri) == ItemKind::Track) {
                 ListItem liked;
                 liked.kind = ItemKind::Liked;
@@ -139,6 +134,11 @@ private:
                 liked.subtitle = "Your favourites";
                 items.push_back(liked);
             }
+            ListItem create;
+            create.kind = ItemKind::NewPlaylist;
+            create.title = "New playlist";
+            create.subtitle = "Create one with this song";
+            items.push_back(create);
             for (const auto& item : page.items) {
                 if (item.kind == ItemKind::Playlist && item.editable) items.push_back(item);
             }

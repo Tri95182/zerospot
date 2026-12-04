@@ -355,18 +355,16 @@ int main(int argc, char** argv) {
         shot("lyrics_seek_forward");
         press('l'); // L closes Lyrics again
         run_for(300);
-        // 3: Add To (Liked Songs first, then again -> "Already in Liked Songs").
+        // 3: Add To (Liked Songs on top; then again -> "Already in Liked Songs").
         press('3');
         run_for(1200);
         shot("playlist_add_list");
-        press(LV_KEY_DOWN);
-        press(LV_KEY_ENTER);
+        press(LV_KEY_ENTER); // Liked Songs, on top
         run_for(900);
         shot("playlist_added_toast");
         press('3');
         run_for(1200);
-        press(LV_KEY_DOWN);
-        press(LV_KEY_ENTER);
+        press(LV_KEY_ENTER); // Liked Songs again
         run_for(900);
         shot("playlist_already_in");
         press(LV_KEY_ENTER); // Enter again removes it
@@ -374,8 +372,8 @@ int main(int argc, char** argv) {
         shot("playlist_removed_toast");
         press('3');
         run_for(1200);
-        // New playlist with a name.
-        press(LV_KEY_UP);
+        // New playlist with a name (second row).
+        press(LV_KEY_DOWN);
         press(LV_KEY_ENTER);
         for (const char c : std::string("Road Mix")) press(static_cast<uint32_t>(c));
         run_for(300);
