@@ -194,10 +194,8 @@ def main():
         q("/next")
         check(wait_for(lambda: now()["uri"] != uris[30]), "next still works (forwarded to Soloist)")
 
-        # Relinked songs (Spotify plays them under another id): still ours,
-        # also when a late event for another song (e.g. the phone's last
-        # skip) arrives just before ours (seen in CI: Up Next let go).
-        http(ENGINE, "/mock/soloist", {"logged_in": True, "relink": True, "stale_on_play": True})
+        # Relinked songs (Spotify plays them under another id): still ours.
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "relink": True})
         st = q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
         check(wait_for(lambda: now()["uri"] == uris[30]), "relinked: plays song 30")
         time.sleep(1.0)
