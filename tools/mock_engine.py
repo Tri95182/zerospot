@@ -422,6 +422,9 @@ class Handler(BaseHTTPRequestHandler):
                     SOLOIST.logged_in = bool(b.get("logged_in", True))
                     SOLOIST.hide_context = bool(b.get("hide_context", False))
                     SOLOIST.relink = bool(b.get("relink", False))
+                    # tests: before the next play, a late "track changed"
+                    # for another song (e.g. the phone's last skip).
+                    SOLOIST.stale_on_play = bool(b.get("stale_on_play", False))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -661,6 +664,10 @@ class Soloist:
                     self.position = 0
                 if not self.order:
                     return reply({"type": "error", "message": "nothing to play"})
+                if getattr(self, "stale_on_play", False):
+                    self.stale_on_play = False
+                    self.broadcast({"type": "track_changed", "item": entity(make_track(99))})
+                    time.sleep(0.3)  # arrives on its own, before ours
                 self.status, self.started = "playing", time.time()
                 reply({"type": "command_result", "command": cmd})
                 return self.broadcast(self.snapshot(), self.queue_event())
