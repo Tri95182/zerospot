@@ -1,0 +1,153 @@
+diff --git a/daemon/api_server.go b/daemon/api_server.go
+index e6f11b0..5929c5e 100644
+--- a/daemon/api_server.go
++++ b/daemon/api_server.go
+@@ -1075,6 +1075,7 @@ func (s *ConcreteApiServer) GetEvents(w http.ResponseWriter, r *http.Request) {
+ 
+ func (s *ConcreteApiServer) serve() {
+ 	m := http.NewServeMux()
++	m.HandleFunc("GET /context/autoplay", s.GetContextAutoplay) // ZeroSpot
+ 	handler := HandlerFromMux(s, m)
+ 
+ 	c := cors.New(cors.Options{
+diff --git a/daemon/player.go b/daemon/player.go
+index e68c137..d8b0d8a 100644
+--- a/daemon/player.go
++++ b/daemon/player.go
+@@ -722,6 +722,8 @@ func (p *AppPlayer) handleApiRequest(req ApiRequest) (any, error) {
+ 		return resp, nil
+ 	case ApiRequestTypeGetQueue:
+ 		return p.apiQueue(), nil
++	case ApiRequestTypeContextAutoplay: // ZeroSpot
++		return p.contextAutoplay(req)
+ 	case ApiRequestTypeContextTracks:
+ 		if p.meta == nil {
+ 			return nil, ErrNotFound
+diff --git a/daemon/zerospot_autoplay.go b/daemon/zerospot_autoplay.go
+new file mode 100644
+index 0000000..9ecb780
+--- /dev/null
++++ b/daemon/zerospot_autoplay.go
+@@ -0,0 +1,84 @@
++// ZeroSpot: GET /context/autoplay, Spotify's autoplay station for a context.
++//
++// go-librespot starts autoplay inside its own player once a context runs
++// out. ZeroSpot plays through another client, so it asks for the station
++// itself: this resolves it (the same request as startAutoplay) and returns
++// its URI, whose tracks /context/tracks then lists.
++
++package daemon
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"net/url"
++	"strings"
++
++	playerpb "github.com/devgianlu/go-librespot/proto/spotify/player"
++	"google.golang.org/protobuf/proto"
++)
++
++const ApiRequestTypeContextAutoplay ApiRequestType = "context_autoplay"
++
++type ApiRequestDataContextAutoplay struct {
++	ContextUri      string
++	RecentTrackUris []string
++}
++
++type ApiContextAutoplay struct {
++	Uri string `json:"uri"`
++}
++
++// parseContextAutoplayQuery reads ?context_uri=<any spotify: context, Liked
++// Songs included>&recent=<track
++// uris, comma separated, oldest first, at most maxAutoplaySeedTracks>.
++func parseContextAutoplayQuery(q url.Values) (ApiRequestDataContextAutoplay, bool) {
++	data := ApiRequestDataContextAutoplay{ContextUri: strings.TrimSpace(q.Get("context_uri"))}
++	if !strings.HasPrefix(data.ContextUri, "spotify:") || len(data.ContextUri) > 256 {
++		return data, false
++	}
++	for _, uri := range strings.Split(q.Get("recent"), ",") {
++		uri = strings.TrimSpace(uri)
++		if uri == "" {
++			continue
++		}
++		if !strings.HasPrefix(uri, "spotify:track:") || len(uri) > 64 {
++			return data, false
++		}
++		data.RecentTrackUris = append(data.RecentTrackUris, uri)
++	}
++	n := len(data.RecentTrackUris)
++	return data, n > 0 && n <= maxAutoplaySeedTracks
++}
++
++func (s *ConcreteApiServer) GetContextAutoplay(w http.ResponseWriter, r *http.Request) {
++	data, ok := parseContextAutoplayQuery(r.URL.Query())
++	if !ok {
++		w.WriteHeader(http.StatusBadRequest)
++		return
++	}
++	s.handleRequest(ApiRequest{Type: ApiRequestTypeContextAutoplay, Data: data}, w)
++}
++
++// contextAutoplay resolves the station without touching player state.
++func (p *AppPlayer) contextAutoplay(req ApiRequest) (any, error) {
++	data := req.Data.(ApiRequestDataContextAutoplay)
++	reply := apiReply(req)
++	spc := p.sess.Spclient()
++	p.goDetached(libraryRequestTimeout, func(ctx context.Context) {
++		spotCtx, err := spc.ContextResolveAutoplay(ctx, &playerpb.AutoplayContextRequest{
++			ContextUri:     proto.String(data.ContextUri),
++			RecentTrackUri: data.RecentTrackUris,
++		})
++		if err != nil {
++			reply.done(nil, fmt.Errorf("failed resolving autoplay station for %s: %w", data.ContextUri, err))
++			return
++		}
++		if spotCtx == nil || !strings.HasPrefix(spotCtx.Uri, "spotify:station:") {
++			reply.done(nil, fmt.Errorf("%w for %s", ErrNotFound, data.ContextUri))
++			return
++		}
++		reply.done(&ApiContextAutoplay{Uri: spotCtx.Uri}, nil)
++	})
++	return nil, errReplyDeferred
++}
+diff --git a/daemon/zerospot_autoplay_test.go b/daemon/zerospot_autoplay_test.go
+new file mode 100644
+index 0000000..25215bd
+--- /dev/null
++++ b/daemon/zerospot_autoplay_test.go
+@@ -0,0 +1,32 @@
++package daemon
++
++import (
++	"net/url"
++	"strings"
++	"testing"
++)
++
++func TestParseContextAutoplayQuery(t *testing.T) {
++	track := "spotify:track:4cOdK2wGLETKBW3PvgPWqT"
++	ok := url.Values{"context_uri": {"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"}, "recent": {track + "," + track}}
++	if _, valid := parseContextAutoplayQuery(url.Values{"context_uri": {"spotify:user:me:collection"}, "recent": {track}}); !valid {
++		t.Errorf("Liked Songs refused")
++	}
++	data, valid := parseContextAutoplayQuery(ok)
++	if !valid || len(data.RecentTrackUris) != 2 || data.ContextUri != "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M" {
++		t.Fatalf("valid query refused: %+v %v", data, valid)
++	}
++
++	tooMany := strings.TrimSuffix(strings.Repeat(track+",", maxAutoplaySeedTracks+1), ",")
++	for name, q := range map[string]url.Values{
++		"no context":     {"recent": {track}},
++		"bad context":    {"context_uri": {"nope"}, "recent": {track}},
++		"no recent":      {"context_uri": {"spotify:album:4aawyAB9vmqN3uQ7FjRGTy"}},
++		"not a track":    {"context_uri": {"spotify:album:4aawyAB9vmqN3uQ7FjRGTy"}, "recent": {"spotify:album:x"}},
++		"too many seeds": {"context_uri": {"spotify:album:4aawyAB9vmqN3uQ7FjRGTy"}, "recent": {tooMany}},
++	} {
++		if _, valid := parseContextAutoplayQuery(q); valid {
++			t.Errorf("%s: accepted", name)
++		}
++	}
++}
