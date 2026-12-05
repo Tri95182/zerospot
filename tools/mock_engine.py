@@ -662,6 +662,9 @@ class Soloist:
                     if ":track:" in uri:
                         t = find_track(uri) or make_track(77)
                         self.order, self.index, self.context_uri, self.context_name = [t], 0, "", ""
+                        if getattr(self, "autoplay", False):
+                            # Spotify's autoplay: songs follow a single song.
+                            self.order += [make_track(300 + i) for i in range(5)]
                     else:
                         tracks = context_for(uri)
                         if self.shuffle:

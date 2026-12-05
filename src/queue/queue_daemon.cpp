@@ -151,6 +151,7 @@ private:
     void on_soloist();
     void on_track_changed(const std::string& uri, const std::string& title);
     void hand_over(const std::string& uri);
+    void skip_past_end();
     void play_current();
     void maybe_preload();
     // Soloist plays Up Next's current song (same id, or same name: relinked).
@@ -190,6 +191,7 @@ private:
     int fetch_attempts_{0};
     bool fetching_{false};
     bool loading_{false};
+    bool next_after_load_{false}; // next pressed while the list was loading
 
     // Soloist bookkeeping
     std::string last_item_uri_;
@@ -255,6 +257,12 @@ void QueueService::on_fetch(const FetchResult& result) {
     if (started) {
         mode_ = Mode::Ours;
         play_current();
+    }
+    if (next_after_load_) {
+        // Next was pressed while the list loaded: do it now.
+        next_after_load_ = false;
+        if (core_.advance(false)) play_current();
+        else skip_past_end();
     }
     // Song names still resolving: refresh a few times.
     const bool placeholders =
@@ -417,8 +425,9 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
     hand_over(uri);
 }
 
-void QueueService::hand_over(const std::string& uri) {
+void QueueService::hand_over(const std::string& uri_in) {
     // The phone (or Spotify) started something else: follow it.
+    const std::string uri = uri_in; // may be foreign_uri_ itself, cleared next
     foreign_uri_.clear();
     const auto next = core_.peek_next(true);
     log_line("Soloist plays " + uri + ", not ours (current " +
@@ -426,6 +435,20 @@ void QueueService::hand_over(const std::string& uri) {
              (next ? next->item.uri : std::string("-")) + "): handing over");
     mode_ = Mode::External;
     added_.clear();
+    ++version_;
+}
+
+// Next on the last song of Up Next: let Soloist go on, as when the song ends
+// by itself. With Spotify's autoplay it plays the next song (Up Next then
+// shows Soloist's list); with nothing after it, it stops. Soloist's own list
+// decides (our copy of it may not be up to date).
+void QueueService::skip_past_end() {
+    log_line("end of Up Next: skipping on in Soloist (autoplay, if any)");
+    mode_ = Mode::External;
+    added_.clear();
+    requested_.clear();
+    foreign_uri_.clear();
+    soloist_.skip_next();
     ++version_;
 }
 
@@ -567,6 +590,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             const bool shuffle = body["shuffle"].is_bool() ? body["shuffle"].boolean() : core_.shuffle();
             core_.begin_context(context, body["context_name"].str(), start, body["start_index"].i32(-1), shuffle);
             loading_ = true;
+            next_after_load_ = false;
             fetch_attempts_ = 0;
             fetch_due_ms_ = 0;
             start_fetch();
@@ -580,10 +604,14 @@ std::string QueueService::handle(const std::string& method, const std::string& p
     } else if (path == "/next") {
         if (external) {
             soloist_.skip_next();
+        } else if (loading_) {
+            // The list is still loading, so the next song isn't known yet:
+            // skip as soon as it is (see on_fetch).
+            next_after_load_ = true;
         } else if (core_.advance(false)) {
             play_current();
         } else {
-            soloist_.pause();
+            skip_past_end();
         }
     } else if (path == "/prev") {
         if (external) {
@@ -601,6 +629,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             // Nothing playing: just play it.
             core_.begin_context(context, body["context_name"].str(), std::nullopt, -1, core_.shuffle());
             loading_ = true;
+            next_after_load_ = false;
             fetch_attempts_ = 0;
             fetch_due_ms_ = 0;
             mode_ = Mode::Ours;

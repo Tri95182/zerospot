@@ -186,6 +186,31 @@ def main():
         check(wait_for(lambda: not q("/state").get("current")), "end of the list: nothing current (%s, Soloist %s)"
               % (q("/state").get("mode"), now()))
 
+        # Next right after starting an album, while its list still loads:
+        # the next song once the list is there (not the album's first song).
+        q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                    "start": {"uri": atracks[-2], "title": "second to last"}, "start_index": len(atracks) - 2})
+        loading_then = q("/state").get("loading")
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == atracks[-1]),
+              "next while the list loads (loading=%s): the next song (%s)" % (loading_then, now()["uri"]))
+        time.sleep(1.5)
+        check(now()["uri"] == atracks[-1], "...and it stays there")
+
+        # Skip forward on the last song: on into Spotify's autoplay (Soloist's
+        # own list), as when the song ends by itself; Up Next hands over.
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "autoplay": True})
+        st = q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                         "start": {"uri": atracks[-1], "title": "last"}, "start_index": len(atracks) - 1})
+        check(wait_for(lambda: now()["uri"] == atracks[-1]), "last album song plays (autoplay on)")
+        check(wait_for(lambda: len(now()["upcoming"]) > 0), "Soloist lists autoplay songs after it")
+        autoplay_first = now()["upcoming"][0]
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == autoplay_first and now()["status"] == "playing"),
+              "next on the last song: autoplay plays (%s)" % now())
+        check(wait_for(lambda: q("/state")["mode"] == "external"), "...and Up Next hands over to Spotify")
+        http(ENGINE, "/mock/soloist", {"logged_in": True})
+
         # The phone plays something else: the service hands over.
         q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
         wait_for(lambda: now()["uri"] == uris[30])
