@@ -150,6 +150,7 @@ private:
     void on_fetch(const FetchResult& result);
     void on_soloist();
     void on_track_changed(const std::string& uri, const std::string& title);
+    void hand_over(const std::string& uri);
     void play_current();
     void maybe_preload();
     // Soloist plays Up Next's current song (same id, or same name: relinked).
@@ -200,6 +201,14 @@ private:
     };
     std::vector<Requested> requested_;
     std::string skipping_uri_;   // a stale preload we skip through on the way
+    // A song we didn't ask for that started while our own request was still
+    // on its way: often a late event from before it (e.g. the phone's last
+    // skip), followed at once by ours. Decided within kForeignWaitMs: ours
+    // started -> ignored; otherwise, if Soloist still plays it, the phone
+    // took over.
+    static constexpr uint64_t kForeignWaitMs = 1500;
+    std::string foreign_uri_;
+    uint64_t foreign_at_ms_{0};
     struct Added {
         std::string uri;
         uint64_t at_ms;
@@ -349,6 +358,7 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
         // A song we asked for (maybe an earlier request arriving late).
         requested_.erase(requested_.begin(), asked.base());
         skipping_uri_.clear();
+        foreign_uri_.clear();
         if (mode_ != Mode::Ours && core_.has_current() && core_.current().item.uri == uri) mode_ = Mode::Ours;
         return;
     }
@@ -362,6 +372,7 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
     if (!requested_.empty() && core_.has_current() && same_song(core_.current())) {
         requested_.clear();
         skipping_uri_.clear();
+        foreign_uri_.clear();
         return;
     }
 
@@ -394,7 +405,22 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
         ++version_;
         return;
     }
+    // Our request is still on its way (Soloist was on another song until
+    // now): wait for it (see foreign_uri_). If Soloist was already playing
+    // the song we asked for (asked again: no change event), it is settled.
+    if (!requested_.empty() && last_item_uri_ != requested_.back().uri) {
+        foreign_uri_ = uri;
+        foreign_at_ms_ = now_ms();
+        return;
+    }
+    requested_.clear();
+    hand_over(uri);
+}
+
+void QueueService::hand_over(const std::string& uri) {
     // The phone (or Spotify) started something else: follow it.
+    foreign_uri_.clear();
+    const auto next = core_.peek_next(true);
     log_line("Soloist plays " + uri + ", not ours (current " +
              (core_.has_current() ? core_.current().item.uri : std::string("-")) + ", next " +
              (next ? next->item.uri : std::string("-")) + "): handing over");
@@ -455,6 +481,16 @@ void QueueService::tick() {
     requested_.erase(std::remove_if(requested_.begin(), requested_.end(),
                                     [&](const Requested& r) { return now - r.at_ms > 8000; }),
                      requested_.end());
+    if (!foreign_uri_.empty() && (requested_.empty() || now - foreign_at_ms_ > kForeignWaitMs)) {
+        // Our song didn't follow. Still the song that came instead?
+        const SoloistState& st = soloist_.state();
+        if (mode_ == Mode::Ours && st.has_item && st.item.uri == foreign_uri_) {
+            requested_.clear();
+            hand_over(foreign_uri_);
+        } else {
+            foreign_uri_.clear();
+        }
+    }
 
     const SoloistState& s = soloist_.state();
     if (mode_ == Mode::Ours && soloist_on_current() &&
