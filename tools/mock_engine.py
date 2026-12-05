@@ -270,6 +270,20 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/library/artists":
                 items = [{"uri": "spotify:artist:" + fake_id(a), "name": a, "image_url": None} for a in ARTISTS]
                 return self.send_json(200, self.page(items, q))
+            if p == "/context/autoplay":  # ZeroSpot engine patch 0002
+                ctx, recent = q.get("context_uri", [""])[0], q.get("recent", [""])[0]
+                seeds = [u for u in recent.split(",") if u]
+                if not ctx.startswith("spotify:") or not seeds or len(seeds) > 50 or \
+                        any(not u.startswith("spotify:track:") for u in seeds):
+                    return self.send_json(400)
+                ST.autoplay_requests = getattr(ST, "autoplay_requests", 0) + 1
+                ST.autoplay_last = {"context_uri": ctx, "recent": seeds}
+                if getattr(ST, "autoplay_disabled", False):
+                    return self.send_json(404)
+                return self.send_json(200, {"uri": "spotify:station:" + ctx.split("spotify:", 1)[1]})
+            if p == "/mock/autoplay":  # tests: how often autoplay was asked for
+                return self.send_json(200, {"requests": getattr(ST, "autoplay_requests", 0),
+                                            "last": getattr(ST, "autoplay_last", None)})
             if p == "/context/tracks":
                 uri = q.get("uri", [""])[0]
                 if not uri:
@@ -416,6 +430,9 @@ class Handler(BaseHTTPRequestHandler):
                     SOLOIST.index = min(len(SOLOIST.order) - 1, SOLOIST.index + 1)
                     SOLOIST.position, SOLOIST.started = 0, time.time()
                     SOLOIST.broadcast({"type": "track_changed", "item": entity(SOLOIST.cur())}, SOLOIST.queue_event())
+                return self.send_json(200, {})
+            if p == "/mock/autoplay":  # tests: {"enabled": false} -> no station
+                ST.autoplay_disabled = not b.get("enabled", True)
                 return self.send_json(200, {})
             if p == "/mock/soloist":
                 with SOLOIST.lock:

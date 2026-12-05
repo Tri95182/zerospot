@@ -56,6 +56,7 @@ json::Value entry_to_json(const QueueEntry& entry) {
     json::Value v = json::Value::make_object();
     v.set("id", json::Value::make_string(entry.id));
     v.set("queued", json::Value::make_bool(entry.queued));
+    if (entry.autoplay) v.set("autoplay", json::Value::make_bool(true));
     v.set("item", item_to_json(entry.item));
     return v;
 }
@@ -64,6 +65,7 @@ QueueEntry entry_from_json(const json::Value& v) {
     QueueEntry entry;
     entry.id = v["id"].str();
     entry.queued = v["queued"].boolean();
+    entry.autoplay = v["autoplay"].boolean();
     entry.item = item_from_json(v["item"]);
     return entry;
 }

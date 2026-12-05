@@ -82,6 +82,10 @@ missing key fails instead of waiting for a password prompt.
   (`ENGINE_COMMIT`); if you change the pin, verify the API endpoints the
   client uses still exist (`api-spec.yml` in that repo).
 - Spotify's terms: no feature that saves decrypted audio or bypasses Premium.
+- Engine patches (`packaging/engine-patches/`): 0001 hides the engine from
+  Connect, 0002 adds `GET /context/autoplay` (station for Up Next's autoplay,
+  test in ci86+; its Go test runs in `tools/build-engine.sh`). Go can't build
+  here (no module downloads): CI compiles it.
 - Store contract (CardputerZero Template/AppBuilder): no systemd service may run
   as root; `tools/validate_app_builder.py --deb dist/*.deb` (also in CI) must pass.
   Bump `project(VERSION)` and `app-builder.json` `version` together.

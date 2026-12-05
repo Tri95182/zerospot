@@ -177,6 +177,10 @@ def main():
         st = q("/play", {"context_uri": "spotify:collection:tracks", "context_name": "Liked Songs"})
         check(wait_for(lambda: q("/state")["upcoming_total"] > 20), "Liked Songs: %d songs up next" % q("/state")["upcoming_total"])
 
+        # Without ZeroSpot's autoplay (the library engine gives no station):
+        # the end of the list stops / goes on in Soloist, as below.
+        http(ENGINE, "/mock/autoplay", {"enabled": False})
+
         # End of the list: stops.
         st = q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
                          "start": {"uri": atracks[-1], "title": "last"}, "start_index": len(atracks) - 1})
@@ -210,6 +214,42 @@ def main():
               "next on the last song: autoplay plays (%s)" % now())
         check(wait_for(lambda: q("/state")["mode"] == "external"), "...and Up Next hands over to Spotify")
         http(ENGINE, "/mock/soloist", {"logged_in": True})
+
+        # ZeroSpot's autoplay (engine patch 0002): near the end of the list Up
+        # Next asks the library engine for Spotify's station and plays its
+        # songs after the list, still as Up Next's own songs.
+        http(ENGINE, "/mock/autoplay", {"enabled": True})
+        asked_before = http(ENGINE, "/mock/autoplay")[1]["requests"]
+        q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                    "start": {"uri": atracks[-2], "title": "second to last"}, "start_index": len(atracks) - 2})
+        check(wait_for(lambda: any(e.get("autoplay") for e in q("/state")["upcoming"]), 10),
+              "autoplay songs follow the list in Up Next")
+        info = http(ENGINE, "/mock/autoplay")[1]
+        check(info["requests"] == asked_before + 1, "asked the engine once (%d)" % (info["requests"] - asked_before))
+        check(info["last"]["context_uri"] == albums[0]["uri"] and atracks[-2] in info["last"]["recent"],
+              "seeded with the album and the songs played")
+        st = q("/state")
+        check(st["upcoming"][0]["item"]["uri"] == atracks[-1] and not st["upcoming"][0].get("autoplay"),
+              "the list's last song comes first")
+        autoplay_songs = [e for e in st["upcoming"] if e.get("autoplay")]
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == atracks[-1]), "next: the last list song")
+        check(wait_for(lambda: now()["queue"] == [autoplay_songs[0]["item"]["uri"]]),
+              "the first autoplay song preloaded into Soloist (%s)" % now()["queue"])
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: now()["uri"] == autoplay_songs[0]["item"]["uri"]), "after the list: autoplay plays")
+        st = q("/state")
+        check(st["mode"] == "zerospot" and st["current"].get("autoplay"), "...as Up Next's own (no hand-over)")
+        target = [e for e in st["upcoming"] if e.get("autoplay")][3]
+        q("/jump", {"id": target["id"]})
+        check(wait_for(lambda: now()["uri"] == target["item"]["uri"]), "Enter on an autoplay song plays it")
+        gone = [e for e in q("/state")["upcoming"] if e.get("autoplay")][0]
+        q("/remove", {"id": gone["id"]})
+        check(all(e["id"] != gone["id"] for e in q("/state")["upcoming"]), "Del takes an autoplay song out")
+        # Repeat on: no autoplay.
+        q("/repeat", {"mode": "context"})
+        check(not any(e.get("autoplay") for e in q("/state")["upcoming"]), "repeat on: no autoplay songs listed")
+        q("/repeat", {"mode": "off"})
 
         # The phone plays something else: the service hands over.
         q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})

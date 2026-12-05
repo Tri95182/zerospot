@@ -1049,6 +1049,27 @@ int main(int argc, char** argv) {
         run_for(3000);
         shot("after_enter");
         std::printf("after enter: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
+    } else if (scenario == "zs_autoplay") {
+        // ZeroSpot's autoplay: play one song from Search; Up Next asks the
+        // library engine for Spotify's station and lists its songs after it.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        press(LV_KEY_NEXT); // Tab: Search
+        run_for(500);
+        for (const char c : std::string("night")) press(static_cast<uint32_t>(c));
+        press(LV_KEY_ENTER);
+        run_for(2000);
+        shot("search");
+        press(LV_KEY_DOWN);
+        run_for(200);
+        press(LV_KEY_ENTER); // play the song
+        run_for(5000);
+        press('1');
+        run_for(2000);
+        shot("up_next_with_autoplay");
+        std::printf("playing: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);

@@ -681,7 +681,9 @@ void EngineClient::queue(PageCallback done) {
             page.current = static_cast<int>(page.items.size());
             add(queue_.current, "Now playing \xC2\xB7 ");
         }
-        for (const auto& e : queue_.upcoming) add(e, e.queued ? "Queued \xC2\xB7 " : "");
+        for (const auto& e : queue_.upcoming) {
+            add(e, e.queued ? "Queued \xC2\xB7 " : e.autoplay ? "Autoplay \xC2\xB7 " : "");
+        }
         page.total = static_cast<int>(page.items.size());
         post([done, page]() {
             if (done) done(page);

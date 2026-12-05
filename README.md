@@ -117,7 +117,8 @@ shown on the Cardputer screen:
 All three are remembered; after that the Cardputer needs no other device.
 Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
 helper (go-librespot) signs in too but stays hidden from the device list,
-via a small ZeroSpot patch in `packaging/engine-patches/`.
+via a small ZeroSpot patch in `packaging/engine-patches/` (a second one adds
+the autoplay request, see Autoplay).
 To change the API key later, press **K** (Settings) in ZeroSpot and pick
 **Soloist API key**.
 
@@ -171,6 +172,25 @@ things that used to need root are now done by systemd itself:
 Both requests are accepted only from the Cardputer itself (loopback), never
 from the network, and carry no data. Another program on the Cardputer could
 sign ZeroSpot out or restart Soloist; it can't read the key or your login.
+
+## Autoplay (test)
+
+When a playlist, album or single song is about to run out (repeat off), Up
+Next asks the library engine for Spotify's autoplay station, seeded with the
+list and the songs just played, and adds its songs after the list, marked
+**Autoplay**. They stay Up Next's own songs: Enter, Space, P and Del work on
+them, the first one is fed to Soloist before the list ends, and more are
+fetched when they run out. Repeat (list or song) never uses autoplay.
+
+The library engine can't ask Spotify for a station out of the box: ZeroSpot's
+patch `packaging/engine-patches/0002-context-autoplay.patch` adds
+`GET /context/autoplay?context_uri=…&recent=<track URIs>`, which returns
+`{"uri": "spotify:station:…"}`; its songs come from `/context/tracks`. If the
+engine gives no station, the end of the list goes on into Soloist's own
+autoplay as before. To turn ZeroSpot's autoplay off:
+`sudo systemctl edit zerospot-queue` and add `Environment=ZEROSPOT_AUTOPLAY=0`
+under `[Service]`. The queue service logs `autoplay: …` lines
+(`journalctl -u zerospot-queue`).
 
 ## Lyrics
 
