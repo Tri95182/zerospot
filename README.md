@@ -112,14 +112,15 @@ shown on the Cardputer screen:
    (Premium account), then you paste the key and tap **Save to Cardputer**.
    Soloist restarts with it on its own.
 3. **Playback:** open Spotify on the phone, tap the devices icon and pick
-   **"Cardputer Zero"**. That links Soloist to your account.
+   **"Cardputer Zero"**. That links Soloist to your account. This is a second
+   login, separate from step 1: Settings has a Sign out for each.
 
 All three are remembered; after that the Cardputer needs no other device.
 Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
 helper (go-librespot) signs in too but stays hidden from the device list,
 via a small ZeroSpot patch in `packaging/engine-patches/`.
-To change the API key later, press **K** (Settings) in ZeroSpot and pick
-**Soloist API key**.
+To change the API key later, or sign Soloist out, press **K** (Settings) in
+ZeroSpot and pick **Soloist player**.
 
 The setup page (`zerospot-setup.service`, port 8088) is locked down:
 
@@ -163,10 +164,22 @@ things that used to need root are now done by systemd itself:
   sees it and starts `zerospot-soloist-restart.service`, which conflicts with
   Soloist (systemd stops it normally) and, once done, has systemd start
   Soloist again (`OnSuccess=`) with the new key.
-- **Signing out** (Settings › Spotify account, Enter twice): the setup service
-  touches `/run/zerospot-setup/sign-out`; `zerospot-engine-signout.service`
-  stops the engine the same way, deletes only its saved login as the engine's
-  own user, and systemd starts it again (the sign-in QR code shows).
+- **Signing the library out** (Settings › Spotify library, Enter twice): the
+  setup service touches `/run/zerospot-setup/sign-out`;
+  `zerospot-engine-signout.service` stops the engine the same way, deletes
+  only its saved login as the engine's own user, and systemd starts it again
+  (the sign-in QR code shows).
+- **Signing Soloist out** (Settings › Soloist player, Del twice): the same
+  with `/run/zerospot-setup/soloist-sign-out` and
+  `zerospot-soloist-signout.service`, which deletes Soloist's saved Spotify
+  session (its data directory; Soloist has no sign-out command). The API key
+  stays. Soloist then waits to be picked in the Spotify app again.
+
+The two logins are separate: the library (sign-in QR code) is for browsing
+and search, Soloist (picked from your phone's speaker icon) is the player.
+Signing one out leaves the other signed in. A signed-out Soloist still shows
+in the Spotify app's device list on the same Wi-Fi, since that is how it gets
+linked; picking it signs it in again.
 
 Both requests are accepted only from the Cardputer itself (loopback), never
 from the network, and carry no data. Another program on the Cardputer could
@@ -213,7 +226,7 @@ search results, Up Next):
 | `-` / `=` `+` | Volume down / up |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists**, and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
-| `K` | **Settings**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist), Spotify account (sign out / switch), key bar. **Esc** goes back to the menu, **K** closes |
+| `K` | **Settings**: Soloist player (API key from your phone: **Enter** makes a new code, **R** restarts Soloist; **Del** twice signs Soloist out), Spotify library (**Enter** twice signs the library out / switch account), key bar. **Esc** goes back to the menu, **K** closes |
 | `H` | Help: this screen's keys, then everything else |
 | `R` | Refresh / retry. Never deletes anything |
 | `Esc` | Back. On Now Playing: **Esc twice** closes ZeroSpot and the music keeps playing; **hold Esc** pauses the music and closes. Up Next is always kept |

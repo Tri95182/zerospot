@@ -1,0 +1,12 @@
+# Sign Spotify Soloist out when zerospot-setup asks for it (Del twice on the
+# Soloist page in @APP_DISPLAY_NAME@'s Settings). zerospot-setup only touches
+# this file.
+[Unit]
+Description=Sign Spotify Soloist out when @APP_DISPLAY_NAME@ asks
+
+[Path]
+PathChanged=/run/zerospot-setup/soloist-sign-out
+Unit=zerospot-soloist-signout.service
+
+[Install]
+WantedBy=multi-user.target

@@ -4,10 +4,21 @@
 #
 # Starts Spotify Soloist for ZeroSpot (zerospot-soloist.service), playing
 # through the bundled Pulse-to-ALSA shim straight into the sound card.
-#   --check   exit 0 if Soloist can start (binary + API key), else explain.
+#   --check     exit 0 if Soloist can start (binary + API key), else explain.
+#   --sign-out  (zerospot-soloist-signout.service, Soloist stopped) forget
+#               the Spotify session Soloist saved when you picked the
+#               Cardputer on your phone. The API key stays.
 set -eu
 
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot-soloist}"
+
+if [ "${1:-}" = "--sign-out" ]; then
+    # Soloist keeps its session in its data directory and has no sign-out
+    # command (Spotify: re-pairing is the only other way to clear it).
+    rm -rf "$STATE_DIR/data"
+    echo "zerospot-soloist: signed out; pick the Cardputer in Spotify to link it again"
+    exit 0
+fi
 BIN="${ZEROSPOT_SOLOIST_BIN:-/opt/zerospot/soloist/soloist}"
 SHIM="${ZEROSPOT_SOLOIST_SHIM:-/usr/lib/zerospot/soloist-shim/libpulse.so.0}"
 CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerospot-soloist}"

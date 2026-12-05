@@ -78,7 +78,7 @@ public:
     // The phone setup screen (Soloist API key). It opens on its own while
     // playback needs a key; K opens it any time to change the key.
     void open_setup(bool account_page = false);
-    // K anywhere: Settings (Soloist API key, Spotify account, key bar).
+    // K anywhere: Settings (Soloist player, Spotify library, key bar).
     void open_setup_menu();
     // 0: the "Go to" menu for the selected song (or the one playing).
     void open_goto_menu(Screen* screen);

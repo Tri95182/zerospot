@@ -464,11 +464,12 @@ void Shell::open_setup_menu() {
     const auto& status = ctx_.engine.status();
     std::vector<MenuItem> items;
     if (ctx_.engine.soloist_mode()) {
-        items.push_back({"Soloist API key", "Add or change it from your phone (QR code)",
+        items.push_back({"Soloist player", ctx_.engine.soloist_signed_in() ? "API key (from your phone), or sign it out"
+                                                                       : "Add or change its API key from your phone",
                          [this] { open_setup(false); }, 0, true});
     }
-    items.push_back({"Spotify account",
-                     status.username.empty() ? "Sign out, or switch account"
+    items.push_back({"Spotify library",
+                     status.username.empty() ? "Browse and search: sign out, or switch account"
                                              : "Signed in as " + status.username + ": sign out or switch",
                      [this] { open_setup(true); }, 0, true});
     items.push_back({"Key bar", hints_hidden_ ? "Hidden: show the keys at the bottom (also Ctrl + H)"
@@ -743,7 +744,7 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         change_brightness(key == 'i' || key == 'I' ? +1 : -1);
         return true;
     }
-    // K: Settings (Soloist API key, Spotify account, key bar), from any screen.
+    // K: Settings (Soloist player, Spotify library, key bar), from any screen.
     if ((key == 'k' || key == 'K') && !captured) {
         open_setup_menu();
         return true;

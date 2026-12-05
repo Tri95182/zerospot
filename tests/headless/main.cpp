@@ -1028,6 +1028,23 @@ int main(int argc, char** argv) {
         run_for(800);
         shot("signed_out");
         std::printf("after sign out: title=%s\n", shell.title_text().c_str());
+        // Esc goes back to Settings; Soloist player (above): Del, Del signs
+        // Soloist out on its own.
+        press(LV_KEY_ESC);
+        run_for(400);
+        press(LV_KEY_UP);
+        run_for(300);
+        shot("settings_menu_2");
+        press(LV_KEY_ENTER); // Soloist player
+        run_for(800);
+        shot("soloist_page");
+        press(LV_KEY_BACKSPACE);
+        run_for(300);
+        shot("soloist_sign_out_armed");
+        press(LV_KEY_BACKSPACE);
+        run_for(800);
+        shot("soloist_signed_out");
+        std::printf("after Soloist sign out: title=%s\n", shell.title_text().c_str());
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);

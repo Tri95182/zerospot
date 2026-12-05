@@ -55,12 +55,13 @@ if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl 
     systemctl daemon-reload || true
     systemctl enable zerospot-engine.service zerospot-soloist.service zerospot-soloist-update.timer \
         zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service \
-        zerospot-soloist-restart.path zerospot-engine-signout.path >/dev/null 2>&1 || true
+        zerospot-soloist-restart.path zerospot-engine-signout.path zerospot-soloist-signout.path \
+        >/dev/null 2>&1 || true
     systemctl restart zerospot-setup.service || true
     systemctl restart zerospot-queue.service || true
     systemctl restart zerospot-engine.service || true
     systemctl start zerospot-soloist-update.timer zerospot-soloist-installed.path \
-        zerospot-soloist-restart.path zerospot-engine-signout.path || true
+        zerospot-soloist-restart.path zerospot-engine-signout.path zerospot-soloist-signout.path || true
     if [ -x /opt/zerospot/soloist/soloist ]; then
         systemctl restart zerospot-soloist.service || true
     else

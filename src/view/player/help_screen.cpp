@@ -30,7 +30,7 @@ constexpr Tip kEverywhere[] = {
     {"Del", "Twice: remove the song from your playlist, Liked Songs or Up Next."},
     {"0 / A", "Go to menu for the selected song (or the one playing) / its album."},
     {"- / = +", "Volume down / up."},
-    {"K", "Settings: Soloist API key, Spotify account, key bar."},
+    {"K", "Settings: Soloist player (key, sign out), Spotify library (sign out), key bar."},
     {"H", "This help (Fn + H while typing)."},
     {"Esc", "Back. On Now Playing: Esc twice closes ZeroSpot and the music keeps playing; hold Esc to "
             "pause the music and close. Up Next is always kept."},
