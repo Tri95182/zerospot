@@ -425,6 +425,9 @@ class Handler(BaseHTTPRequestHandler):
                     # tests: before the next play, a late "track changed"
                     # for another song (e.g. the phone's last skip).
                     SOLOIST.stale_on_play = bool(b.get("stale_on_play", False))
+                    # tests: the list's songs come as Spotify's autoplay
+                    # (after a playlist ends), not as the playlist itself.
+                    SOLOIST.autoplay = bool(b.get("autoplay", False))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -608,7 +611,11 @@ class Soloist:
 
     def queue_event(self, limit=10):
         up = [{"uid": t["uri"], "source": "queue", "item": entity(t)} for t in self.queue]
-        up += [{"uid": t["uri"], "source": "context", "item": entity(t)} for t in self.order[self.index + 1:]]
+        source = "autoplay" if getattr(self, "autoplay", False) else "context"
+        # Soloist's own ids (not the song's): ZeroSpot must not treat them
+        # as Up Next service ids.
+        up += [{"uid": "sol-" + t["uri"][-8:], "source": source, "item": entity(t)}
+               for t in self.order[self.index + 1:]]
         if limit:
             up = up[:limit]
         # Most recent first, like Soloist.

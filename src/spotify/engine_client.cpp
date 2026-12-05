@@ -1018,7 +1018,11 @@ void EngineClient::remove_from_queue(const ListItem& item, DoneCallback done) {
 }
 
 void EngineClient::jump_to(const ListItem& item, DoneCallback done) {
-    if (queue_available() && !item.uid.empty()) {
+    // Up Next shows the service's list only while it drives playback; then
+    // its ids are the service's. Otherwise the rows are Soloist's own list
+    // (e.g. Spotify's autoplay after a playlist ends), whose ids the service
+    // doesn't know: skip forward to the song in Soloist instead.
+    if (queue_driving() && !item.uid.empty()) {
         json::Value body = json::Value::make_object();
         body.set("id", json::Value::make_string(item.uid));
         queue_command("/jump", body, std::move(done));

@@ -1028,6 +1028,27 @@ int main(int argc, char** argv) {
         run_for(800);
         shot("signed_out");
         std::printf("after sign out: title=%s\n", shell.title_text().c_str());
+    } else if (scenario == "autoplay") {
+        // The phone's list ended and Spotify's autoplay songs fill Up Next
+        // (Soloist's list, Up Next service not driving): Enter plays one.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"autoplay\": true}");
+        run_for(1000);
+        mock_post(port, "/mock/soloist/demo", "{}");
+        run_for(2500);
+        press('1');
+        run_for(1500);
+        shot("up_next_autoplay");
+        std::printf("before: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
+        press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN);
+        run_for(300);
+        shot("autoplay_selected");
+        press(LV_KEY_ENTER);
+        run_for(3000);
+        shot("after_enter");
+        std::printf("after enter: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);
