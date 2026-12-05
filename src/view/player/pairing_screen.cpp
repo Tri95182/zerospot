@@ -79,7 +79,6 @@ public:
     // engine out (no root, no password). True if the request was taken.
     bool restart_soloist() { return http_.post("/local/restart-soloist").ok(); }
     bool sign_out() { return http_.post("/local/sign-out").ok(); }
-    bool sign_out_soloist() { return http_.post("/local/sign-out-soloist").ok(); }
 
 private:
     static Info parse(const spotify::HttpResponse& response) {
@@ -119,8 +118,8 @@ public:
     }
 
     std::string title() const override {
-        if (mode_ == Mode::Key) return "Soloist player";
-        if (mode_ == Mode::Account) return "Spotify library";
+        if (mode_ == Mode::Key) return "Soloist API key";
+        if (mode_ == Mode::Account) return "Spotify account";
         switch (ctx_.engine.state()) {
             case EngineState::NeedsPairing: return "Link Spotify";
             case EngineState::LoggingIn: return "Connecting";
@@ -141,14 +140,11 @@ public:
         }
         if (mode_ == Mode::Key) {
             const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") : "";
-            // Del twice: sign Soloist out (only while it is signed in).
-            const std::string sign_out =
-                ctx_.engine.soloist_signed_in() ? key_hint("Del", soloist_out_armed_ ? "Again: sign out" : "Sign out") : "";
             if (ctx_.shell && ctx_.shell->setup_requested()) {
-                return hint_bar({key_hint("Enter", "New code"), sign_out, restart, key_hint("K", "Close"),
+                return hint_bar({key_hint("Enter", "New code"), restart, key_hint("K", "Close"),
                                  key_hint("Esc", "Back")});
             }
-            return hint_bar({key_hint("Enter", "New code"), sign_out, restart, key_hint("Esc", "Hold to exit")});
+            return hint_bar({key_hint("Enter", "New code"), restart, key_hint("Esc", "Hold to exit")});
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
             return hint_bar({key_hint("K", "Pair"), key_hint("Esc", "Hold to exit")});
@@ -163,7 +159,6 @@ public:
         // K closes both.
         if (k && requested && (mode_ == Mode::Key || mode_ == Mode::Account)) {
             relogin_armed_ = false;
-            soloist_out_armed_ = false;
             ctx_.shell->close_setup(true);
             return true;
         }
@@ -189,27 +184,6 @@ public:
             return false;
         }
         if (mode_ == Mode::Key) {
-            const bool del = key == LV_KEY_BACKSPACE || key == LV_KEY_DEL;
-            const bool was_armed = soloist_out_armed_;
-            soloist_out_armed_ = false; // any other key cancels
-            if (del && ctx_.shell && ctx_.engine.soloist_signed_in()) {
-                if (!was_armed) {
-                    // Signing out is a removal: Del twice, as everywhere.
-                    soloist_out_armed_ = true;
-                    ctx_.shell->toast("Press Del again to sign Soloist out", false, 2500);
-                } else if (setup_.sign_out_soloist()) {
-                    // systemd stops Soloist, deletes its saved session and starts it again.
-                    ctx_.shell->toast("Signing Soloist out\xE2\x80\xA6 Pick the Cardputer in Spotify to link it again",
-                                      false, 4000);
-                    ctx_.shell->close_setup();
-                    return true;
-                } else {
-                    ctx_.shell->toast("Not signed out: the setup service isn't running", true, 2500);
-                }
-                ctx_.shell->refresh_chrome();
-                return true;
-            }
-            if (was_armed && ctx_.shell) ctx_.shell->refresh_chrome();
             if (is_enter_key(key)) {
                 locked_ = false;
                 setup_.close(); // the service keeps an open window's code
@@ -506,10 +480,9 @@ private:
         } else {
             offline_since_ = 0;
         }
-        // The page picked in Settings. While the library signs out, its page
-        // stays until the engine drops the login (then the sign-in QR, Pair,
-        // takes over), unless you pick the Soloist page meanwhile.
-        if (requested) return ctx_.shell->setup_account_page() ? Mode::Account : Mode::Key;
+        // While signing out, keep the account page until the engine drops the
+        // login; then the sign-in QR (Pair) takes over.
+        if (requested) return ctx_.shell->setup_account_page() || relogin_at_ ? Mode::Account : Mode::Key;
         if (!ctx_.engine.soloist_mode()) return Mode::Wait;
         // Give Soloist time to start with a key that was just saved.
         if (saved_at_ && now - saved_at_ < 25) return Mode::Wait;
@@ -654,7 +627,7 @@ private:
         lv_label_set_text(wait_title_, title.c_str());
         lv_label_set_text(wait_detail_, relogin_armed_
                                             ? "Press Enter again to sign out.\nThen scan the QR code to sign in."
-                                            : "Signs out the library (browse, search).\nSoloist: Settings > Soloist player, Del.");
+                                            : "Sign out to sign in again or use another\naccount. You'll scan a new QR code.");
         lv_obj_set_style_text_color(wait_detail_, lv_color_hex(relogin_armed_ ? colors::kError : colors::kTextDim), 0);
     }
 
@@ -691,7 +664,6 @@ private:
     Mode mode_{Mode::None}; // None until the first update shows a panel
     bool window_wanted_{false};
     bool relogin_armed_{false};
-    bool soloist_out_armed_{false}; // Del pressed once on the Soloist page
     time_t relogin_at_{0};
     lv_obj_t* spinner_{nullptr};
     bool locked_{false};

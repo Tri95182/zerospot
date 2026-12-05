@@ -125,8 +125,7 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot.sysusers"
 foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
                              zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service
                              zerospot-soloist-restart.path zerospot-soloist-restart.service
-                             zerospot-engine-signout.path zerospot-engine-signout.service
-                             zerospot-soloist-signout.path zerospot-soloist-signout.service)
+                             zerospot-engine-signout.path zerospot-engine-signout.service)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
         "${APP_GENERATED_DIR}/${soloist_unit}"

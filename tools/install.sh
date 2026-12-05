@@ -80,10 +80,8 @@ echo "processes (resident MB):"
 ps -eo rss=,comm= | awk '$2 ~ /zerospot|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
 
 section "Phone setup page (API key)"
-systemctl is-active zerospot-setup.service zerospot-soloist-restart.path zerospot-engine-signout.path \
-    zerospot-soloist-signout.path 2>/dev/null || true
+systemctl is-active zerospot-setup.service zerospot-soloist-restart.path zerospot-engine-signout.path 2>/dev/null || true
 sudo journalctl -u zerospot-setup.service -u zerospot-soloist-restart.service -u zerospot-engine-signout.service \
-    -u zerospot-soloist-signout.service \
     -n 15 --no-pager --since "-30min" 2>/dev/null ||
     journalctl -u zerospot-setup.service -n 15 --no-pager --since "-30min"
 

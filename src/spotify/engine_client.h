@@ -53,8 +53,6 @@ public:
     // search, likes and track listings). Call before start(); not owned.
     void use_soloist(SoloistClient* soloist) { soloist_ = soloist; }
     bool soloist_mode() const { return soloist_ != nullptr; }
-    // Soloist is running and has a Spotify session (picked on the phone).
-    bool soloist_signed_in() const { return soloist_ready(); }
     const SoloistState* soloist_state() const { return soloist_ ? &soloist_->state() : nullptr; }
 
     // UI-thread snapshots, updated by pump().

@@ -83,7 +83,6 @@ def seal(code, text, nonce=None):
 with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as run_dir:
     restart_marker = os.path.join(run_dir, "soloist-restart")
     signout_marker = os.path.join(run_dir, "sign-out")
-    soloist_out_marker = os.path.join(run_dir, "soloist-sign-out")
     proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--runtime-dir", run_dir,
                              "--window", "3"],
                             stderr=subprocess.PIPE, text=True)
@@ -190,10 +189,6 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
         check("sign-out needs POST", status == 404 and not os.path.exists(signout_marker))
         status, body = call("POST", "/local/sign-out")
         check("sign out: marker for zerospot-engine-signout.path", status == 200 and os.path.exists(signout_marker))
-        check("library sign-out leaves Soloist signed in", not os.path.exists(soloist_out_marker))
-        status, body = call("POST", "/local/sign-out-soloist")
-        check("Soloist sign out: marker for zerospot-soloist-signout.path",
-              status == 200 and os.path.exists(soloist_out_marker))
         status, body = call("POST", "/local/relogin")
         check("old sudo-era endpoint name unknown", status == 404)
 
@@ -258,9 +253,6 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
             check("other devices can't sign the Cardputer out", status == 403 and not os.path.exists(signout_marker))
             status, body = call("POST", "/local/restart-soloist", host=ip)
             check("other devices can't restart Soloist", status == 403)
-            os.unlink(soloist_out_marker)
-            status, body = call("POST", "/local/sign-out-soloist", host=ip)
-            check("other devices can't sign Soloist out", status == 403 and not os.path.exists(soloist_out_marker))
             call("POST", "/local/close")
         else:
             print("skip non-loopback checks (no LAN address)")

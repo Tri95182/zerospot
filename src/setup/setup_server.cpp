@@ -19,11 +19,10 @@
  *   $RUNTIME_DIRECTORY/soloist-restart; a systemd path unit sees it and
  *   systemd restarts Spotify Soloist with the new key.
  * - The Cardputer UI can ask for the same Soloist restart, or sign the
- *   library engine or Soloist out (POST /local/restart-soloist,
- *   /local/sign-out, /local/sign-out-soloist; loopback only). They only
- *   touch a marker file; systemd does the rest (zerospot-soloist-restart,
- *   zerospot-engine-signout and zerospot-soloist-signout .path units), so
- *   no part of ZeroSpot needs root or a password.
+ *   library engine out (POST /local/restart-soloist, /local/sign-out,
+ *   loopback only). Both only touch a marker file; systemd does the rest
+ *   (zerospot-soloist-restart.path, zerospot-engine-signout.path), so no
+ *   part of ZeroSpot needs root or a password.
  * - Only IP-address Host headers (no DNS rebinding), JSON-only posts, the
  *   page's script pinned by hash in the CSP, a 10 s limit per request.
  * - The key and the code are never logged or sent back to the network.
@@ -650,19 +649,14 @@ void handle(int fd, const Request& req) {
             }
             g_state.open_until = now() + g_options.window_seconds;
             respond_json(fd, 200, info_json(true));
-        } else if ((req.path == "/local/restart-soloist" || req.path == "/local/sign-out" ||
-                    req.path == "/local/sign-out-soloist") &&
-                   req.method == "POST") {
-            const char* marker = req.path == "/local/sign-out"           ? "sign-out"
-                                 : req.path == "/local/sign-out-soloist" ? "soloist-sign-out"
-                                                                         : "soloist-restart";
-            if (!touch_marker(marker)) {
+        } else if ((req.path == "/local/restart-soloist" || req.path == "/local/sign-out") && req.method == "POST") {
+            const bool sign_out = req.path == "/local/sign-out";
+            if (!touch_marker(sign_out ? "sign-out" : "soloist-restart")) {
                 respond_json(fd, 500, error_json("Could not reach systemd."));
                 return;
             }
-            log_line(req.path == "/local/sign-out"           ? "signing the library engine out (asked on the device)"
-                     : req.path == "/local/sign-out-soloist" ? "signing Spotify Soloist out (asked on the device)"
-                                                             : "restarting Spotify Soloist (asked on the device)");
+            log_line(sign_out ? "signing the library engine out (asked on the device)"
+                              : "restarting Spotify Soloist (asked on the device)");
             json::Value ok = json::Value::make_object();
             ok.set("ok", json::Value::make_bool(true));
             respond_json(fd, 200, ok);
