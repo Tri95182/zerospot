@@ -1047,7 +1047,7 @@ void EngineClient::clear_queue(DoneCallback done) {
     queue_command("/clear", json::Value::make_object(), std::move(done));
 }
 
-void EngineClient::add_list_to_queue(const std::string& context_uri, const std::string& context_name,
+void EngineClient::add_list_to_queue(const std::string& context_uri, const std::string& context_name, bool next,
                                      DoneCallback done) {
     if (!queue_available()) {
         // Without the queue service a list can't be queued: play it.
@@ -1057,7 +1057,26 @@ void EngineClient::add_list_to_queue(const std::string& context_uri, const std::
     json::Value body = json::Value::make_object();
     body.set("context_uri", json::Value::make_string(context_uri));
     body.set("context_name", json::Value::make_string(context_name));
+    body.set("next", json::Value::make_bool(next));
     queue_command("/queue", body, std::move(done));
+}
+
+void EngineClient::play_now_keep_queue(const ListItem& item, DoneCallback done) {
+    if (!queue_available()) {
+        play_track(item, std::move(done));
+        return;
+    }
+    json::Value body = json::Value::make_object();
+    body.set("item", item_to_json(item));
+    body.set("now", json::Value::make_bool(true));
+    queue_command("/queue", body, std::move(done));
+}
+
+void EngineClient::restart_song() {
+    if (!status_.has_track) return;
+    const bool paused = status_.paused;
+    seek(0, false);
+    if (paused) play_pause();
 }
 
 void EngineClient::is_liked(const std::string& track_uri, BoolCallback done) {

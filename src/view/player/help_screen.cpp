@@ -25,7 +25,7 @@ constexpr Tip kEverywhere[] = {
     {"Tab / 1 / 2", "Search / Up Next / Your Library. The same key again closes it."},
     {"3 \xE2\x80\x93 9", "The playback row: 3 Add To, 4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, "
                      "9 like. The digits on Now Playing show which is which."},
-    {"Space", "Play / pause. On a song in a list: play it next."},
+    {"Space", "Play / pause. On a song, album or playlist in a list: play it next."},
     {"P", "Add to Up Next: a song, or a whole album or playlist (plays it if nothing is playing)."},
     {"Del", "Twice: remove the song from your playlist, Liked Songs or Up Next."},
     {"0 / A", "Go to menu for the selected song (or the one playing) / its album."},

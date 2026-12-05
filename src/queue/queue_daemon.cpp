@@ -214,6 +214,7 @@ private:
     struct ListJob {
         std::string uri;
         std::string fetch_uri;
+        bool next{false}; // play the list next (before the other queued songs)
         int attempts{0};
         uint64_t due_ms{0};
     };
@@ -515,13 +516,18 @@ void QueueService::tick_list_jobs() {
             job.due_ms = now_ms() + (page.ok() ? 700 : 1500);
             continue;
         }
-        int added = 0;
+        std::vector<ListItem> songs;
         for (const auto& item : page.items) {
-            if (item.uri.empty()) continue;
-            core_.enqueue(item, false);
-            ++added;
+            if (!item.uri.empty()) songs.push_back(item);
         }
-        log_line("queued " + std::to_string(added) + " songs from " + job.uri);
+        if (job.next) {
+            // Next, in list order: put them at the front from the last one.
+            for (auto it = songs.rbegin(); it != songs.rend(); ++it) core_.enqueue(*it, true);
+        } else {
+            for (const auto& item : songs) core_.enqueue(item, false);
+        }
+        log_line(std::string(job.next ? "plays next: " : "queued ") + std::to_string(songs.size()) + " songs from " +
+                 job.uri);
         list_jobs_.pop_front();
         ++version_;
         preloaded_for_.clear();
@@ -761,6 +767,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             ListJob job;
             job.uri = context;
             job.fetch_uri = kind_from_uri(context) == ItemKind::Liked ? "spotify:collection:tracks" : context;
+            job.next = body["next"].boolean();
             list_jobs_.push_back(job);
         }
     } else if (path == "/clear") {
@@ -773,12 +780,22 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         }
     } else if (path == "/queue") {
         // {item, next}: add a song to Up Next (next: before the other queued songs).
+        // {item, now}: play it now; Up Next carries on after it.
         const ListItem item = item_from_json(body["item"]);
         if (item.uri.empty()) {
             status = 400;
             return "{\"error\":\"no song\"}";
         }
-        if (external || mode_ == Mode::Idle) {
+        if (body["now"].boolean()) {
+            if (mode_ == Mode::Ours && core_.has_current()) {
+                core_.enqueue(item, true);
+                core_.advance(false);
+            } else {
+                core_.play_single(item); // nothing of ours playing: just this song
+            }
+            mode_ = Mode::Ours;
+            play_current();
+        } else if (external || mode_ == Mode::Idle) {
             if (!core_.has_current() && mode_ == Mode::Idle && !soloist_.state().has_item) {
                 core_.play_single(item); // nothing playing: just play it
                 mode_ = Mode::Ours;

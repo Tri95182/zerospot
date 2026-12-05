@@ -64,16 +64,21 @@ public:
     }
 
     std::vector<KeyTip> screen_keys() const override {
-        return {{"Enter", "Play the song (on the one playing: pause / resume). Play / Shuffle play rows: the whole list."},
-                {"Space", "Play the song next."},
-                {"P", "Add the song to Up Next (on Play / Shuffle play: the whole list)."},
+        return {{"Enter", "Play the song, then the rest of the list (on the one playing: from the start). Play / Shuffle play rows: the whole list."},
+                {"Space", "Play the song next (on Play / Shuffle play: the whole list)."},
+                {"P", "Add the song to the end of Up Next (on Play / Shuffle play: the whole list)."},
                 {"Del", "Twice: remove the song from your playlist / unsave it from Liked Songs."},
                 {"0 / 3", "Go to menu / Add To for the selected song."},
                 {"R", "Refresh."}};
     }
 
-    // Space plays the selected song next (on other rows: play / pause).
-    bool captures_key(uint32_t key) const override { return key == ' ' && is_song(selected_song()); }
+    // Space plays the selected song next, or the whole list on the Play /
+    // Shuffle play rows (not play / pause).
+    bool captures_key(uint32_t key) const override {
+        if (key != ' ' || !list_) return false;
+        const ListItem* item = list_->selected_item();
+        return item && (is_song(item) || item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle);
+    }
 
     const ListItem* selected_song() const override {
         const ListItem* item = list_ ? list_->selected_item() : nullptr;
@@ -102,27 +107,21 @@ public:
             return true;
         }
         remove_armed_ = -1;
-        // Enter on the song that is playing pauses / resumes it.
-        const auto& status = ctx_.engine.status();
-        if (is_enter_key(key) && status.has_track && item->uri == status.track.uri &&
-            (item->kind == ItemKind::Track || item->kind == ItemKind::Episode)) {
-            const bool was_paused = status.paused;
-            ctx_.engine.play_pause();
-            ctx_.shell->toast(was_paused ? "Playing" : "Paused", false, 800);
-            return true;
-        }
+        // Enter on the song that is playing: from the start.
+        if (is_enter_key(key) && restart_if_playing(ctx_, *item)) return true;
         const bool song = is_song(item);
         // Space: play next. P: add to the queue (on Play / Shuffle play: the whole list).
         if (song && (key == ' ' || key == 'p' || key == 'P')) {
             queue_item(ctx_, *item, key == ' ');
             return true;
         }
-        if ((key == 'p' || key == 'P') && (item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle)) {
+        if ((key == ' ' || key == 'p' || key == 'P') &&
+            (item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle)) {
             ListItem list;
             list.kind = kind_ == ItemKind::Liked ? ItemKind::Liked : ItemKind::Playlist;
             list.uri = play_uri_;
             list.title = name_;
-            queue_item(ctx_, list);
+            queue_item(ctx_, list, key == ' '); // Space: the whole list next
             return true;
         }
         if (is_enter_key(key)) {

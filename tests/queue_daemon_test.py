@@ -177,6 +177,23 @@ def main():
         st = q("/play", {"context_uri": "spotify:collection:tracks", "context_name": "Liked Songs"})
         check(wait_for(lambda: q("/state")["upcoming_total"] > 20), "Liked Songs: %d songs up next" % q("/state")["upcoming_total"])
 
+        # Space on a whole album: its songs play next, in album order, before
+        # songs queued earlier with P.
+        q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        wait_for(lambda: q("/state")["mode"] == "zerospot" and not q("/state").get("loading"))
+        queued_first = {"uri": uris[60], "title": tracks[60]["track"]["name"]}
+        q("/queue", {"item": queued_first})
+        q("/queue", {"context_uri": albums[0]["uri"], "context_name": "Album", "next": True})
+        check(wait_for(lambda: [e["item"]["uri"] for e in q("/state")["upcoming"][:len(atracks)]] == atracks),
+              "Space on an album: all its songs next, in album order")
+        check(q("/state")["upcoming"][len(atracks)]["item"]["uri"] == uris[60], "...before the song queued earlier")
+        # Enter on a played song in Up Next: plays again now, Up Next goes on.
+        before = [e["id"] for e in q("/state")["upcoming"]]
+        q("/queue", {"item": {"uri": uris[10], "title": tracks[10]["track"]["name"]}, "now": True})
+        check(wait_for(lambda: now()["uri"] == uris[10]), "play now: the song plays")
+        check([e["id"] for e in q("/state")["upcoming"]] == before, "...and Up Next stays as it was")
+        q("/clear")
+
         # Without ZeroSpot's autoplay (the library engine gives no station):
         # the end of the list stops / goes on in Soloist, as below.
         http(ENGINE, "/mock/autoplay", {"enabled": False})

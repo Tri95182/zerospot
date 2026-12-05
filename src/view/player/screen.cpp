@@ -138,6 +138,14 @@ std::string song_key_hints() {
     return key_hint("Enter", "Play") + " " + key_hint("Space", "Play next") + " " + key_hint("P", "Queue");
 }
 
+bool restart_if_playing(UiContext& ctx, const spotify::ListItem& item) {
+    const auto& status = ctx.engine.status();
+    if (!is_song(&item) || !status.has_track || item.uri.empty() || item.uri != status.track.uri) return false;
+    ctx.engine.restart_song();
+    ctx.shell->toast("From the start: " + item.title, false, 1200);
+    return true;
+}
+
 bool is_song(const spotify::ListItem* item) {
     return item && (item->kind == spotify::ItemKind::Track || item->kind == spotify::ItemKind::Episode);
 }
@@ -147,13 +155,13 @@ void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next) {
     Shell* shell = ctx.shell;
     if (item.kind == ItemKind::Playlist || item.kind == ItemKind::Album || item.kind == ItemKind::Liked ||
         item.kind == ItemKind::Artist) {
-        // A whole list: its songs go to the end of Up Next (or it plays, if
-        // nothing is playing).
+        // A whole list: its songs go to the end of Up Next, or next (Space),
+        // or it plays, if nothing is playing.
         const std::string title = item.title;
         const bool queues = ctx.engine.queue_available();
-        ctx.engine.add_list_to_queue(item.uri, title, [shell, title, queues](const spotify::HttpResponse& response) {
+        ctx.engine.add_list_to_queue(item.uri, title, next, [shell, title, queues, next](const spotify::HttpResponse& response) {
             if (response.ok()) {
-                shell->toast(queues ? "Queued all of " + title : "Playing " + title);
+                shell->toast(!queues ? "Playing " + title : next ? "Plays next: all of " + title : "Queued all of " + title);
             } else if (response.status == 409) {
                 shell->toast("Spotify is playing its own queue: play something here first", true, 2500);
             } else {

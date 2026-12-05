@@ -80,7 +80,14 @@ public:
     // Empties Up Next after the song playing now.
     void clear_queue(DoneCallback done = {});
     // Adds a whole list (album, playlist, Liked Songs) to the end of Up Next.
-    void add_list_to_queue(const std::string& context_uri, const std::string& context_name, DoneCallback done = {});
+    // A whole album / playlist to Up Next: at the end, or next (before the
+    // other queued songs).
+    void add_list_to_queue(const std::string& context_uri, const std::string& context_name, bool next = false,
+                           DoneCallback done = {});
+    // Play this song now; Up Next carries on after it (Up Next's played songs).
+    void play_now_keep_queue(const ListItem& item, DoneCallback done = {});
+    // The song playing, from the start (playing again if it was paused).
+    void restart_song();
     // Plays an Up Next entry now.
     void jump_to(const ListItem& item, DoneCallback done = {});
 

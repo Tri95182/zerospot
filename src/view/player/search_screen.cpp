@@ -40,7 +40,7 @@ public:
             return hint_bar({song_key_hints(), key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"),
                              key_hint("Esc", "Edit")});
         }
-        return hint_bar({key_hint("Enter", "Open"), key_hint("P", "Queue"),
+        return hint_bar({key_hint("Enter", "Open"), key_hint("Space", "Play next"), key_hint("P", "Queue"),
                          key_hint(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, "Type"), key_hint("Esc", "Edit")});
     }
 
@@ -48,13 +48,14 @@ public:
         return {{"Typing", "Every letter types, z f x c too. Enter searches."},
                 {"Fn + \xE2\x97\x80 \xE2\x96\xB6", "While typing: Songs / Albums / Artists / Playlists."},
                 {"Fn + \xE2\x96\xBC", "While typing: go to the results (then Esc types again)."},
-                {"Enter", "Results: play the song, or open the album / artist / playlist."},
-                {"Space / P", "Results: play the song next / add it (or the whole album or playlist) to Up Next."}};
+                {"Enter", "Results: play the song on its own (on the one playing: from the start), or open the album / artist / playlist."},
+                {"Space", "Results: play the song, or the whole album / artist / playlist, next."},
+                {"P", "Results: add the song, or the whole album / artist / playlist, to the end of Up Next."}};
     }
 
-    // Results: Space plays the selected song next (typing: a space).
+    // Results: Space plays the selected song or list next (typing: a space).
     bool captures_key(uint32_t key) const override {
-        return key == ' ' && !editing_ && list_ && is_song(list_->selected_item());
+        return key == ' ' && !editing_ && list_ && list_->selected_item();
     }
 
     bool wants_text_input() const override { return editing_; }
@@ -163,11 +164,12 @@ private:
         }
         const ListItem* item = list_->selected_item();
         if (item && is_enter_key(key)) {
+            if (restart_if_playing(ctx_, *item)) return true; // the song playing: from the start
             open_item(ctx_, *item);
             return true;
         }
-        // Space plays a song next; P adds a song, album, playlist or artist to Up Next.
-        if (item && (key == 'p' || key == 'P' || (key == ' ' && is_song(item)))) {
+        // Space: a song, album, playlist or artist next. P: at the end of Up Next.
+        if (item && (key == 'p' || key == 'P' || key == ' ')) {
             queue_item(ctx_, *item, key == ' ');
             return true;
         }
@@ -273,7 +275,7 @@ public:
     }
 
     std::vector<KeyTip> screen_keys() const override {
-        return {{"Enter", "Play the song now."},
+        return {{"Enter", "Play the song now (the one playing: from the start; a played one plays again, then Up Next goes on)."},
                 {"Space", "Play it next."},
                 {"P", "Move it to the end of your queued songs."},
                 {"Del", "Twice: take it out of Up Next. Del, then hold Del for 10 s: clear Up Next."},
@@ -405,12 +407,18 @@ public:
         }
         // Enter: play this song now.
         if (item && is_enter_key(key)) {
-            if (row == current_) {
-                ctx_.shell->switch_tab(Tab::NowPlaying);
+            if (row == current_) { // the song playing: from the start
+                ctx_.engine.restart_song();
+                ctx_.shell->toast("From the start: " + item->title, false, 1200);
                 return true;
             }
-            if (row < current_) { // a played song: play it again
-                play_item(ctx_, *item);
+            if (row < current_) { // a played song: again now, then Up Next goes on
+                const std::string title = item->title;
+                ctx_.engine.play_now_keep_queue(*item, guarded(alive_, [this, title](const spotify::HttpResponse& r) {
+                    if (!r.ok()) ctx_.shell->toast("Couldn't play " + title, true, 1500);
+                    reload();
+                }));
+                ctx_.shell->toast("Playing " + title, false, 1200);
                 return true;
             }
             ctx_.engine.jump_to(*item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
@@ -457,7 +465,7 @@ private:
             list_->set_items(page.items, !moved);
             if (moved && current_ >= 0) list_->select_near_top(current_);
             if (page.items.empty()) {
-                list_->set_message("The queue is empty.\nPress Q on a song to add it.");
+                list_->set_message("Up Next is empty.\nPress P on a song to add it, or Space to play it next.");
             }
             list_->set_playing_uri(ctx_.engine.status().track.uri);
         }));

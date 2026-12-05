@@ -67,5 +67,7 @@ std::string song_key_hints();
 // ◀ ▶ on Now Playing and Lyrics; held, they repeat.
 constexpr int kSeekStepMs = 5000;
 bool is_song(const spotify::ListItem* item);
+// Enter on the song playing: from the start. True if it was that song.
+bool restart_if_playing(UiContext& ctx, const spotify::ListItem& item);
 
 } // namespace player

@@ -222,14 +222,14 @@ search results, Up Next):
 
 | Key | Does |
 | --- | --- |
-| `Enter` | Play the song (or open the album / playlist / artist) |
-| `Space` | Play the song next |
-| `P` | Add to Up Next: the song, or a whole album, playlist or artist (if nothing is playing, it plays) |
+| `Enter` | Play the song now: in a list the rest of the list follows; in Search it plays on its own (then autoplay); in Up Next, Up Next goes on after it. On the song playing: **from the start**. On an album / playlist / artist: open it |
+| `Space` | **Play next**: the song, or a whole album, playlist or artist (on the Play / Shuffle play rows: the whole list). In Up Next it moves the song |
+| `P` | **Add to the end** of Up Next: the song, or a whole album, playlist or artist (if nothing is playing, it plays). In Up Next it moves the song |
 | `Del` `Del` | Remove: from your playlist, Liked Songs, Up Next or (on Add To) that playlist. The first press asks |
 
 | Anywhere (not while typing) | |
 | --- | --- |
-| `Space` | Play / pause (on a song in a list: play it next) |
+| `Space` | Play / pause, where nothing playable is selected (Now Playing, menus). On a song or list: play it next |
 | `-` / `=` `+` | Volume down / up |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists**, and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |

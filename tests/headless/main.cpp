@@ -1070,6 +1070,54 @@ int main(int argc, char** argv) {
         run_for(2000);
         shot("up_next_with_autoplay");
         std::printf("playing: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
+    } else if (scenario == "enter_space_p") {
+        // The same Enter / Space / P everywhere.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1500);
+        shell.switch_tab(player::Tab::Library);
+        run_for(2500);
+        press(' '); // Space on Liked Songs, nothing playing: it plays
+        run_for(3000);
+        std::printf("space on Liked Songs (idle): playing=%s\n",
+                    engine.status().has_track ? engine.status().track.name.c_str() : "-");
+        press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN);
+        press(LV_KEY_DOWN); // Road Trip
+        run_for(300);
+        shot("library_space_hint");
+        press(' '); // Space on a playlist: all its songs next
+        run_for(3000);
+        shot("library_space_toast");
+        std::printf("space on Road Trip: up next total=%d first=%s\n", engine.queue_state().upcoming_total,
+                    engine.queue_state().upcoming.empty() ? "-" : engine.queue_state().upcoming[0].item.title.c_str());
+        press(LV_KEY_ENTER); // open Road Trip
+        run_for(2000);
+        for (int k = 0; k < 4; ++k) press(LV_KEY_DOWN); // Play, Shuffle, song 1, song 2, song 3
+        press(LV_KEY_ENTER); // play from song 3: the rest of the list follows
+        run_for(3000);
+        press('1'); // Up Next, on the song playing
+        run_for(4000);
+        const int64_t before = engine.estimated_position_ms();
+        press(LV_KEY_ENTER); // the song playing: from the start
+        run_for(600);
+        std::printf("enter on the playing song: position %lld -> %lld ms\n", static_cast<long long>(before),
+                    static_cast<long long>(engine.estimated_position_ms()));
+        press('7'); // next
+        run_for(2000);
+        press('7'); // next
+        run_for(2500);
+        const int total_before = engine.queue_state().upcoming_total;
+        const std::string playing_before = engine.status().track.name;
+        press(LV_KEY_UP); // the song that played just before
+        run_for(300);
+        shot("up_next_played_selected");
+        press(LV_KEY_ENTER); // plays again; Up Next goes on
+        run_for(3000);
+        shot("up_next_after_replay");
+        std::printf("enter on a played song: playing %s -> %s, up next %d -> %d\n", playing_before.c_str(),
+                    engine.status().track.name.c_str(), total_before, engine.queue_state().upcoming_total);
     } else if (scenario == "edge") {
         mock_post(port, "/mock/approve", "{}");
         run_for(1800);
