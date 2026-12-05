@@ -27,6 +27,16 @@ if [[ "${1:-}" != "--check" ]]; then
         echo "This is not an arm64 system ($(dpkg --print-architecture 2>/dev/null)); run it on the Cardputer." >&2
         exit 1
     fi
+    # Each step is also written to this file and flushed to disk, so if the
+    # Cardputer goes down mid-install the last line shows where.
+    LOG="$HOME/zerospot-update.log"
+    step() {
+        printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG"
+        printf '            free MB: %s\n' "$(free -m | awk '/^Mem:/ {print $7}')" >>"$LOG"
+        sync
+    }
+    : >"$LOG"
+    step "start"
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
     echo "Downloading ${DEB_URL}"
@@ -37,17 +47,44 @@ if [[ "${1:-}" != "--check" ]]; then
     fi
     chmod 644 "$tmp/zerospot_arm64.deb"
     dpkg-deb -f "$tmp/zerospot_arm64.deb" Package Version
-    sudo apt-get update -qq || true
-    # --reinstall: a rebuilt package must replace the installed one even if
-    # apt thinks it is the same version.
-    if ! sudo apt-get install -y --reinstall --allow-downgrades "$tmp/zerospot_arm64.deb"; then
-        echo "apt install failed (see above)." >&2
-        exit 1
+    step "downloaded $(dpkg-deb -f "$tmp/zerospot_arm64.deb" Version)"
+
+    # The Cardputer has ~350 MB and no swap. Soloist, the library engine and
+    # the app use much of it, and an install on top of them could run it out
+    # of memory and freeze the whole device. Stop ZeroSpot first; the package
+    # starts its services again at the end of the install.
+    step "stopping ZeroSpot to free memory"
+    sudo systemctl stop zerospot-soloist-update.timer zerospot-soloist-update.service \
+        zerospot-soloist-installed.path zerospot-soloist.service zerospot-queue.service \
+        zerospot-setup.service zerospot-engine.service 2>/dev/null || true
+    sudo pkill -TERM -x zerospot 2>/dev/null || true # the app, if left playing in the background
+    sleep 2
+    step "stopped"
+
+    export DEBIAN_FRONTEND=noninteractive # nobody to answer install questions
+    # An earlier install that was cut off (power, a freeze) must finish first.
+    if [[ -n "$(dpkg --audit 2>/dev/null)" ]]; then
+        step "finishing an interrupted install (dpkg --configure -a)"
+        sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
     fi
+    # dpkg alone needs far less memory than apt-get update + install (which
+    # rebuild apt's package lists). apt only if a dependency is missing.
+    step "installing with dpkg"
+    if ! sudo env DEBIAN_FRONTEND=noninteractive dpkg -i "$tmp/zerospot_arm64.deb"; then
+        step "dpkg needs dependencies: apt-get update + install"
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
+        if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -f; then
+            step "apt install failed"
+            echo "apt install failed (see above)." >&2
+            exit 1
+        fi
+    fi
+    step "installed"
     sudo systemctl reset-failed zerospot-engine.service 2>/dev/null || true
     sudo systemctl restart zerospot-engine.service || true
     # Give the engine a moment to start and ask Spotify for a pairing code.
     sleep 8
+    step "done"
 fi
 
 section "System"
