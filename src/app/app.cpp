@@ -20,7 +20,9 @@
 #include "theme.h"
 #include "ui_context.h"
 
+#include <cerrno>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -111,6 +113,14 @@ private:
 };
 
 #if !USE_DESKTOP
+// LVGL's lv_delay_ms() spins the CPU unless a delay callback is set (the
+// SDL simulator sets SDL_Delay). On the device, really sleep.
+void device_delay_ms(uint32_t ms) {
+    struct timespec ts{static_cast<time_t>(ms / 1000), static_cast<long>(ms % 1000) * 1000000L};
+    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {
+    }
+}
+
 lv_display_t* init_device_display() {
 #if APP_USE_DRM
     auto* display = lv_linux_drm_create();
@@ -149,6 +159,9 @@ int Application::run() {
     logger::Logger::set_tag("zerospot");
 
     lv_init();
+#if !USE_DESKTOP
+    lv_delay_set_cb(device_delay_ms);
+#endif
 
     AssetManager assets;
     for (const auto& root : assets.roots()) {
