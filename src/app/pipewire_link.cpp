@@ -3,6 +3,8 @@
 #include "http_client.h"
 #include "logger.h"
 
+#include <signal.h>
+#include <sys/stat.h>
 #include <cerrno>
 #include <cctype>
 #include <chrono>
@@ -60,6 +62,36 @@ pid_t spawn_detached(const std::vector<std::string>& args) {
     return rc == 0 ? pid : -1;
 }
 
+// Relays of this user whose program file was replaced (package update).
+std::vector<pid_t> outdated_relays(const std::string& relay, uid_t uid) {
+    namespace fs = std::filesystem;
+    std::vector<pid_t> found;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator("/proc", ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos) continue;
+        struct stat st {};
+        if (::stat(entry.path().c_str(), &st) != 0 || st.st_uid != uid) continue;
+        char exe[512];
+        const ssize_t n = ::readlink((entry.path() / "exe").c_str(), exe, sizeof exe - 1);
+        if (n <= 0) continue;
+        const std::string target(exe, static_cast<size_t>(n));
+        if (target == relay + " (deleted)") found.push_back(static_cast<pid_t>(std::stol(name)));
+    }
+    return found;
+}
+
+bool outdated_relay_running(const std::string& relay, uid_t uid) {
+    return !outdated_relays(relay, uid).empty();
+}
+
+void stop_outdated_relays(const std::string& relay, uid_t uid) {
+    for (pid_t pid : outdated_relays(relay, uid)) {
+        LOG_INFO("PipeWire: stopping the sound relay from before the update (pid {})", pid);
+        ::kill(pid, SIGTERM);
+    }
+}
+
 void link(PipeWireLinkOptions o) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -108,6 +140,16 @@ void link(PipeWireLinkOptions o) {
         out << entry;
         out.close();
         if (out) LOG_INFO("PipeWire: wrote {}", autostart.string());
+    }
+
+    // A relay from before an update keeps running the old program (its file
+    // shows as "(deleted)"): stop it so the new one takes the port.
+    stop_outdated_relays(o.relay, uid);
+    for (int i = 0; i < 20; ++i) {
+        uid_t owner = 0;
+        if (!pulse_port_listening(o.net_tcp, o.pulse_port, &owner) || owner != uid) break;
+        if (!outdated_relay_running(o.relay, uid)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
     // Start it now (it exits at once if one already runs).

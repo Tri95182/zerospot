@@ -128,6 +128,12 @@ if [ -n "${RUNTIME_DIRECTORY:-}" ] && [ -d "$RUNTIME_DIRECTORY" ]; then
     # PipeWire link is on).
     printf '%s\n' "$audio" > "$RUNTIME_DIRECTORY/audio.tmp" && chmod 644 "$RUNTIME_DIRECTORY/audio.tmp" &&
         mv -f "$RUNTIME_DIRECTORY/audio.tmp" "$RUNTIME_DIRECTORY/audio"
+    # This service's account number, for zerospot-pulse-relay: it lets only
+    # this account into PipeWire. systemd picks the number (DynamicUser) and
+    # many images can't look it up by name (no nss-systemd). Only this
+    # account can write in this folder, so the relay can trust the file.
+    id -u > "$RUNTIME_DIRECTORY/uid.tmp" && chmod 644 "$RUNTIME_DIRECTORY/uid.tmp" &&
+        mv -f "$RUNTIME_DIRECTORY/uid.tmp" "$RUNTIME_DIRECTORY/uid"
 fi
 
 # Soloist (and its crash reporter) expect a home directory.

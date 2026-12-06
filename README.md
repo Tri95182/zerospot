@@ -193,8 +193,10 @@ straight into the sound card (it would show 0:00 forever). There:
 
 - The ZeroSpot app starts `zerospot-pulse-relay` as your user. It listens on
   `127.0.0.1:4713`, lets in **only Soloist's account** (the kernel tells it
-  who owns each connection, via `/proc/net/tcp`), and forwards to your own
-  PipeWire socket. PipeWire itself never listens on the network or for other
+  who owns each connection, via `/proc/net/tcp`; Soloist's launcher writes
+  its account number to `/run/zerospot-soloist/uid`, a folder only that
+  account can write, because many images can't look systemd's on-the-fly
+  accounts up by name), and forwards to your own PipeWire socket. PipeWire itself never listens on the network or for other
   accounts. `~/.config/autostart/zerospot-pulse-relay.desktop` starts it
   again at the next login (skipped once ZeroSpot is uninstalled; delete the
   file to undo).

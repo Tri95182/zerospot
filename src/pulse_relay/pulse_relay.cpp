@@ -15,7 +15,15 @@
  * account, and copies bytes to and from the user's own PipeWire socket.
  *
  *   zerospot-pulse-relay [--upstream SOCKET] [--port 4713]
+ *       [--allow-uid-file /run/zerospot-soloist/uid]
  *       [--allow-user zerospot-soloist] [--allow-uid N]...
+ *
+ * Soloist's account is a systemd DynamicUser: its number can change at each
+ * start, and many images can't look it up by name (no nss-systemd in
+ * /etc/nsswitch.conf). So Soloist's launcher writes it to
+ * /run/zerospot-soloist/uid, and the relay trusts that file only when the
+ * file and its folder belong to that same account and no one else can
+ * write them. The name lookup stays as a second way.
  *
  * SOCKET defaults to $XDG_RUNTIME_DIR/pulse/native (or /run/user/UID/...).
  *
@@ -30,6 +38,7 @@
 #include <pwd.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -38,6 +47,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,6 +58,7 @@ struct Options {
     unsigned port = 4713;
     std::string upstream;
     std::string allow_user = "zerospot-soloist";
+    std::string allow_uid_file = "/run/zerospot-soloist/uid";
     std::vector<uid_t> allow_uids;
 };
 
@@ -59,10 +70,31 @@ void log_line(const std::string& text) {
     std::fflush(stderr);
 }
 
+// The uid in the file, if the file and its folder are owned by that uid
+// (not root) and writable by no one else. Read for every connection.
+bool uid_from_file(const std::string& path, uid_t& out) {
+    if (path.empty()) return false;
+    struct stat file {}, dir {};
+    const std::string folder = path.substr(0, path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/'));
+    if (::lstat(path.c_str(), &file) != 0 || !S_ISREG(file.st_mode)) return false;
+    if (folder.empty() || ::lstat(folder.c_str(), &dir) != 0 || !S_ISDIR(dir.st_mode)) return false;
+    if ((file.st_mode & 022) != 0 || (dir.st_mode & 022) != 0) return false;
+    std::ifstream in(path);
+    unsigned long value = 0;
+    if (!(in >> value) || value == 0) return false;
+    const uid_t uid = static_cast<uid_t>(value);
+    if (file.st_uid != uid || dir.st_uid != uid) return false;
+    out = uid;
+    return true;
+}
+
 bool allowed(uid_t uid, const Options& o) {
+    if (uid == 0) return false;
     for (uid_t a : o.allow_uids) {
         if (a == uid) return true;
     }
+    uid_t from_file = 0;
+    if (uid_from_file(o.allow_uid_file, from_file) && from_file == uid) return true;
     // Soloist's account is a systemd DynamicUser: its uid can change between
     // restarts, so look it up for every connection (nss-systemd knows it
     // while the service runs).
@@ -127,7 +159,8 @@ void pump(int a, int b) {
 
 int usage() {
     std::fprintf(stderr,
-                 "usage: zerospot-pulse-relay [--upstream SOCKET] [--port N] [--allow-user NAME] [--allow-uid N]...\n");
+                 "usage: zerospot-pulse-relay [--upstream SOCKET] [--port N] [--allow-uid-file PATH]\n"
+                 "                            [--allow-user NAME] [--allow-uid N]...\n");
     return 2;
 }
 
@@ -143,6 +176,8 @@ int main(int argc, char** argv) {
             o.upstream = value;
         } else if (arg == "--port") {
             o.port = static_cast<unsigned>(std::strtoul(value, nullptr, 10));
+        } else if (arg == "--allow-uid-file") {
+            o.allow_uid_file = value;
         } else if (arg == "--allow-user") {
             o.allow_user = value;
         } else if (arg == "--allow-uid") {

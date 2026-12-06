@@ -91,6 +91,8 @@ if [[ "${1:-}" != "--check" ]]; then
         zerospot-soloist-installed.path zerospot-soloist.service zerospot-queue.service \
         zerospot-setup.service zerospot-engine.service 2>/dev/null || true
     sudo pkill -TERM -x zerospot 2>/dev/null || true # the app, if left playing in the background
+    # The PipeWire sound relay (runs as you): the app starts the new one.
+    pkill -TERM -u "$(id -u)" -f '^/usr/lib/zerospot/zerospot-pulse-relay' 2>/dev/null || true
     sleep 2
     step "stopped"
 

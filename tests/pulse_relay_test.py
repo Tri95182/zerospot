@@ -129,6 +129,42 @@ finally:
 
 check("refusals are logged with the uid", "refused a connection from uid %d" % OTHER_UID in log)
 
+# By the account file Soloist's launcher writes (/run/zerospot-soloist/uid):
+# images without nss-systemd can't look the DynamicUser account up by name.
+uid_dir = os.path.join(tmp, "soloist-run")
+uid_file = os.path.join(uid_dir, "uid")
+
+
+def write_uid_file(content, owner, file_mode=0o644, dir_mode=0o755):
+    os.makedirs(uid_dir, exist_ok=True)
+    with open(uid_file, "w") as f:
+        f.write("%d\n" % content)
+    os.chown(uid_dir, owner, owner)
+    os.chown(uid_file, owner, owner)
+    os.chmod(uid_dir, dir_mode)
+    os.chmod(uid_file, file_mode)
+
+
+write_uid_file(SOLOIST_UID, SOLOIST_UID)
+relay = start_relay("--allow-user", "", "--allow-uid-file", uid_file)
+try:
+    check("relay listens (account file)", wait_listening())
+    check("the account in the file gets through", connect_as(SOLOIST_UID) == "echo")
+    check("other accounts are refused (account file)", connect_as(OTHER_UID) == "closed")
+    write_uid_file(OTHER_UID, SOLOIST_UID)
+    check("a file naming another account than its owner is refused", connect_as(OTHER_UID) == "closed")
+    write_uid_file(SOLOIST_UID, SOLOIST_UID, file_mode=0o666)
+    check("a file others can write is refused", connect_as(SOLOIST_UID) == "closed")
+    write_uid_file(SOLOIST_UID, SOLOIST_UID, dir_mode=0o777)
+    check("a folder others can write is refused", connect_as(SOLOIST_UID) == "closed")
+    write_uid_file(SOLOIST_UID, SOLOIST_UID)
+    check("read again per connection (fixed file works again)", connect_as(SOLOIST_UID) == "echo")
+    write_uid_file(0, 0)
+    check("root is never allowed, even from the file", connect_as(0) == "closed")
+finally:
+    relay.terminate()
+    relay.communicate(timeout=5)
+
 # By account name, looked up per connection (Soloist's DynamicUser uid can
 # change between restarts). "nobody" stands in for zerospot-soloist here.
 relay = start_relay("--allow-user", "nobody")
