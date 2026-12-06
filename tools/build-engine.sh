@@ -71,7 +71,7 @@ export GOTOOLCHAIN=auto GOFLAGS=-buildvcs=false CGO_ENABLED=1
 go version
 go build -trimpath -ldflags "-s -w" -o go-librespot ./cmd/daemon
 # ZeroSpot's own engine changes have tests: run them.
-go test -count=1 -run 'TestParseContextAutoplayQuery|TestZerospotLocalRequest|TestZerospotLocalOnlyBlocks' ./daemon/
+go test -count=1 -run 'TestZerospotLocalRequest|TestZerospotLocalOnlyBlocks' ./daemon/
 # Debian packages providing the shared libraries the binary links against
 # (libc6 is always present).
 ldd go-librespot | awk '/=>/ {print $3}' | while read -r lib; do

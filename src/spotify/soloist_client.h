@@ -28,6 +28,10 @@ struct SoloistState {
     std::string status{"idle"}; // idle | playing | paused | buffering
     bool has_item{false};
     Track item;
+    // Where the playing song came from, as Soloist listed it among the
+    // upcoming songs before it started: "autoplay" (Spotify's autoplay),
+    // "queue", "context", or "" (unknown).
+    std::string item_source;
     std::string context_uri;
     std::string context_name;
     int64_t anchor_position_ms{0};
@@ -83,6 +87,10 @@ public:
     void apply_local_status(const std::string& status);
     void apply_local_volume(int volume);
     void apply_local_position(int64_t position_ms);
+    // For a moment after a local seek, keep its position over older ones
+    // from Soloist (its answers to earlier seeks arrive late while a held
+    // key keeps seeking).
+    static constexpr int64_t kLocalSeekHoldMs = 1500;
 
     // Exposed for tests.
     static Track parse_entity(const json::Value& entity);
@@ -102,6 +110,10 @@ private:
     SoloistState shared_;      // written by the reader thread
     SoloistState state_;       // UI-thread copy
     uint64_t seen_generation_{~0ULL};
+    int64_t local_seek_until_ms_{0};
+    int64_t local_anchor_ms_{0};
+    int64_t local_anchor_at_ms_{0};
+    std::string local_seek_uri_;
 };
 
 int64_t unix_time_ms();

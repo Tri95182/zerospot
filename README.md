@@ -126,8 +126,8 @@ shown on the Cardputer screen:
 All three are remembered; after that the Cardputer needs no other device.
 Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
 helper (go-librespot) signs in too but stays hidden from the device list,
-via a small ZeroSpot patch in `packaging/engine-patches/` (a second one adds
-the autoplay request, see Autoplay).
+via a small ZeroSpot patch in `packaging/engine-patches/` (another keeps its
+local API to the Cardputer's own programs).
 To change the API key later, press **K** (Settings) in ZeroSpot and pick
 **Soloist API key**.
 
@@ -213,34 +213,21 @@ straight into the sound card (it would show 0:00 forever). There:
 Without PipeWire nothing changes. `zerospot-update --check` shows which way
 Soloist plays.
 
-## Autoplay (test)
+## Autoplay
 
-When a playlist, album or single song is about to run out (repeat off), Up
-Next asks the library engine for Spotify's autoplay station, seeded with the
-list and the songs just played, and adds its songs after the list, marked
-**Autoplay**. They stay Up Next's own songs: Enter, Space, P and Del work on
-them, the first one is fed to Soloist before the list ends, and more are
-fetched when they run out. Repeat (list or song) never uses autoplay.
-Shuffle isn't available during autoplay (the app says so); **8** goes
-off -> repeat one -> off.
+When a playlist, album or song you started on the Cardputer ends (or you
+press Next on its last song), Up Next steps aside and **Spotify's own
+autoplay** carries on in Soloist, if Autoplay is on in your Spotify account.
+Up Next then shows Spotify's list: Enter skips ahead to a song in it, P /
+Space put a song into Spotify's queue (it plays next), and Del can't remove
+songs from it (Spotify allows no app to). The same holds for music started
+on the phone.
 
-**Spotify's own autoplay** (music started on the phone, or after Up Next
-handed over) doesn't allow repeat. When Spotify ignores **8**, Up Next takes
-the playing song over (`POST /adopt`): it plays it again as a song of its
-own, seeks back to where it was, and turns on repeat one; ZeroSpot's
-autoplay follows it once repeat is off again. Enter on one of Spotify's
-autoplay songs in Up Next does the same. When Spotify accepts repeat (a
-playlist from the phone), nothing is taken over.
-
-The library engine can't ask Spotify for a station out of the box: ZeroSpot's
-patch `packaging/engine-patches/0002-context-autoplay.patch` adds
-`GET /context/autoplay?context_uri=…&recent=<track URIs>`, which returns
-`{"uri": "spotify:station:…"}`; its songs come from `/context/tracks`. If the
-engine gives no station, the end of the list goes on into Soloist's own
-autoplay as before. To turn ZeroSpot's autoplay off:
-`sudo systemctl edit zerospot-queue` and add `Environment=ZEROSPOT_AUTOPLAY=0`
-under `[Service]`. The queue service logs `autoplay: …` lines
-(`journalctl -u zerospot-queue`).
+Spotify allows neither shuffle nor repeat in its autoplay. **4** says
+"Shuffle isn't available during autoplay". **8** goes off -> repeat one ->
+off: Up Next does repeat one itself, jumping back to the start of the song
+just before it ends (`repeat one: back to the start of …` in
+`journalctl -u zerospot-queue`), without taking playback over.
 
 ## Lyrics
 

@@ -190,6 +190,12 @@ void EngineClient::pump() {
     for (auto& callback : ready) {
         callback();
     }
+    if (soloist_ && pending_seek_ms_ >= 0 && monotonic_ms() - last_seek_sent_ms_ >= kSeekSendMs) {
+        // Not into the next song if this one ended meanwhile.
+        if (soloist_->state().item.uri == pending_seek_uri_) soloist_->seek(pending_seek_ms_);
+        last_seek_sent_ms_ = monotonic_ms();
+        pending_seek_ms_ = -1;
+    }
     if (soloist_ && soloist_->pump()) {
         merge_soloist();
         ++status_generation_;
@@ -225,9 +231,11 @@ void EngineClient::merge_soloist() {
     status_.shuffle = s.shuffle;
     status_.can_shuffle = s.can_shuffle;
     status_.can_repeat = s.can_repeat;
-    status_.in_autoplay = false;
-    status_.repeat_context = s.repeat == "context";
-    status_.repeat_track = s.repeat == "track";
+    status_.in_autoplay = s.item_source == "autoplay"; // Spotify's own autoplay
+    // Up Next does repeat one itself where Spotify won't (its autoplay).
+    const bool queue_repeat_one = queue_.reachable && queue_.repeat == "track";
+    status_.repeat_track = s.repeat == "track" || queue_repeat_one;
+    status_.repeat_context = s.repeat == "context" && !status_.repeat_track;
     status_.context_uri = s.context_uri;
     status_.context_name = s.context_name;
     status_.has_next = !s.upcoming.empty();
@@ -237,9 +245,8 @@ void EngineClient::merge_soloist() {
         status_.context_uri = queue_.context_uri;
         status_.context_name = queue_.context_name;
         status_.shuffle = queue_.shuffle;
-        status_.in_autoplay = queue_.has_current && queue_.current.autoplay;
-        // Shuffle needs a playlist or album, and not during autoplay.
-        status_.can_shuffle = !queue_.context_uri.empty() && !status_.in_autoplay;
+        status_.in_autoplay = false;
+        status_.can_shuffle = !queue_.context_uri.empty();
         status_.can_repeat = true;
         status_.repeat_context = queue_.repeat == "context";
         status_.repeat_track = queue_.repeat == "track";
@@ -685,7 +692,7 @@ void EngineClient::queue(PageCallback done) {
             add(queue_.current, "Now playing \xC2\xB7 ");
         }
         for (const auto& e : queue_.upcoming) {
-            add(e, e.queued ? "Queued \xC2\xB7 " : e.autoplay ? "Autoplay \xC2\xB7 " : "");
+            add(e, e.queued ? "Queued \xC2\xB7 " : "");
         }
         page.total = static_cast<int>(page.items.size());
         post([done, page]() {
@@ -855,7 +862,15 @@ void EngineClient::seek(int64_t position_ms, bool relative) {
         int64_t target = relative ? soloist_->position_ms() + position_ms : position_ms;
         if (status_.track.duration_ms > 0) target = std::min(target, status_.track.duration_ms - 500);
         target = std::max<int64_t>(target, 0);
-        soloist_->seek(target);
+        const uint64_t now = monotonic_ms();
+        if (now - last_seek_sent_ms_ >= kSeekSendMs) {
+            soloist_->seek(target);
+            last_seek_sent_ms_ = now;
+            pending_seek_ms_ = -1;
+        } else {
+            pending_seek_ms_ = target; // sent by pump() shortly
+            pending_seek_uri_ = soloist_->state().item.uri;
+        }
         soloist_->apply_local_position(target);
         mark_local_change();
         merge_soloist();
@@ -914,7 +929,10 @@ void EngineClient::set_shuffle(bool enabled) {
 }
 
 void EngineClient::set_repeat(bool context, bool track) {
-    if (queue_available() && queue_.mode != "idle") {
+    // Through Up Next even when it isn't playing its own list: it passes the
+    // setting on to Soloist and does repeat one itself where Spotify won't
+    // (Spotify's autoplay).
+    if (queue_available()) {
         json::Value body = json::Value::make_object();
         const char* mode = track ? "track" : context ? "context" : "off";
         body.set("mode", json::Value::make_string(mode));
@@ -1033,13 +1051,7 @@ void EngineClient::jump_to(const ListItem& item, DoneCallback done) {
         queue_command("/jump", body, std::move(done));
         return;
     }
-    // A song from Soloist's own list (Spotify's autoplay): Up Next takes over
-    // and plays it, so Repeat works and ZeroSpot's autoplay follows it
-    // (Spotify allows neither shuffle nor repeat in its own autoplay).
-    if (queue_available() && !item.uri.empty()) {
-        play_track(item, std::move(done));
-        return;
-    }
+    // Otherwise skip forward to the song in Soloist.
     next(item.uri);
     post_result(std::move(done), soloist_ != nullptr);
 }
@@ -1080,28 +1092,6 @@ void EngineClient::play_now_keep_queue(const ListItem& item, DoneCallback done) 
     body.set("item", item_to_json(item));
     body.set("now", json::Value::make_bool(true));
     queue_command("/queue", body, std::move(done));
-}
-
-bool EngineClient::adopt_playing(DoneCallback done) {
-    if (!queue_available() || queue_driving() || !status_.has_track || status_.track.uri.empty()) return false;
-    const Track& t = status_.track;
-    ListItem item;
-    item.kind = ItemKind::Track;
-    item.uri = t.uri;
-    item.title = t.name;
-    item.subtitle = t.artists;
-    item.image_url = t.cover_url;
-    item.duration_ms = t.duration_ms;
-    item.album_uri = t.album_uri;
-    item.album_name = t.album;
-    item.artist_uri = t.artist_uri;
-    item.artist_name = t.artist_list.empty() ? t.artists : t.artist_list.front().name;
-    item.artists = t.artist_list;
-    json::Value body = json::Value::make_object();
-    body.set("item", item_to_json(item));
-    body.set("position_ms", json::Value::make_number(static_cast<double>(estimated_position_ms())));
-    queue_command("/adopt", body, std::move(done));
-    return true;
 }
 
 void EngineClient::restart_song() {

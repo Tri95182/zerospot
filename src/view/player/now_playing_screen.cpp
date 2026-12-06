@@ -97,7 +97,7 @@ public:
         }
         if (key == '4') {
             const uint64_t now = spotify::monotonic_ms();
-            // No shuffle during autoplay (ZeroSpot's or Spotify's own).
+            // No shuffle during Spotify's autoplay.
             if (status.in_autoplay) {
                 ctx_.shell->toast("Shuffle isn't available during autoplay", true, 2000);
                 return true;
@@ -117,16 +117,14 @@ public:
             return true;
         }
         if (key == '8') {
-            if (!status.can_repeat) {
-                // Spotify's own autoplay: Up Next takes over (repeat one), if it can.
-                if (!take_over(Check{Check::Repeat, false, false, !(status.repeat_context || status.repeat_track), 0})) {
-                    ctx_.shell->toast("Repeat isn't available for what's playing", true, 1800);
-                }
+            // Where Spotify won't repeat (its autoplay), Up Next does repeat one.
+            if (!status.can_repeat && !ctx_.engine.queue_available()) {
+                ctx_.shell->toast("Repeat isn't available for what's playing", true, 1800);
                 return true;
             }
             // off -> repeat all -> repeat one -> off. A song started with a
-            // queue (no playlist playing), or ZeroSpot's autoplay after the
-            // list, has nothing to "repeat all".
+            // queue (no playlist playing), or Spotify's autoplay, has nothing
+            // to "repeat all".
             const bool single = status.context_uri.empty() || status.in_autoplay;
             bool ctx = false, track = false;
             if (!status.repeat_context && !status.repeat_track) {
@@ -228,16 +226,14 @@ public:
     void verify_change(const PlayerStatus& status) {
         if (check_.kind == Check::None) return;
         const auto* st = ctx_.engine.soloist_state();
-        // An error from Spotify about the command: Up Next takes over, or say so.
+        // An error from Spotify about the command: show it.
         if (st && st->error_count > errors_seen_) {
             errors_seen_ = st->error_count;
-            const Check check = check_;
+            const Check::Kind kind = check_.kind;
             check_ = Check{};
-            if (!take_over(check)) {
-                ctx_.shell->toast(std::string(check.kind == Check::Shuffle ? "Shuffle" : "Repeat") +
-                                      " didn't change: " + st->last_error,
-                                  true, 2500);
-            }
+            ctx_.shell->toast(std::string(kind == Check::Shuffle ? "Shuffle" : "Repeat") + " didn't change: " +
+                                  st->last_error,
+                              true, 2500);
             on_status();
             return;
         }
@@ -248,7 +244,7 @@ public:
             (check.kind == Check::Shuffle && status.shuffle != check.shuffle) ||
             (check.kind == Check::Repeat &&
              (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track));
-        if (refused && !take_over(check)) {
+        if (refused) {
             if (check.kind == Check::Shuffle) {
                 // Spotify ignores shuffle in its own autoplay.
                 ctx_.shell->toast("Shuffle isn't available during autoplay", true, 1800);
@@ -548,25 +544,6 @@ private:
     };
     Check check_;
     uint64_t errors_seen_{0};
-
-    // Spotify ignores repeat in its own autoplay (Up Next not in charge):
-    // Up Next takes the song over from where it is, then applies it. A
-    // single song has no "repeat all": that becomes "one". (Shuffle isn't
-    // offered during autoplay.)
-    bool take_over(const Check& check) {
-        if (check.kind != Check::Repeat) return false;
-        const bool started = ctx_.engine.adopt_playing(guarded(alive_, [this, check](const spotify::HttpResponse& r) {
-            if (!r.ok()) {
-                ctx_.shell->toast("Couldn't repeat this song", true, 1800);
-                return;
-            }
-            const bool on = check.repeat_context || check.repeat_track;
-            ctx_.engine.set_repeat(on, on);
-            ctx_.shell->toast(on ? "Repeat one" : "Repeat off", false, 1500);
-            on_status();
-        }));
-        return started;
-    }
 
     lv_obj_t* shuffle_{nullptr};
     lv_obj_t* repeat_{nullptr};

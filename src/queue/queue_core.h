@@ -61,17 +61,6 @@ public:
     void enqueue(const ListItem& item, bool front);
     // Empties Up Next: nothing plays after the current song.
     void clear_upcoming();
-    // Spotify's autoplay: songs that follow once the list (or a single song)
-    // has run out, with repeat off. They play after queued songs and the
-    // list, and go when a new list starts.
-    void set_autoplay(const std::vector<ListItem>& items);
-    // True when the last list song (or the one before it) plays and there is
-    // nothing after it: time to fetch autoplay songs.
-    bool needs_autoplay() const;
-    // Up to max recently played song URIs (oldest first), the seed Spotify
-    // picks autoplay songs from.
-    std::vector<std::string> autoplay_seed(size_t max) const;
-    bool has_autoplay() const { return !autoplay_.empty(); }
     bool remove(const std::string& id);
 
     void set_shuffle(bool shuffle);
@@ -87,9 +76,6 @@ public:
 
 private:
     QueueEntry context_entry(int track_index) const;
-    // The list has no songs left to play (or there is no list).
-    bool list_done() const;
-    bool take_autoplay();
     void push_history();
     void rebuild_order(int anchor);
 
@@ -106,8 +92,6 @@ private:
     bool shuffle_{false};
     Repeat repeat_{Repeat::Off};
     std::deque<QueueEntry> queue_;
-    std::deque<QueueEntry> autoplay_;
-    uint64_t next_autoplay_id_{1};
     std::deque<QueueEntry> history_;
     bool has_current_{false};
     QueueEntry current_;

@@ -1049,65 +1049,71 @@ int main(int argc, char** argv) {
         run_for(3000);
         shot("after_enter");
         std::printf("after enter: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
-        // Up Next took over (Spotify allows no shuffle / repeat in its own
-        // autoplay): repeat works on Now Playing.
+        // Nothing taken over (Enter skips to it in Spotify's autoplay);
+        // repeat one still works there (Up Next does it).
         std::printf("driving after enter: %d\n", engine.queue_driving() ? 1 : 0);
         shell.switch_tab(player::Tab::NowPlaying);
         run_for(800);
         press('8');
         run_for(2000);
-        shot("repeat_after_takeover");
-        std::printf("repeat after takeover: track=%d context=%d can_repeat=%d\n",
+        shot("repeat_in_spotify_autoplay");
+        std::printf("repeat in Spotify's autoplay: track=%d context=%d can_repeat=%d\n",
                     engine.status().repeat_track ? 1 : 0, engine.status().repeat_context ? 1 : 0,
                     engine.status().can_repeat ? 1 : 0);
-    } else if (scenario == "takeover_modes") {
-        // Music from the phone; Spotify ignores shuffle and repeat (as in its
-        // own autoplay): pressing 8 has Up Next take the song over, from
-        // where it was, with repeat one. 4: shuffle stays off (only for
-        // playlists and albums, not autoplay or a single song).
+    } else if (scenario == "spotify_autoplay_modes") {
+        // Spotify's own autoplay (Up Next not in charge; Spotify ignores
+        // shuffle and repeat there): 8 turns on repeat one, which Up Next
+        // does itself near the song's end; nothing is taken over. 4 says
+        // shuffle isn't available.
         mock_post(port, "/mock/approve", "{}");
         run_for(1500);
-        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"ignore_modes\": true}");
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"autoplay\": true, \"ignore_modes\": true}");
         run_for(1000);
         mock_post(port, "/mock/soloist/demo", "{}");
         run_for(1500);
         shell.switch_tab(player::Tab::NowPlaying);
-        run_for(4000);
-        const std::string before = engine.status().track.uri;
-        std::printf("takeover before: driving=%d at=%lld\n", engine.queue_driving() ? 1 : 0,
-                    static_cast<long long>(engine.estimated_position_ms()));
+        press('7'); // on into an autoplay song
+        run_for(2000);
+        const std::string song = engine.status().track.uri;
+        std::printf("autoplay modes: in_autoplay=%d driving=%d\n", engine.status().in_autoplay ? 1 : 0,
+                    engine.queue_driving() ? 1 : 0);
         press('8');
-        run_for(7000);
-        shot("repeat_taken_over");
-        std::printf("takeover repeat: driving=%d same_song=%d repeat_track=%d at=%lld\n",
-                    engine.queue_driving() ? 1 : 0, engine.status().track.uri == before ? 1 : 0,
-                    engine.status().repeat_track ? 1 : 0, static_cast<long long>(engine.estimated_position_ms()));
-        press('4');
         run_for(3500);
-        shot("shuffle_not_after_takeover");
-        std::printf("takeover shuffle: shuffle=%d can_shuffle=%d\n", engine.status().shuffle ? 1 : 0,
-                    engine.status().can_shuffle ? 1 : 0);
-    } else if (scenario == "zs_autoplay") {
-        // ZeroSpot's autoplay: play one song from Search; Up Next asks the
-        // library engine for Spotify's station and lists its songs after it.
+        shot("autoplay_repeat_one");
+        std::printf("autoplay repeat: driving=%d repeat_track=%d same_song=%d\n", engine.queue_driving() ? 1 : 0,
+                    engine.status().repeat_track ? 1 : 0, engine.status().track.uri == song ? 1 : 0);
+        mock_post(port, "/mock/soloist/seek_end", "{\"left_ms\": 1200}");
+        run_for(2500);
+        std::printf("autoplay repeat at end: same_song=%d position=%lld driving=%d\n",
+                    engine.status().track.uri == song ? 1 : 0, static_cast<long long>(engine.estimated_position_ms()),
+                    engine.queue_driving() ? 1 : 0);
+        press('4');
+        run_for(300);
+        shot("autoplay_shuffle_message");
+        run_for(2500);
+        std::printf("autoplay shuffle: shuffle=%d\n", engine.status().shuffle ? 1 : 0);
+        press('8'); // repeat one -> off
+        run_for(1500);
+        std::printf("autoplay repeat off: repeat_track=%d\n", engine.status().repeat_track ? 1 : 0);
+    } else if (scenario == "held_seek") {
+        // Holding seek: Soloist answers late and sends other updates
+        // meanwhile (as in Spotify's autoplay); every step must still move on.
         mock_post(port, "/mock/approve", "{}");
         run_for(1500);
-        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"seek_lag_ms\": 700}");
+        run_for(1000);
+        mock_post(port, "/mock/soloist/demo", "{}");
         run_for(1500);
-        press(LV_KEY_NEXT); // Tab: Search
+        shell.switch_tab(player::Tab::NowPlaying);
         run_for(500);
-        for (const char c : std::string("night")) press(static_cast<uint32_t>(c));
-        press(LV_KEY_ENTER);
-        run_for(2000);
-        shot("search");
-        press(LV_KEY_DOWN);
-        run_for(200);
-        press(LV_KEY_ENTER); // play the song
-        run_for(5000);
-        press('1');
-        run_for(2000);
-        shot("up_next_with_autoplay");
-        std::printf("playing: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
+        const int64_t start = engine.estimated_position_ms();
+        for (int i = 0; i < 8; ++i) {
+            press(LV_KEY_RIGHT);
+            run_for(200);
+        }
+        run_for(2500);
+        const int64_t moved = engine.estimated_position_ms() - start;
+        std::printf("held seek: 8 steps moved %lld ms (want about 40000 + 4100)\n", static_cast<long long>(moved));
     } else if (scenario == "enter_space_p") {
         // The same Enter / Space / P everywhere.
         mock_post(port, "/mock/approve", "{}");

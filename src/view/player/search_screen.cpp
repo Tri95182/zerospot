@@ -308,6 +308,12 @@ public:
         const auto& items = list_->items();
         if (row < 0 || row >= static_cast<int>(items.size())) return;
         const ListItem item = items[static_cast<size_t>(row)];
+        // Not Up Next's list: Spotify's own (the phone's, or its autoplay),
+        // from which Spotify lets no app remove songs.
+        if (!ctx_.engine.queue_driving()) {
+            ctx_.shell->toast("Spotify's own list: songs can't be removed here", true, 2000);
+            return;
+        }
         ctx_.engine.remove_from_queue(item, guarded(alive_, [this](const spotify::HttpResponse&) { reload(); }));
         ctx_.shell->toast("Removed \xE2\x80\x9C" + item.title + "\xE2\x80\x9D", false, 1500);
     }

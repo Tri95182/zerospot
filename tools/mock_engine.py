@@ -271,20 +271,6 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/library/artists":
                 items = [{"uri": "spotify:artist:" + fake_id(a), "name": a, "image_url": None} for a in ARTISTS]
                 return self.send_json(200, self.page(items, q))
-            if p == "/context/autoplay":  # ZeroSpot engine patch 0002
-                ctx, recent = q.get("context_uri", [""])[0], q.get("recent", [""])[0]
-                seeds = [u for u in recent.split(",") if u]
-                if not ctx.startswith("spotify:") or not seeds or len(seeds) > 50 or \
-                        any(not u.startswith("spotify:track:") for u in seeds):
-                    return self.send_json(400)
-                ST.autoplay_requests = getattr(ST, "autoplay_requests", 0) + 1
-                ST.autoplay_last = {"context_uri": ctx, "recent": seeds}
-                if getattr(ST, "autoplay_disabled", False):
-                    return self.send_json(404)
-                return self.send_json(200, {"uri": "spotify:station:" + ctx.split("spotify:", 1)[1]})
-            if p == "/mock/autoplay":  # tests: how often autoplay was asked for
-                return self.send_json(200, {"requests": getattr(ST, "autoplay_requests", 0),
-                                            "last": getattr(ST, "autoplay_last", None)})
             if p == "/context/tracks":
                 uri = q.get("uri", [""])[0]
                 if not uri:
@@ -432,9 +418,6 @@ class Handler(BaseHTTPRequestHandler):
                     SOLOIST.position, SOLOIST.started = 0, time.time()
                     SOLOIST.broadcast({"type": "track_changed", "item": entity(SOLOIST.cur())}, SOLOIST.queue_event())
                 return self.send_json(200, {})
-            if p == "/mock/autoplay":  # tests: {"enabled": false} -> no station
-                ST.autoplay_disabled = not b.get("enabled", True)
-                return self.send_json(200, {})
             if p == "/mock/soloist":
                 with SOLOIST.lock:
                     SOLOIST.logged_in = bool(b.get("logged_in", True))
@@ -450,6 +433,10 @@ class Handler(BaseHTTPRequestHandler):
                     # ignored (no error, no options_changed) while a list
                     # started elsewhere (the phone, /mock/soloist/demo) plays.
                     SOLOIST.ignore_modes = bool(b.get("ignore_modes", False))
+                    # tests: Soloist answers a seek only after this long, and
+                    # sends other updates (queue) meanwhile, as in Spotify's
+                    # autoplay; a held seek must not fall back to older spots.
+                    SOLOIST.seek_lag_ms = int(b.get("seek_lag_ms", 0))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -717,6 +704,19 @@ class Soloist:
                 return self.broadcast({"type": "track_changed", "item": entity(self.cur())},
                                       {"type": "position_sync", "position": self.position_obj()}, self.queue_event())
             if cmd == "seek":
+                lag = getattr(self, "seek_lag_ms", 0)
+                if lag:
+                    target = int(msg.get("position_ms", 0))
+                    reply({"type": "command_result", "command": cmd})
+                    self.broadcast(self.queue_event())  # an update carrying no new position
+
+                    def later():
+                        time.sleep(lag / 1000.0)
+                        with self.lock:
+                            self.position, self.started = target, time.time()
+                            self.broadcast({"type": "position_sync", "position": self.position_obj()})
+                    threading.Thread(target=later, daemon=True).start()
+                    return None
                 self.position, self.started = int(msg.get("position_ms", 0)), time.time()
                 reply({"type": "command_result", "command": cmd})
                 return self.broadcast({"type": "position_sync", "position": self.position_obj()})

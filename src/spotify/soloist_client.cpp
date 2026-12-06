@@ -50,10 +50,22 @@ void apply_item(SoloistState& state, const json::Value& item) {
     if (!item.is_object() || item["uri"].str().empty()) {
         state.has_item = false;
         state.item = Track{};
+        state.item_source.clear();
         return;
     }
+    const std::string previous_uri = state.has_item ? state.item.uri : std::string();
     state.item = SoloistClient::parse_entity(item);
     state.has_item = true;
+    if (state.item.uri != previous_uri) {
+        // A new song: where did Soloist list it before it started?
+        state.item_source.clear();
+        for (const auto& upcoming : state.upcoming) {
+            if (upcoming.uri == state.item.uri) {
+                state.item_source = upcoming.source;
+                break;
+            }
+        }
+    }
 }
 
 void apply_context(SoloistState& state, const json::Value& context) {
@@ -260,6 +272,10 @@ bool SoloistClient::pump() {
     if (shared_.generation == seen_generation_) return false;
     seen_generation_ = shared_.generation;
     state_ = shared_;
+    if (local_seek_until_ms_ && unix_time_ms() < local_seek_until_ms_ && state_.item.uri == local_seek_uri_) {
+        state_.anchor_position_ms = local_anchor_ms_;
+        state_.anchor_timestamp_ms = local_anchor_at_ms_;
+    }
     return true;
 }
 
@@ -355,6 +371,10 @@ void SoloistClient::apply_local_volume(int volume) {
 void SoloistClient::apply_local_position(int64_t position_ms) {
     state_.anchor_position_ms = position_ms;
     state_.anchor_timestamp_ms = unix_time_ms();
+    local_anchor_ms_ = state_.anchor_position_ms;
+    local_anchor_at_ms_ = state_.anchor_timestamp_ms;
+    local_seek_until_ms_ = state_.anchor_timestamp_ms + kLocalSeekHoldMs;
+    local_seek_uri_ = state_.item.uri;
 }
 
 } // namespace spotify

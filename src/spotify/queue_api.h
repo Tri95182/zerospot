@@ -24,10 +24,9 @@ namespace spotify {
 constexpr uint16_t kQueuePort = 3679;
 
 struct QueueEntry {
-    std::string id;      // stable within one queue: "c<index>" (list), "q<n>" (queued), "a<n>" (autoplay)
+    std::string id;      // stable within one queue: "c<index>" (list) or "q<n>" (queued)
     ListItem item;
     bool queued{false};  // you queued it (plays before the rest of the list)
-    bool autoplay{false}; // Spotify's autoplay, after the list ("a<n>")
 };
 
 struct QueueSnapshot {

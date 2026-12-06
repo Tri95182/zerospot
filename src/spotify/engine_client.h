@@ -86,10 +86,6 @@ public:
                            DoneCallback done = {});
     // Play this song now; Up Next carries on after it (Up Next's played songs).
     void play_now_keep_queue(const ListItem& item, DoneCallback done = {});
-    // Up Next takes over the song Soloist plays on its own (Spotify's
-    // autoplay, where Spotify ignores shuffle and repeat): it carries on from
-    // the same position as a song of Up Next's. False if it can't.
-    bool adopt_playing(DoneCallback done);
     // The song playing, from the start (playing again if it was paused).
     void restart_song();
     // Plays an Up Next entry now.
@@ -190,6 +186,12 @@ private:
     std::string last_error_;
     uint64_t status_generation_{0};
     uint64_t last_local_change_ms_{0};
+    // Held seek: Soloist gets at most one seek per kSeekSendMs (it
+    // re-buffers on each); the last target always goes out (pump).
+    static constexpr uint64_t kSeekSendMs = 400;
+    uint64_t last_seek_sent_ms_{0};
+    int64_t pending_seek_ms_{-1};
+    std::string pending_seek_uri_; // the song it was for
     uint64_t last_queue_change_ms_{0};
     // Set when Up Next changes locally: the next /state poll fetches the
     // whole list instead of asking "changed since <tag>?".

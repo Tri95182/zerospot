@@ -72,8 +72,7 @@ void log_line(const std::string& text) {
 
 struct FetchResult {
     uint64_t ticket{0};
-    Page page;             // a /context/tracks request
-    HttpResponse response; // a raw request (request_raw)
+    Page page; // a /context/tracks request
 };
 
 class Fetcher {
@@ -93,16 +92,6 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             pending_ = {ticket, uri};
-            pending_raw_ = false;
-        }
-        cv_.notify_all();
-    }
-    // GET <path> as is; the reply comes back in FetchResult::response.
-    void request_raw(uint64_t ticket, const std::string& path) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            pending_ = {ticket, path};
-            pending_raw_ = true;
         }
         cv_.notify_all();
     }
@@ -120,23 +109,17 @@ private:
         http.set_timeout_ms(10000);
         while (true) {
             std::pair<uint64_t, std::string> job;
-            bool raw = false;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
                 cv_.wait(lock, [this] { return stop_ || pending_.first != 0; });
                 if (stop_) return;
                 job = pending_;
-                raw = pending_raw_;
                 pending_ = {0, ""};
             }
             FetchResult result;
             result.ticket = job.first;
-            if (raw) {
-                result.response = http.get(job.second);
-            } else {
-                result.page =
-                    EngineClient::parse_context_tracks(http.get("/context/tracks?uri=" + HttpClient::url_encode(job.second)));
-            }
+            result.page =
+                EngineClient::parse_context_tracks(http.get("/context/tracks?uri=" + HttpClient::url_encode(job.second)));
             std::lock_guard<std::mutex> lock(mutex_);
             results_.push_back(std::move(result));
         }
@@ -149,7 +132,6 @@ private:
     std::condition_variable cv_;
     bool stop_{false};
     std::pair<uint64_t, std::string> pending_{0, ""};
-    bool pending_raw_{false};
     std::deque<FetchResult> results_;
 };
 
@@ -157,15 +139,11 @@ private:
 
 class QueueService {
 public:
-    QueueService(SoloistClient& soloist, Fetcher& fetcher, Fetcher& list_fetcher, Fetcher& autoplay_fetcher)
-        : soloist_(soloist), fetcher_(fetcher), list_fetcher_(list_fetcher), autoplay_fetcher_(autoplay_fetcher) {
-        // Test build: autoplay songs from the library engine, on unless
-        // ZEROSPOT_AUTOPLAY=0.
-        const char* env = std::getenv("ZEROSPOT_AUTOPLAY");
-        autoplay_enabled_ = !(env && std::strcmp(env, "0") == 0);
-    }
+    QueueService(SoloistClient& soloist, Fetcher& fetcher, Fetcher& list_fetcher)
+        : soloist_(soloist), fetcher_(fetcher), list_fetcher_(list_fetcher) {}
 
     void tick();
+    void tick_repeat_one();
     std::string handle(const std::string& method, const std::string& path, const json::Value& body, int& status);
 
 private:
@@ -173,9 +151,6 @@ private:
 
     void start_fetch();
     void on_fetch(const FetchResult& result);
-    void tick_autoplay();
-    void tick_resume();
-    void on_autoplay(const FetchResult& result);
     void on_soloist();
     void on_track_changed(const std::string& uri, const std::string& title);
     void hand_over(const std::string& uri);
@@ -199,19 +174,6 @@ private:
     Fetcher& fetcher_;
     // Lists added to the queue with P: fetched one after another.
     Fetcher& list_fetcher_;
-    Fetcher& autoplay_fetcher_;
-    // Spotify's autoplay, from the library engine (go-librespot, ZeroSpot
-    // patch 0002): near the end of the list, GET /context/autoplay gives a
-    // station; its songs (GET /context/tracks) follow the list in Up Next.
-    enum class AutoplayStage { Idle, Station, Tracks };
-    bool autoplay_enabled_{true};
-    AutoplayStage autoplay_stage_{AutoplayStage::Idle};
-    uint64_t autoplay_ticket_{0};
-    std::string autoplay_for_;   // context + current song it was asked for
-    std::string autoplay_station_;
-    int autoplay_attempts_{0};
-    uint64_t autoplay_due_ms_{0};   // next /context/tracks poll
-    uint64_t autoplay_retry_ms_{0}; // after a failure, not before this
     struct ListJob {
         std::string uri;
         std::string fetch_uri;
@@ -245,11 +207,7 @@ private:
     };
     std::vector<Requested> requested_;
     std::string skipping_uri_;   // a stale preload we skip through on the way
-    // /adopt: once Soloist plays this song again, seek back to resume_at_ms_.
-    std::string resume_uri_;
-    std::string resume_title_;
-    int64_t resume_at_ms_{0};
-    uint64_t resume_until_ms_{0}; // only right after /adopt
+    uint64_t repeat_one_quiet_until_ms_{0}; // tick_repeat_one: once per song end
     // A song we didn't ask for that started while our own request was still
     // on its way: often a late event from before it (e.g. the phone's last
     // skip), followed at once by ours. Decided within kForeignWaitMs: ours
@@ -548,8 +506,7 @@ void QueueService::tick() {
     if (soloist_.pump()) on_soloist();
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
-    tick_autoplay();
-    tick_resume();
+    tick_repeat_one();
     if (!fetching_ && fetch_due_ms_ && now_ms() >= fetch_due_ms_) {
         fetch_due_ms_ = 0;
         start_fetch();
@@ -590,98 +547,21 @@ void QueueService::tick() {
     }
 }
 
-// After /adopt: the song starts again from 0:00 (same song, so no "track
-// changed"); once that shows, seek back to where it was.
-void QueueService::tick_resume() {
-    if (resume_uri_.empty()) return;
-    if (now_ms() > resume_until_ms_) {
-        resume_uri_.clear();
-        return;
-    }
+// Repeat one while Up Next isn't playing its own list (the phone's list, or
+// Spotify's autoplay, where Spotify ignores repeat): just before the song
+// ends, back to its start. Soloist stays where it is; nothing is taken over.
+void QueueService::tick_repeat_one() {
+    if (mode_ == Mode::Ours || core_.repeat() != Repeat::Track) return;
     const SoloistState& s = soloist_.state();
-    if (!s.has_item || s.status != "playing") return;
-    if (s.item.uri != resume_uri_ && (resume_title_.empty() || s.item.name != resume_title_)) return;
-    if (soloist_.position_ms() + 3000 > resume_at_ms_) return; // not restarted yet
-    soloist_.seek(resume_at_ms_);
-    resume_uri_.clear();
-}
-
-void QueueService::tick_autoplay() {
-    while (auto result = autoplay_fetcher_.take()) on_autoplay(*result);
+    if (!s.has_item || s.status != "playing" || s.repeat == "track") return; // Soloist repeats it itself
+    const int64_t duration = s.item.duration_ms;
+    if (duration <= 0) return;
+    if (duration - soloist_.position_ms() > 1500) return;
     const uint64_t now = now_ms();
-    if (autoplay_stage_ == AutoplayStage::Tracks && autoplay_due_ms_ && now >= autoplay_due_ms_) {
-        autoplay_due_ms_ = 0;
-        autoplay_fetcher_.request(autoplay_ticket_, autoplay_station_);
-        return;
-    }
-    if (!autoplay_enabled_ || autoplay_stage_ != AutoplayStage::Idle || mode_ != Mode::Ours) return;
-    if (!core_.needs_autoplay()) return;
-    const std::string key = core_.context_uri() + "|" + core_.current().id + "|" + core_.current().item.uri;
-    if (key == autoplay_for_ && now < autoplay_retry_ms_) return;
-    const std::vector<std::string> seed = core_.autoplay_seed(50);
-    if (seed.empty()) return;
-    std::string recent;
-    for (const auto& uri : seed) recent += (recent.empty() ? "" : ",") + uri;
-    // A single song has no list: its own URI stands in for the context.
-    const std::string context = core_.context_uri().empty() ? core_.current().item.uri : core_.context_uri();
-    autoplay_for_ = key;
-    autoplay_stage_ = AutoplayStage::Station;
-    autoplay_fetcher_.request_raw(++autoplay_ticket_, "/context/autoplay?context_uri=" + HttpClient::url_encode(context) +
-                                                          "&recent=" + HttpClient::url_encode(recent));
-}
-
-void QueueService::on_autoplay(const FetchResult& result) {
-    if (result.ticket != autoplay_ticket_) return; // an older request
-    const auto give_up = [&](const std::string& why) {
-        log_line("autoplay: " + why);
-        autoplay_stage_ = AutoplayStage::Idle;
-        autoplay_retry_ms_ = now_ms() + 5 * 60 * 1000; // not again for this song soon
-    };
-    const std::string key = core_.context_uri() + "|" + (core_.has_current() ? core_.current().id : "") + "|" +
-                            (core_.has_current() ? core_.current().item.uri : "");
-    if (key != autoplay_for_ || !core_.needs_autoplay()) {
-        autoplay_stage_ = AutoplayStage::Idle; // Up Next moved on meanwhile
-        return;
-    }
-    if (autoplay_stage_ == AutoplayStage::Station) {
-        if (result.response.status != 200) {
-            give_up("no station from the library engine (HTTP " + std::to_string(result.response.status) + ")");
-            return;
-        }
-        autoplay_station_ = json::parse(result.response.body)["uri"].str();
-        if (autoplay_station_.rfind("spotify:station:", 0) != 0) {
-            give_up("the library engine sent no station");
-            return;
-        }
-        autoplay_stage_ = AutoplayStage::Tracks;
-        autoplay_attempts_ = 0;
-        autoplay_fetcher_.request(autoplay_ticket_, autoplay_station_);
-        return;
-    }
-    if (autoplay_stage_ != AutoplayStage::Tracks) return;
-    const Page& page = result.page;
-    ++autoplay_attempts_;
-    const bool placeholders =
-        std::any_of(page.items.begin(), page.items.end(), [](const ListItem& i) { return i.placeholder; });
-    if ((!page.ok() || !page.ready || placeholders || page.items.empty()) && autoplay_attempts_ < 20) {
-        autoplay_due_ms_ = now_ms() + (page.ok() ? 700 : 1500);
-        return;
-    }
-    std::vector<ListItem> items;
-    for (const auto& item : page.items) {
-        if (item.uri.empty() || item.placeholder || item.uri == core_.current().item.uri) continue;
-        items.push_back(item);
-        if (items.size() >= 50) break;
-    }
-    if (items.empty()) {
-        give_up("the station " + autoplay_station_ + " has no songs");
-        return;
-    }
-    core_.set_autoplay(items);
-    autoplay_stage_ = AutoplayStage::Idle;
-    preloaded_for_.clear(); // preload the first autoplay song if it is next
-    ++version_;
-    log_line("autoplay: " + std::to_string(items.size()) + " songs from " + autoplay_station_);
+    if (now < repeat_one_quiet_until_ms_) return; // just did
+    repeat_one_quiet_until_ms_ = now + 4000;
+    log_line("repeat one: back to the start of " + s.item.uri);
+    soloist_.seek(0);
 }
 
 QueueSnapshot QueueService::snapshot() const {
@@ -749,31 +629,6 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         sync_repeat();
         soloist_.set_shuffle(false);
         if (core_.has_current()) play_current();
-    } else if (path == "/adopt") {
-        // {item, position_ms}: Up Next takes over the song Soloist plays on
-        // its own (Spotify's autoplay, where Spotify refuses shuffle and
-        // repeat): it plays it again as a song of ours, from where it was,
-        // and ZeroSpot's autoplay follows it.
-        const ListItem item = item_from_json(body["item"]);
-        if (item.uri.empty()) {
-            status = 400;
-            return "{\"error\":\"nothing to adopt\"}";
-        }
-        core_.play_single(item);
-        loading_ = false;
-        next_after_load_ = false;
-        fetch_due_ms_ = 0;
-        mode_ = Mode::Ours;
-        added_.clear();
-        const int64_t at = body["position_ms"].i64();
-        resume_uri_ = at > 3000 ? item.uri : std::string();
-        resume_title_ = item.title;
-        resume_at_ms_ = at;
-        resume_until_ms_ = now_ms() + 10000;
-        log_line("taking over " + item.uri + " from Spotify (at " + std::to_string(at / 1000) + " s)");
-        sync_repeat();
-        soloist_.set_shuffle(false);
-        play_current();
     } else if (path == "/next") {
         if (external || mode_ == Mode::Idle) {
             // Not ours (music from the phone, or nothing started here yet):
@@ -850,7 +705,9 @@ std::string QueueService::handle(const std::string& method, const std::string& p
                 core_.play_single(item); // nothing playing: just play it
                 mode_ = Mode::Ours;
                 play_current();
-            } else if (external) {
+            } else if (external || soloist_.state().has_item) {
+                // Music from elsewhere (the phone, Spotify's autoplay): into
+                // Spotify's own queue, which plays it next.
                 soloist_.add_to_queue(item.uri);
                 soloist_.request_queue(50);
             } else {
@@ -874,11 +731,14 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         preloaded_for_.clear();
     } else if (path == "/repeat") {
         const Repeat repeat = zerospot::repeat_from_string(body["mode"].str());
-        if (external) {
-            soloist_.set_repeat(zerospot::repeat_to_string(repeat));
-        } else {
-            core_.set_repeat(repeat);
+        core_.set_repeat(repeat);
+        if (mode_ == Mode::Ours) {
             sync_repeat();
+        } else {
+            // Not our list (the phone's, or Spotify's autoplay): Soloist
+            // repeats if Spotify lets it; repeat one Up Next also does itself
+            // (tick_repeat_one), as Spotify ignores repeat in its autoplay.
+            soloist_.set_repeat(zerospot::repeat_to_string(repeat));
         }
         preloaded_for_.clear();
     } else if (path == "/stop") {
@@ -1025,8 +885,7 @@ int main(int argc, char** argv) {
     soloist.start();
     Fetcher fetcher("127.0.0.1", engine_port);
     Fetcher list_fetcher("127.0.0.1", engine_port);
-    Fetcher autoplay_fetcher("127.0.0.1", engine_port);
-    QueueService service(soloist, fetcher, list_fetcher, autoplay_fetcher);
+    QueueService service(soloist, fetcher, list_fetcher);
     log_line("listening on 127.0.0.1:" + std::to_string(port) + " (Soloist " + std::to_string(soloist_port) +
              ", library " + std::to_string(engine_port) + ")");
 

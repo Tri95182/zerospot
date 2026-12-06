@@ -83,10 +83,12 @@ missing key fails instead of waiting for a password prompt.
   client uses still exist (`api-spec.yml` in that repo).
 - Spotify's terms: no feature that saves decrypted audio or bypasses Premium.
 - Engine patches (`packaging/engine-patches/`): 0001 hides the engine from
-  Connect, 0002 adds `GET /context/autoplay` (station for Up Next's autoplay,
-  test in ci86+), 0003 refuses API requests from web pages (Origin header)
-  and non-loopback Host names (DNS rebinding). Their Go tests run in
-  `tools/build-engine.sh`. Go can't build
+  Connect, 0003 refuses API requests from web pages (Origin header) and
+  non-loopback Host names (DNS rebinding); its Go tests run in
+  `tools/build-engine.sh`. 0002 (ZeroSpot's own autoplay, ci86-ci94) was
+  removed in ci95: Spotify's own autoplay in Soloist carries on after Up
+  Next's list; Up Next does repeat one there itself (Spotify ignores repeat
+  in its autoplay) and never takes playback over. Go can't build
   here (no module downloads): CI compiles it.
 - PipeWire images (2nd Cardputer `pi@192.168.1.24`, user pi, PipeWire 1.4
   with a speaker filter chain holding the card): the app starts
