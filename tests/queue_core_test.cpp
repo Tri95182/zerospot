@@ -269,6 +269,40 @@ int main() {
         CHECK(q.needs_autoplay()); // ran out: fetch more
         CHECK(!q.advance(false));
     }
+    {
+        // Shuffle during autoplay mixes the autoplay songs; the finished list
+        // doesn't come back into Up Next.
+        QueueCore q(8);
+        q.begin_context("spotify:album:a", "Album", song(8), 8, false);
+        q.load_context(songs(10));
+        CHECK(q.advance(true) && cur(q) == song(9).uri);
+        std::vector<ListItem> extra;
+        for (int i = 100; i < 120; ++i) extra.push_back(song(i));
+        q.set_autoplay(extra);
+        auto up = q.upcoming(50);
+        CHECK(up.size() == 20 && up[2].autoplay);
+        CHECK(q.jump(up[2].id) && cur(q) == song(102).uri && q.current().autoplay);
+        q.set_shuffle(true);
+        CHECK(q.shuffle());
+        CHECK(q.current().autoplay && cur(q) == song(102).uri); // the playing song stays
+        up = q.upcoming(50);
+        bool all_autoplay = true, mixed = false;
+        for (size_t i = 0; i < up.size(); ++i) {
+            if (!up[i].autoplay) all_autoplay = false;
+            if (up[i].item.uri != song(103 + static_cast<int>(i)).uri) mixed = true;
+        }
+        CHECK(up.size() == 17 && all_autoplay); // no list songs came back
+        CHECK(mixed);                           // the autoplay songs were shuffled
+        CHECK(q.advance(true) && q.current().autoplay);
+        q.set_shuffle(false);
+        for (const auto& e : q.upcoming(50)) CHECK(e.autoplay); // still only autoplay
+        // Repeat one repeats the autoplay song; off: autoplay goes on.
+        const std::string playing = cur(q);
+        q.set_repeat(Repeat::Track);
+        CHECK(q.advance(true) && cur(q) == playing);
+        q.set_repeat(Repeat::Off);
+        CHECK(q.advance(true) && cur(q) != playing && q.current().autoplay);
+    }
     if (failures) {
         std::printf("QUEUE CORE: %d failure(s)\n", failures);
         return 1;

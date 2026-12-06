@@ -1049,6 +1049,17 @@ int main(int argc, char** argv) {
         run_for(3000);
         shot("after_enter");
         std::printf("after enter: %s\n", engine.status().has_track ? engine.status().track.name.c_str() : "-");
+        // Up Next took over (Spotify allows no shuffle / repeat in its own
+        // autoplay): repeat works on Now Playing.
+        std::printf("driving after enter: %d\n", engine.queue_driving() ? 1 : 0);
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(800);
+        press('8');
+        run_for(2000);
+        shot("repeat_after_takeover");
+        std::printf("repeat after takeover: track=%d context=%d can_repeat=%d\n",
+                    engine.status().repeat_track ? 1 : 0, engine.status().repeat_context ? 1 : 0,
+                    engine.status().can_repeat ? 1 : 0);
     } else if (scenario == "zs_autoplay") {
         // ZeroSpot's autoplay: play one song from Search; Up Next asks the
         // library engine for Spotify's station and lists its songs after it.

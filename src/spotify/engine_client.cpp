@@ -225,6 +225,7 @@ void EngineClient::merge_soloist() {
     status_.shuffle = s.shuffle;
     status_.can_shuffle = s.can_shuffle;
     status_.can_repeat = s.can_repeat;
+    status_.in_autoplay = false;
     status_.repeat_context = s.repeat == "context";
     status_.repeat_track = s.repeat == "track";
     status_.context_uri = s.context_uri;
@@ -236,7 +237,8 @@ void EngineClient::merge_soloist() {
         status_.context_uri = queue_.context_uri;
         status_.context_name = queue_.context_name;
         status_.shuffle = queue_.shuffle;
-        status_.can_shuffle = !queue_.context_uri.empty();
+        status_.in_autoplay = queue_.has_current && queue_.current.autoplay;
+        status_.can_shuffle = !queue_.context_uri.empty() || status_.in_autoplay;
         status_.can_repeat = true;
         status_.repeat_context = queue_.repeat == "context";
         status_.repeat_track = queue_.repeat == "track";
@@ -1023,11 +1025,18 @@ void EngineClient::jump_to(const ListItem& item, DoneCallback done) {
     // Up Next shows the service's list only while it drives playback; then
     // its ids are the service's. Otherwise the rows are Soloist's own list
     // (e.g. Spotify's autoplay after a playlist ends), whose ids the service
-    // doesn't know: skip forward to the song in Soloist instead.
+    // doesn't know.
     if (queue_driving() && !item.uid.empty()) {
         json::Value body = json::Value::make_object();
         body.set("id", json::Value::make_string(item.uid));
         queue_command("/jump", body, std::move(done));
+        return;
+    }
+    // A song from Soloist's own list (Spotify's autoplay): Up Next takes over
+    // and plays it, so Repeat works and ZeroSpot's autoplay follows it
+    // (Spotify allows neither shuffle nor repeat in its own autoplay).
+    if (queue_available() && !item.uri.empty()) {
+        play_track(item, std::move(done));
         return;
     }
     next(item.uri);

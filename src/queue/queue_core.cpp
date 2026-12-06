@@ -405,6 +405,16 @@ bool QueueCore::remove(const std::string& id) {
 void QueueCore::set_shuffle(bool shuffle) {
     shuffle_ = shuffle;
     ++generation_;
+    if (has_current_ && current_.autoplay) {
+        // Autoplay plays after the list: the list stays finished (its order
+        // only matters for next time); shuffle the autoplay songs instead.
+        if (loaded_) {
+            rebuild_order(-1);
+            pos_ = static_cast<int>(order_.size()) - 1;
+        }
+        if (shuffle) std::shuffle(autoplay_.begin(), autoplay_.end(), rng_);
+        return;
+    }
     if (!loaded_) return;
     int anchor = -1;
     if (has_current_) {

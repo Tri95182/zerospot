@@ -63,6 +63,9 @@ struct PlayerStatus {
     // Soloist, a single song started with a queue has no playlist to shuffle.
     bool can_shuffle{true};
     bool can_repeat{true};
+    // ZeroSpot's autoplay is playing (after the list): repeat can only be
+    // "one"; shuffle mixes the autoplay songs.
+    bool in_autoplay{false};
     bool has_track{false};
     Track track;
     bool has_next{false};

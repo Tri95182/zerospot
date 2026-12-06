@@ -115,8 +115,9 @@ public:
                 return true;
             }
             // off -> repeat all -> repeat one -> off. A song started with a
-            // queue (no playlist playing) has nothing to "repeat all".
-            const bool single = status.context_uri.empty();
+            // queue (no playlist playing), or ZeroSpot's autoplay after the
+            // list, has nothing to "repeat all".
+            const bool single = status.context_uri.empty() || status.in_autoplay;
             bool ctx = false, track = false;
             if (!status.repeat_context && !status.repeat_track) {
                 if (single) track = true; else ctx = true;

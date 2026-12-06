@@ -727,7 +727,9 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         soloist_.set_shuffle(false);
         if (core_.has_current()) play_current();
     } else if (path == "/next") {
-        if (external) {
+        if (external || mode_ == Mode::Idle) {
+            // Not ours (music from the phone, or nothing started here yet):
+            // Soloist skips in its own list; Up Next stays as it is.
             soloist_.skip_next();
         } else if (loading_) {
             // The list is still loading, so the next song isn't known yet:
@@ -739,7 +741,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             skip_past_end();
         }
     } else if (path == "/prev") {
-        if (external) {
+        if (external || mode_ == Mode::Idle) {
             soloist_.skip_prev();
         } else if (soloist_.position_ms() > 3000 || !core_.back()) {
             soloist_.seek(0);

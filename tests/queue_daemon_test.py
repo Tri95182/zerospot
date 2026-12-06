@@ -312,6 +312,20 @@ def main():
         check(st["mode"] == "idle" and not st.get("current"), "stop clears Up Next")
         check(wait_for(lambda: now()["status"] == "paused"), "stop pauses Soloist")
 
+        # Music started elsewhere (the phone) while Up Next is idle: Next and
+        # Previous skip in Soloist's own list and leave Up Next as it was.
+        http(ENGINE, "/mock/soloist/demo", {})
+        check(wait_for(lambda: now()["status"] == "playing"), "the phone plays a playlist")
+        time.sleep(0.5)
+        mode_before = q("/state")["mode"]
+        first = now()["uri"]
+        st = q("/next")
+        check(st["mode"] == mode_before, "next while idle leaves Up Next's mode (%s -> %s)" % (mode_before, st["mode"]))
+        check(wait_for(lambda: now()["uri"] != first), "next while idle skips in Soloist")
+        st = q("/prev")
+        check(st["mode"] == mode_before, "previous while idle leaves Up Next's mode")
+        check(wait_for(lambda: now()["uri"] == first), "previous while idle goes back in Soloist")
+
         # Browsers can't drive it.
         code, _ = http(QUEUE, "/next", {}, {"Origin": "http://evil.example"})
         check(code == 403, "a request with Origin is refused")
