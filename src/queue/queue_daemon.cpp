@@ -144,6 +144,8 @@ public:
 
     void tick();
     void tick_repeat_one();
+    void tick_waiting_list();
+    void take_over_waiting_list();
     std::string handle(const std::string& method, const std::string& path, const json::Value& body, int& status);
 
 private:
@@ -208,6 +210,13 @@ private:
     std::vector<Requested> requested_;
     std::string skipping_uri_;   // a stale preload we skip through on the way
     uint64_t repeat_one_quiet_until_ms_{0}; // tick_repeat_one: once per song end
+    // P / Space on a list while Spotify plays its own (the phone's list or
+    // its autoplay): the list loads, its first song waits in Spotify's queue
+    // (it plays after the current song), and Up Next takes over once it
+    // starts.
+    bool start_after_current_{false};
+    std::string waiting_uri_;
+    std::string waiting_title_;
     // A song we didn't ask for that started while our own request was still
     // on its way: often a late event from before it (e.g. the phone's last
     // skip), followed at once by ours. Decided within kForeignWaitMs: ours
@@ -259,9 +268,20 @@ void QueueService::on_fetch(const FetchResult& result) {
     const bool started = core_.load_context(page.items);
     loading_ = false;
     ++version_;
-    if (started) {
+    if (started && start_after_current_) {
+        // After Spotify's current song: its first song into Spotify's queue.
+        waiting_uri_ = core_.current().item.uri;
+        waiting_title_ = core_.current().item.title;
+        if (soloist_.add_to_queue(waiting_uri_)) {
+            added_.push_back({waiting_uri_, now_ms()});
+            soloist_.request_queue(10);
+        }
+        log_line(core_.context_name() + " plays after this song (" + waiting_uri_ + " in Spotify's queue)");
+    } else if (started) {
         mode_ = Mode::Ours;
         play_current();
+    } else if (start_after_current_) {
+        start_after_current_ = false; // nothing to play in that list
     }
     if (next_after_load_) {
         // Next was pressed while the list loaded: do it now.
@@ -361,6 +381,11 @@ void QueueService::maybe_preload() {
 
 void QueueService::on_track_changed(const std::string& uri, const std::string& title) {
     if (std::getenv("ZEROSPOT_QUEUE_DEBUG")) log_line("track -> " + uri);
+    if (start_after_current_ && !waiting_uri_.empty() &&
+        (uri == waiting_uri_ || (!title.empty() && title == waiting_title_))) {
+        take_over_waiting_list(); // the list's first song, from Spotify's queue
+        return;
+    }
     if (!skipping_uri_.empty() && uri == skipping_uri_) {
         skipping_uri_.clear();
         return;
@@ -507,6 +532,7 @@ void QueueService::tick() {
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
     tick_repeat_one();
+    tick_waiting_list();
     if (!fetching_ && fetch_due_ms_ && now_ms() >= fetch_due_ms_) {
         fetch_due_ms_ = 0;
         start_fetch();
@@ -547,6 +573,38 @@ void QueueService::tick() {
     }
 }
 
+// The waiting list's first song started (from Spotify's queue): Up Next plays
+// the list from here on.
+void QueueService::take_over_waiting_list() {
+    start_after_current_ = false;
+    erase_added(waiting_uri_);
+    waiting_uri_.clear();
+    requested_.clear();
+    foreign_uri_.clear();
+    skipping_uri_.clear();
+    mode_ = Mode::Ours;
+    sync_repeat();
+    soloist_.set_shuffle(false);
+    ++version_;
+    log_line("playing " + core_.context_name() + " (after Spotify's song)");
+}
+
+// The waiting song may be the one that was already playing (Space on the
+// list you're listening to): then no song change shows. Once it has left
+// Spotify's queue, it is the one playing.
+void QueueService::tick_waiting_list() {
+    if (!start_after_current_ || waiting_uri_.empty()) return;
+    const SoloistState& s = soloist_.state();
+    if (!s.has_item || s.item.uri != waiting_uri_ || !s.queue_known) return;
+    const auto added = std::find_if(added_.begin(), added_.end(), [&](const Added& a) { return a.uri == waiting_uri_; });
+    if (added != added_.end() && now_ms() - added->at_ms < 1500) return; // just queued
+    const bool still_queued = std::any_of(s.upcoming.begin(), s.upcoming.end(), [&](const ListItem& u) {
+        return u.uri == waiting_uri_ && u.source == "queue";
+    });
+    if (still_queued) return;
+    take_over_waiting_list();
+}
+
 // Repeat one while Up Next isn't playing its own list (the phone's list, or
 // Spotify's autoplay, where Spotify ignores repeat): just before the song
 // ends, back to its start. Soloist stays where it is; nothing is taken over.
@@ -568,7 +626,12 @@ QueueSnapshot QueueService::snapshot() const {
     QueueSnapshot snap;
     snap.reachable = true;
     const bool has = core_.has_current() || loading_;
-    snap.mode = mode_ == Mode::External ? "external" : (has ? "zerospot" : "idle");
+    // A list waiting for Spotify's current song (start_after_current_) isn't
+    // playing yet: Spotify's own list is what plays.
+    snap.mode = mode_ == Mode::External                       ? "external"
+                : (start_after_current_ && mode_ != Mode::Ours) ? "idle"
+                : has                                          ? "zerospot"
+                                                               : "idle";
     snap.context_uri = core_.context_uri();
     snap.context_name = core_.context_name();
     snap.loading = loading_;
@@ -601,6 +664,10 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         return "{\"error\":\"not found\"}";
     }
     const bool external = mode_ == Mode::External;
+    if (path == "/play" || path == "/jump" || path == "/stop" || (path == "/queue" && body["now"].boolean())) {
+        start_after_current_ = false; // something else plays now
+        waiting_uri_.clear();
+    }
     if (path == "/play") {
         // {context_uri, context_name, start: item, start_index, shuffle}
         const std::string context = body["context_uri"].str();
@@ -665,9 +732,17 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             mode_ = Mode::Ours;
             sync_repeat();
             start_fetch();
-        } else if (external) {
-            status = 409;
-            return "{\"error\":\"Spotify is playing its own queue\"}";
+        } else if ((external || mode_ == Mode::Idle) && !start_after_current_) {
+            // Spotify plays its own list (the phone's, or its autoplay): the
+            // list plays after the current song (see start_after_current_).
+            core_.begin_context(context, body["context_name"].str(), std::nullopt, -1, core_.shuffle());
+            loading_ = true;
+            next_after_load_ = false;
+            fetch_attempts_ = 0;
+            fetch_due_ms_ = 0;
+            start_after_current_ = true;
+            waiting_uri_.clear();
+            start_fetch();
         } else {
             ListJob job;
             job.uri = context;

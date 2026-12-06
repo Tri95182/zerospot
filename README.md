@@ -220,8 +220,10 @@ press Next on its last song), Up Next steps aside and **Spotify's own
 autoplay** carries on in Soloist, if Autoplay is on in your Spotify account.
 Up Next then shows Spotify's list: Enter skips ahead to a song in it, P /
 Space put a song into Spotify's queue (it plays next), and Del can't remove
-songs from it (Spotify allows no app to). The same holds for music started
-on the phone.
+songs from it (Spotify allows no app to). P / Space on a whole playlist,
+album or artist play it **after the current song**: its first song waits in
+Spotify's queue, and once it starts Up Next takes over with the rest. The
+same holds for music started on the phone.
 
 Spotify allows neither shuffle nor repeat in its autoplay. **4** says
 "Shuffle isn't available during autoplay". **8** goes off -> repeat one ->

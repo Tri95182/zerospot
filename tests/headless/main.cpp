@@ -1095,6 +1095,30 @@ int main(int argc, char** argv) {
         press('8'); // repeat one -> off
         run_for(1500);
         std::printf("autoplay repeat off: repeat_track=%d\n", engine.status().repeat_track ? 1 : 0);
+    } else if (scenario == "list_after_spotify") {
+        // Spotify plays its own list (the phone's): Space on a playlist plays
+        // it after the current song, then Up Next takes over.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true}");
+        run_for(1000);
+        mock_post(port, "/mock/soloist/demo", "{}");
+        run_for(1500);
+        const std::string phone_song = engine.status().track.uri;
+        shell.switch_tab(player::Tab::Library);
+        run_for(1500);
+        press(LV_KEY_DOWN);
+        run_for(200);
+        press(' ');
+        run_for(400);
+        shot("space_plays_after_this_song");
+        run_for(2500);
+        std::printf("list after spotify: driving=%d same_song=%d\n", engine.queue_driving() ? 1 : 0,
+                    engine.status().track.uri == phone_song ? 1 : 0);
+        mock_post(port, "/mock/soloist/next", "{}"); // the song ends
+        run_for(3000);
+        std::printf("list after spotify, song ended: driving=%d context=%s\n", engine.queue_driving() ? 1 : 0,
+                    engine.status().context_name.c_str());
     } else if (scenario == "held_seek") {
         // Holding seek: Soloist answers late and sends other updates
         // meanwhile (as in Spotify's autoplay); every step must still move on.

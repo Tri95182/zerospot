@@ -159,11 +159,16 @@ void queue_item(UiContext& ctx, const spotify::ListItem& item, bool next) {
         // or it plays, if nothing is playing.
         const std::string title = item.title;
         const bool queues = ctx.engine.queue_available();
-        ctx.engine.add_list_to_queue(item.uri, title, next, [shell, title, queues, next](const spotify::HttpResponse& response) {
+        // Spotify playing its own list (the phone's, or its autoplay): the
+        // list starts after the current song, then Up Next takes over.
+        const bool after_song = queues && !ctx.engine.queue_driving() && ctx.engine.status().has_track;
+        ctx.engine.add_list_to_queue(item.uri, title, next,
+                                     [shell, title, queues, next, after_song](const spotify::HttpResponse& response) {
             if (response.ok()) {
-                shell->toast(!queues ? "Playing " + title : next ? "Plays next: all of " + title : "Queued all of " + title);
-            } else if (response.status == 409) {
-                shell->toast("Spotify is playing its own queue: play something here first", true, 2500);
+                shell->toast(!queues     ? "Playing " + title
+                             : after_song ? "Plays after this song: " + title
+                             : next       ? "Plays next: all of " + title
+                                          : "Queued all of " + title);
             } else {
                 shell->toast("Could not queue (HTTP " + std::to_string(response.status) + ")", true);
             }

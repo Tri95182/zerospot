@@ -311,6 +311,28 @@ def main():
         time.sleep(1.5)
         check(now()["position_ms"] > 5000, "repeat off: no jump back")
         http(ENGINE, "/mock/soloist", {"logged_in": True})
+
+        # Space on an album while Spotify plays its own list: the album plays
+        # after the current song (its first song waits in Spotify's queue),
+        # then Up Next takes over with the rest of it.
+        # (Play the extra song queued above first, so Spotify's queue is empty.)
+        http(ENGINE, "/mock/soloist/next", {})
+        check(wait_for(lambda: not now()["queue"]), "Spotify's queue is empty again")
+        spotify_song = now()["uri"]
+        st = q("/queue", {"context_uri": albums[0]["uri"], "context_name": "Next album", "next": True})
+        check(st["mode"] == mode_before, "list while Spotify plays: accepted, Spotify's song keeps playing (%s, %s)" % (mode_before, st["mode"]))
+        check(wait_for(lambda: atracks[0] in now()["queue"], 8),
+              "the album's first song waits in Spotify's queue (%s)" % now()["queue"])
+        check(now()["uri"] == spotify_song, "...the current song isn't interrupted")
+        http(ENGINE, "/mock/soloist/next", {})  # the song ends, Spotify plays its queue
+        check(wait_for(lambda: now()["uri"] == atracks[0], 6), "the album's first song plays next")
+        check(wait_for(lambda: q("/state")["mode"] == "zerospot", 6), "then Up Next takes over (%s)" % q("/state")["mode"])
+        st = q("/state")
+        check(st["current"]["item"]["uri"] == atracks[0] and st["upcoming_total"] == len(atracks) - 1,
+              "...with the album: first song playing, the rest up next (%d)" % st["upcoming_total"])
+        before_next = now()
+        q("/next")
+        check(wait_for(lambda: now()["uri"] == atracks[1]), "...and next plays the album's second song (before %s, now %s, state %s)" % (before_next, now(), {k: q("/state").get(k) for k in ("mode", "current")}))
         q("/stop")
 
         # Browsers can't drive it.
