@@ -86,6 +86,10 @@ public:
                            DoneCallback done = {});
     // Play this song now; Up Next carries on after it (Up Next's played songs).
     void play_now_keep_queue(const ListItem& item, DoneCallback done = {});
+    // Up Next takes over the song Soloist plays on its own (Spotify's
+    // autoplay, where Spotify ignores shuffle and repeat): it carries on from
+    // the same position as a song of Up Next's. False if it can't.
+    bool adopt_playing(DoneCallback done);
     // The song playing, from the start (playing again if it was paused).
     void restart_song();
     // Plays an Up Next entry now.

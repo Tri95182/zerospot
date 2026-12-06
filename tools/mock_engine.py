@@ -223,7 +223,8 @@ class Handler(BaseHTTPRequestHandler):
                     cur = SOLOIST.cur()
                     return self.send_json(200, {"uri": cur["uri"] if cur else "", "status": SOLOIST.status,
                                                 "queue": [t["uri"] for t in SOLOIST.queue],
-                                                "upcoming": [t["uri"] for t in SOLOIST.order[SOLOIST.index + 1:]]})
+                                                "upcoming": [t["uri"] for t in SOLOIST.order[SOLOIST.index + 1:]],
+                                                "position_ms": SOLOIST.pos()})
             if p in ("/api/get", "/api/search"):
                 return self.mock_lyrics(p, q)
             if p == "/auth/code":
@@ -445,6 +446,10 @@ class Handler(BaseHTTPRequestHandler):
                     # tests: the list's songs come as Spotify's autoplay
                     # (after a playlist ends), not as the playlist itself.
                     SOLOIST.autoplay = bool(b.get("autoplay", False))
+                    # tests: like Spotify's own autoplay, shuffle and repeat are
+                    # ignored (no error, no options_changed) while a list
+                    # started elsewhere (the phone, /mock/soloist/demo) plays.
+                    SOLOIST.ignore_modes = bool(b.get("ignore_modes", False))
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
@@ -719,6 +724,9 @@ class Soloist:
                 self.volume = max(0, min(100, int(msg.get("volume", 0))))
                 reply({"type": "command_result", "command": cmd})
                 return self.broadcast({"type": "volume_changed", "volume": self.volume})
+            if cmd in ("set_shuffle", "set_repeat_context", "set_repeat_track", "set_repeat") and \
+                    getattr(self, "ignore_modes", False) and self.context_uri:
+                return reply({"type": "command_result", "command": cmd})  # ignored, like Spotify's autoplay
             if cmd == "set_shuffle":
                 if not self.context_uri:  # ignored, like Soloist (no options_changed)
                     return reply({"type": "command_result", "command": cmd})

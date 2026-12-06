@@ -98,7 +98,10 @@ public:
         if (key == '4') {
             const uint64_t now = spotify::monotonic_ms();
             if (!status.can_shuffle) {
-                ctx_.shell->toast("Shuffle works while a playlist or album plays", true, 2000);
+                // Spotify's own autoplay: Up Next takes over, if it can.
+                if (!take_over(Check{Check::Shuffle, !status.shuffle, false, false, 0})) {
+                    ctx_.shell->toast("Shuffle works while a playlist or album plays", true, 2000);
+                }
                 return true;
             }
             const bool want = !status.shuffle;
@@ -111,7 +114,10 @@ public:
         }
         if (key == '8') {
             if (!status.can_repeat) {
-                ctx_.shell->toast("Repeat isn't available for what's playing", true, 1800);
+                // Spotify's own autoplay: Up Next takes over (repeat one), if it can.
+                if (!take_over(Check{Check::Repeat, false, false, !(status.repeat_context || status.repeat_track), 0})) {
+                    ctx_.shell->toast("Repeat isn't available for what's playing", true, 1800);
+                }
                 return true;
             }
             // off -> repeat all -> repeat one -> off. A song started with a
@@ -218,24 +224,32 @@ public:
     void verify_change(const PlayerStatus& status) {
         if (check_.kind == Check::None) return;
         const auto* st = ctx_.engine.soloist_state();
-        // An error from Spotify about the command: show it.
+        // An error from Spotify about the command: Up Next takes over, or say so.
         if (st && st->error_count > errors_seen_) {
             errors_seen_ = st->error_count;
-            const Check::Kind kind = check_.kind;
+            const Check check = check_;
             check_ = Check{};
-            ctx_.shell->toast(std::string(kind == Check::Shuffle ? "Shuffle" : "Repeat") + " didn't change: " +
-                                  st->last_error, true, 2500);
+            if (!take_over(check)) {
+                ctx_.shell->toast(std::string(check.kind == Check::Shuffle ? "Shuffle" : "Repeat") +
+                                      " didn't change: " + st->last_error,
+                                  true, 2500);
+            }
             on_status();
             return;
         }
         if (spotify::monotonic_ms() < check_.at_ms) return;
         const Check check = check_;
         check_ = Check{};
-        if (check.kind == Check::Shuffle && status.shuffle != check.shuffle) {
-            ctx_.shell->toast(check.shuffle ? "Shuffle didn't turn on" : "Shuffle didn't turn off", true, 1800);
-        } else if (check.kind == Check::Repeat &&
-                   (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track)) {
-            ctx_.shell->toast("Spotify didn't change repeat for what's playing", true, 1800);
+        const bool refused =
+            (check.kind == Check::Shuffle && status.shuffle != check.shuffle) ||
+            (check.kind == Check::Repeat &&
+             (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track));
+        if (refused && !take_over(check)) {
+            if (check.kind == Check::Shuffle) {
+                ctx_.shell->toast(check.shuffle ? "Shuffle didn't turn on" : "Shuffle didn't turn off", true, 1800);
+            } else {
+                ctx_.shell->toast("Spotify didn't change repeat for what's playing", true, 1800);
+            }
         }
         on_status();
     }
@@ -529,6 +543,31 @@ private:
     };
     Check check_;
     uint64_t errors_seen_{0};
+
+    // Spotify ignores shuffle and repeat in its own autoplay (Up Next not
+    // in charge): Up Next takes the song over from where it is, then applies
+    // the setting. A single song has no "repeat all": that becomes "one".
+    bool take_over(const Check& check) {
+        const bool started = ctx_.engine.adopt_playing(guarded(alive_, [this, check](const spotify::HttpResponse& r) {
+            if (!r.ok()) {
+                ctx_.shell->toast(check.kind == Check::Shuffle ? "Couldn't shuffle this song"
+                                                               : "Couldn't repeat this song",
+                                  true, 1800);
+                return;
+            }
+            if (check.kind == Check::Shuffle) {
+                ctx_.engine.set_shuffle(check.shuffle);
+                ctx_.shell->toast(check.shuffle ? "Up Next took over: shuffle on" : "Up Next took over: shuffle off",
+                                  false, 1500);
+            } else {
+                const bool on = check.repeat_context || check.repeat_track;
+                ctx_.engine.set_repeat(on, on);
+                ctx_.shell->toast(on ? "Up Next took over: repeat one" : "Up Next took over: repeat off", false, 1500);
+            }
+            on_status();
+        }));
+        return started;
+    }
 
     lv_obj_t* shuffle_{nullptr};
     lv_obj_t* repeat_{nullptr};

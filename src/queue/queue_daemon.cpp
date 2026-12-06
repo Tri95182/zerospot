@@ -174,6 +174,7 @@ private:
     void start_fetch();
     void on_fetch(const FetchResult& result);
     void tick_autoplay();
+    void tick_resume();
     void on_autoplay(const FetchResult& result);
     void on_soloist();
     void on_track_changed(const std::string& uri, const std::string& title);
@@ -244,6 +245,11 @@ private:
     };
     std::vector<Requested> requested_;
     std::string skipping_uri_;   // a stale preload we skip through on the way
+    // /adopt: once Soloist plays this song again, seek back to resume_at_ms_.
+    std::string resume_uri_;
+    std::string resume_title_;
+    int64_t resume_at_ms_{0};
+    uint64_t resume_until_ms_{0}; // only right after /adopt
     // A song we didn't ask for that started while our own request was still
     // on its way: often a late event from before it (e.g. the phone's last
     // skip), followed at once by ours. Decided within kForeignWaitMs: ours
@@ -543,6 +549,7 @@ void QueueService::tick() {
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
     tick_autoplay();
+    tick_resume();
     if (!fetching_ && fetch_due_ms_ && now_ms() >= fetch_due_ms_) {
         fetch_due_ms_ = 0;
         start_fetch();
@@ -581,6 +588,22 @@ void QueueService::tick() {
         was_playing_ = s.status == "playing" || s.status == "buffering";
         maybe_preload();
     }
+}
+
+// After /adopt: the song starts again from 0:00 (same song, so no "track
+// changed"); once that shows, seek back to where it was.
+void QueueService::tick_resume() {
+    if (resume_uri_.empty()) return;
+    if (now_ms() > resume_until_ms_) {
+        resume_uri_.clear();
+        return;
+    }
+    const SoloistState& s = soloist_.state();
+    if (!s.has_item || s.status != "playing") return;
+    if (s.item.uri != resume_uri_ && (resume_title_.empty() || s.item.name != resume_title_)) return;
+    if (soloist_.position_ms() + 3000 > resume_at_ms_) return; // not restarted yet
+    soloist_.seek(resume_at_ms_);
+    resume_uri_.clear();
 }
 
 void QueueService::tick_autoplay() {
@@ -726,6 +749,31 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         sync_repeat();
         soloist_.set_shuffle(false);
         if (core_.has_current()) play_current();
+    } else if (path == "/adopt") {
+        // {item, position_ms}: Up Next takes over the song Soloist plays on
+        // its own (Spotify's autoplay, where Spotify refuses shuffle and
+        // repeat): it plays it again as a song of ours, from where it was,
+        // and ZeroSpot's autoplay follows it.
+        const ListItem item = item_from_json(body["item"]);
+        if (item.uri.empty()) {
+            status = 400;
+            return "{\"error\":\"nothing to adopt\"}";
+        }
+        core_.play_single(item);
+        loading_ = false;
+        next_after_load_ = false;
+        fetch_due_ms_ = 0;
+        mode_ = Mode::Ours;
+        added_.clear();
+        const int64_t at = body["position_ms"].i64();
+        resume_uri_ = at > 3000 ? item.uri : std::string();
+        resume_title_ = item.title;
+        resume_at_ms_ = at;
+        resume_until_ms_ = now_ms() + 10000;
+        log_line("taking over " + item.uri + " from Spotify (at " + std::to_string(at / 1000) + " s)");
+        sync_repeat();
+        soloist_.set_shuffle(false);
+        play_current();
     } else if (path == "/next") {
         if (external || mode_ == Mode::Idle) {
             // Not ours (music from the phone, or nothing started here yet):

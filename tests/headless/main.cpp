@@ -1060,6 +1060,32 @@ int main(int argc, char** argv) {
         std::printf("repeat after takeover: track=%d context=%d can_repeat=%d\n",
                     engine.status().repeat_track ? 1 : 0, engine.status().repeat_context ? 1 : 0,
                     engine.status().can_repeat ? 1 : 0);
+    } else if (scenario == "takeover_modes") {
+        // Music from the phone; Spotify ignores shuffle and repeat (as in its
+        // own autoplay): pressing 8 has Up Next take the song over, from
+        // where it was, with repeat one; then 4 shuffles.
+        mock_post(port, "/mock/approve", "{}");
+        run_for(1500);
+        mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"ignore_modes\": true}");
+        run_for(1000);
+        mock_post(port, "/mock/soloist/demo", "{}");
+        run_for(1500);
+        shell.switch_tab(player::Tab::NowPlaying);
+        run_for(4000);
+        const std::string before = engine.status().track.uri;
+        std::printf("takeover before: driving=%d at=%lld\n", engine.queue_driving() ? 1 : 0,
+                    static_cast<long long>(engine.estimated_position_ms()));
+        press('8');
+        run_for(7000);
+        shot("repeat_taken_over");
+        std::printf("takeover repeat: driving=%d same_song=%d repeat_track=%d at=%lld\n",
+                    engine.queue_driving() ? 1 : 0, engine.status().track.uri == before ? 1 : 0,
+                    engine.status().repeat_track ? 1 : 0, static_cast<long long>(engine.estimated_position_ms()));
+        press('4');
+        run_for(3500);
+        shot("shuffle_after_takeover");
+        std::printf("takeover shuffle: shuffle=%d can_shuffle=%d\n", engine.status().shuffle ? 1 : 0,
+                    engine.status().can_shuffle ? 1 : 0);
     } else if (scenario == "zs_autoplay") {
         // ZeroSpot's autoplay: play one song from Search; Up Next asks the
         // library engine for Spotify's station and lists its songs after it.

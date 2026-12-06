@@ -326,6 +326,19 @@ def main():
         check(st["mode"] == mode_before, "previous while idle leaves Up Next's mode")
         check(wait_for(lambda: now()["uri"] == first), "previous while idle goes back in Soloist")
 
+        # Spotify ignores shuffle and repeat in its own autoplay: the app asks
+        # Up Next to take the playing song over, from where it is.
+        playing = now()["uri"]
+        st = q("/adopt", {"item": {"uri": playing, "title": "Taken over"}, "position_ms": 60000})
+        check(st["mode"] == "zerospot" and st["current"]["item"]["uri"] == playing,
+              "adopt: Up Next drives the playing song")
+        check(wait_for(lambda: now()["uri"] == playing and now()["position_ms"] >= 59000, 8),
+              "adopt: it carries on from where it was (%d ms)" % now()["position_ms"])
+        st = q("/repeat", {"mode": "track"})
+        check(st["repeat"] == "track", "adopt: repeat one is Up Next's now")
+        q("/repeat", {"mode": "off"})
+        q("/stop")
+
         # Browsers can't drive it.
         code, _ = http(QUEUE, "/next", {}, {"Origin": "http://evil.example"})
         check(code == 403, "a request with Origin is refused")

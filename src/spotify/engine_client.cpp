@@ -238,7 +238,8 @@ void EngineClient::merge_soloist() {
         status_.context_name = queue_.context_name;
         status_.shuffle = queue_.shuffle;
         status_.in_autoplay = queue_.has_current && queue_.current.autoplay;
-        status_.can_shuffle = !queue_.context_uri.empty() || status_.in_autoplay;
+        // A single song too: shuffle mixes the autoplay songs after it.
+        status_.can_shuffle = !queue_.context_uri.empty() || queue_.has_current;
         status_.can_repeat = true;
         status_.repeat_context = queue_.repeat == "context";
         status_.repeat_track = queue_.repeat == "track";
@@ -1079,6 +1080,28 @@ void EngineClient::play_now_keep_queue(const ListItem& item, DoneCallback done) 
     body.set("item", item_to_json(item));
     body.set("now", json::Value::make_bool(true));
     queue_command("/queue", body, std::move(done));
+}
+
+bool EngineClient::adopt_playing(DoneCallback done) {
+    if (!queue_available() || queue_driving() || !status_.has_track || status_.track.uri.empty()) return false;
+    const Track& t = status_.track;
+    ListItem item;
+    item.kind = ItemKind::Track;
+    item.uri = t.uri;
+    item.title = t.name;
+    item.subtitle = t.artists;
+    item.image_url = t.cover_url;
+    item.duration_ms = t.duration_ms;
+    item.album_uri = t.album_uri;
+    item.album_name = t.album;
+    item.artist_uri = t.artist_uri;
+    item.artist_name = t.artist_list.empty() ? t.artists : t.artist_list.front().name;
+    item.artists = t.artist_list;
+    json::Value body = json::Value::make_object();
+    body.set("item", item_to_json(item));
+    body.set("position_ms", json::Value::make_number(static_cast<double>(estimated_position_ms())));
+    queue_command("/adopt", body, std::move(done));
+    return true;
 }
 
 void EngineClient::restart_song() {
