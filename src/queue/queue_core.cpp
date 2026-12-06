@@ -250,7 +250,6 @@ void QueueCore::set_autoplay(const std::vector<ListItem>& items) {
         entry.autoplay = true;
         autoplay_.push_back(std::move(entry));
     }
-    if (shuffle_) std::shuffle(autoplay_.begin(), autoplay_.end(), rng_);
     ++generation_;
 }
 
@@ -406,15 +405,13 @@ bool QueueCore::remove(const std::string& id) {
 void QueueCore::set_shuffle(bool shuffle) {
     shuffle_ = shuffle;
     ++generation_;
-    if (has_current_ && (current_.autoplay || !loaded_)) {
-        // Autoplay plays after the list (or after a single song): the list
-        // stays finished (its order only matters for next time); shuffle the
-        // autoplay songs instead (also those fetched later: set_autoplay).
+    if (has_current_ && current_.autoplay) {
+        // Autoplay plays after the list: the list stays finished (its order
+        // only matters for next time). Autoplay songs are never shuffled.
         if (loaded_) {
             rebuild_order(-1);
             pos_ = static_cast<int>(order_.size()) - 1;
         }
-        if (shuffle) std::shuffle(autoplay_.begin(), autoplay_.end(), rng_);
         return;
     }
     if (!loaded_) return;

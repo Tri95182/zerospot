@@ -270,8 +270,9 @@ int main() {
         CHECK(!q.advance(false));
     }
     {
-        // Shuffle during autoplay mixes the autoplay songs; the finished list
-        // doesn't come back into Up Next.
+        // Shuffle during autoplay (the app doesn't offer it; in case): the
+        // finished list doesn't come back into Up Next, and autoplay songs
+        // keep their order.
         QueueCore q(8);
         q.begin_context("spotify:album:a", "Album", song(8), 8, false);
         q.load_context(songs(10));
@@ -283,16 +284,15 @@ int main() {
         CHECK(up.size() == 20 && up[2].autoplay);
         CHECK(q.jump(up[2].id) && cur(q) == song(102).uri && q.current().autoplay);
         q.set_shuffle(true);
-        CHECK(q.shuffle());
         CHECK(q.current().autoplay && cur(q) == song(102).uri); // the playing song stays
         up = q.upcoming(50);
-        bool all_autoplay = true, mixed = false;
+        bool all_autoplay = true, in_order = true;
         for (size_t i = 0; i < up.size(); ++i) {
             if (!up[i].autoplay) all_autoplay = false;
-            if (up[i].item.uri != song(103 + static_cast<int>(i)).uri) mixed = true;
+            if (up[i].item.uri != song(103 + static_cast<int>(i)).uri) in_order = false;
         }
         CHECK(up.size() == 17 && all_autoplay); // no list songs came back
-        CHECK(mixed);                           // the autoplay songs were shuffled
+        CHECK(in_order);                        // autoplay keeps Spotify's order
         CHECK(q.advance(true) && q.current().autoplay);
         q.set_shuffle(false);
         for (const auto& e : q.upcoming(50)) CHECK(e.autoplay); // still only autoplay

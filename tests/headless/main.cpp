@@ -1063,7 +1063,8 @@ int main(int argc, char** argv) {
     } else if (scenario == "takeover_modes") {
         // Music from the phone; Spotify ignores shuffle and repeat (as in its
         // own autoplay): pressing 8 has Up Next take the song over, from
-        // where it was, with repeat one; then 4 shuffles.
+        // where it was, with repeat one. 4: shuffle stays off (only for
+        // playlists and albums, not autoplay or a single song).
         mock_post(port, "/mock/approve", "{}");
         run_for(1500);
         mock_post(port, "/mock/soloist", "{\"logged_in\": true, \"ignore_modes\": true}");
@@ -1083,7 +1084,7 @@ int main(int argc, char** argv) {
                     engine.status().repeat_track ? 1 : 0, static_cast<long long>(engine.estimated_position_ms()));
         press('4');
         run_for(3500);
-        shot("shuffle_after_takeover");
+        shot("shuffle_not_after_takeover");
         std::printf("takeover shuffle: shuffle=%d can_shuffle=%d\n", engine.status().shuffle ? 1 : 0,
                     engine.status().can_shuffle ? 1 : 0);
     } else if (scenario == "zs_autoplay") {

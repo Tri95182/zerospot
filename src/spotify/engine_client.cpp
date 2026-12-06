@@ -238,8 +238,8 @@ void EngineClient::merge_soloist() {
         status_.context_name = queue_.context_name;
         status_.shuffle = queue_.shuffle;
         status_.in_autoplay = queue_.has_current && queue_.current.autoplay;
-        // A single song too: shuffle mixes the autoplay songs after it.
-        status_.can_shuffle = !queue_.context_uri.empty() || queue_.has_current;
+        // Shuffle needs a playlist or album, and not during autoplay.
+        status_.can_shuffle = !queue_.context_uri.empty() && !status_.in_autoplay;
         status_.can_repeat = true;
         status_.repeat_context = queue_.repeat == "context";
         status_.repeat_track = queue_.repeat == "track";

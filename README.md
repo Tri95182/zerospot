@@ -221,16 +221,16 @@ list and the songs just played, and adds its songs after the list, marked
 **Autoplay**. They stay Up Next's own songs: Enter, Space, P and Del work on
 them, the first one is fed to Soloist before the list ends, and more are
 fetched when they run out. Repeat (list or song) never uses autoplay.
-While autoplay plays, **4** shuffles the autoplay songs (the finished list
-stays out of Up Next) and **8** goes off -> repeat one -> off.
+Shuffle isn't available during autoplay (the app says so); **8** goes
+off -> repeat one -> off.
 
 **Spotify's own autoplay** (music started on the phone, or after Up Next
-handed over) doesn't allow shuffle or repeat. When Spotify ignores **4** or
-**8**, Up Next takes the playing song over (`POST /adopt`): it plays it again
-as a song of its own, seeks back to where it was, and applies the setting
-(repeat all becomes repeat one); ZeroSpot's autoplay follows it. Enter on one
-of Spotify's autoplay songs in Up Next does the same. When Spotify accepts
-the setting (a playlist from the phone), nothing is taken over.
+handed over) doesn't allow repeat. When Spotify ignores **8**, Up Next takes
+the playing song over (`POST /adopt`): it plays it again as a song of its
+own, seeks back to where it was, and turns on repeat one; ZeroSpot's
+autoplay follows it once repeat is off again. Enter on one of Spotify's
+autoplay songs in Up Next does the same. When Spotify accepts repeat (a
+playlist from the phone), nothing is taken over.
 
 The library engine can't ask Spotify for a station out of the box: ZeroSpot's
 patch `packaging/engine-patches/0002-context-autoplay.patch` adds

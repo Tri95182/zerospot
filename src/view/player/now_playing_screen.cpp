@@ -97,11 +97,15 @@ public:
         }
         if (key == '4') {
             const uint64_t now = spotify::monotonic_ms();
+            // No shuffle during autoplay (ZeroSpot's or Spotify's own).
+            if (status.in_autoplay) {
+                ctx_.shell->toast("Shuffle isn't available during autoplay", true, 2000);
+                return true;
+            }
             if (!status.can_shuffle) {
-                // Spotify's own autoplay: Up Next takes over, if it can.
-                if (!take_over(Check{Check::Shuffle, !status.shuffle, false, false, 0})) {
-                    ctx_.shell->toast("Shuffle works while a playlist or album plays", true, 2000);
-                }
+                ctx_.shell->toast(ctx_.engine.queue_driving() ? "Shuffle works while a playlist or album plays"
+                                                              : "Shuffle isn't available during autoplay",
+                                  true, 2000);
                 return true;
             }
             const bool want = !status.shuffle;
@@ -246,7 +250,8 @@ public:
              (status.repeat_context != check.repeat_context || status.repeat_track != check.repeat_track));
         if (refused && !take_over(check)) {
             if (check.kind == Check::Shuffle) {
-                ctx_.shell->toast(check.shuffle ? "Shuffle didn't turn on" : "Shuffle didn't turn off", true, 1800);
+                // Spotify ignores shuffle in its own autoplay.
+                ctx_.shell->toast("Shuffle isn't available during autoplay", true, 1800);
             } else {
                 ctx_.shell->toast("Spotify didn't change repeat for what's playing", true, 1800);
             }
@@ -544,26 +549,20 @@ private:
     Check check_;
     uint64_t errors_seen_{0};
 
-    // Spotify ignores shuffle and repeat in its own autoplay (Up Next not
-    // in charge): Up Next takes the song over from where it is, then applies
-    // the setting. A single song has no "repeat all": that becomes "one".
+    // Spotify ignores repeat in its own autoplay (Up Next not in charge):
+    // Up Next takes the song over from where it is, then applies it. A
+    // single song has no "repeat all": that becomes "one". (Shuffle isn't
+    // offered during autoplay.)
     bool take_over(const Check& check) {
+        if (check.kind != Check::Repeat) return false;
         const bool started = ctx_.engine.adopt_playing(guarded(alive_, [this, check](const spotify::HttpResponse& r) {
             if (!r.ok()) {
-                ctx_.shell->toast(check.kind == Check::Shuffle ? "Couldn't shuffle this song"
-                                                               : "Couldn't repeat this song",
-                                  true, 1800);
+                ctx_.shell->toast("Couldn't repeat this song", true, 1800);
                 return;
             }
-            if (check.kind == Check::Shuffle) {
-                ctx_.engine.set_shuffle(check.shuffle);
-                ctx_.shell->toast(check.shuffle ? "Up Next took over: shuffle on" : "Up Next took over: shuffle off",
-                                  false, 1500);
-            } else {
-                const bool on = check.repeat_context || check.repeat_track;
-                ctx_.engine.set_repeat(on, on);
-                ctx_.shell->toast(on ? "Up Next took over: repeat one" : "Up Next took over: repeat off", false, 1500);
-            }
+            const bool on = check.repeat_context || check.repeat_track;
+            ctx_.engine.set_repeat(on, on);
+            ctx_.shell->toast(on ? "Repeat one" : "Repeat off", false, 1500);
             on_status();
         }));
         return started;
