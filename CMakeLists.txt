@@ -675,6 +675,13 @@ add_executable(zerospot-setup
 target_include_directories(zerospot-setup PRIVATE src/spotify)
 target_compile_features(zerospot-setup PRIVATE cxx_std_17)
 
+# Preloaded into Soloist when it plays through PipeWire: hides its API key
+# from /proc/PID/cmdline (the ALSA shim does this otherwise).
+add_library(zerospot-hide-key SHARED src/hidekey/hide_key.c)
+set_target_properties(zerospot-hide-key PROPERTIES C_VISIBILITY_PRESET hidden)
+find_package(Threads REQUIRED)
+target_link_libraries(zerospot-hide-key PRIVATE Threads::Threads)
+
 # Up Next service: feeds Spotify Soloist song by song (zerospot-queue.service)
 add_executable(zerospot-queue
     src/queue/queue_core.cpp

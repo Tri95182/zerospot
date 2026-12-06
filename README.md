@@ -173,6 +173,29 @@ Both requests are accepted only from the Cardputer itself (loopback), never
 from the network, and carry no data. Another program on the Cardputer could
 sign ZeroSpot out or restart Soloist; it can't read the key or your login.
 
+## Sound with PipeWire
+
+Some CardputerZero system images run PipeWire (with a speaker equalizer) as
+the logged-in user. It keeps the speaker open, so Soloist can't play
+straight into the sound card (it would show 0:00 forever). There:
+
+- The ZeroSpot app writes `~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf`,
+  which makes PipeWire's PulseAudio server also listen on `127.0.0.1:4713`,
+  and restarts `pipewire-pulse` for your user once (other apps' sound pauses
+  for a moment). Delete the file to undo.
+- `zerospot-soloist-launch` sees that port (it waits up to 45 s at boot)
+  and runs Soloist with the system libpulse (`PULSE_SERVER=tcp:127.0.0.1:4713`)
+  instead of the ALSA shim, so it plays into PipeWire next to other apps.
+  `libzerospot-hide-key.so` hides the API key from `/proc/PID/cmdline`
+  as the shim does.
+- If Soloist started on the sound card before the link was on, the app has
+  it restart (`/run/zerospot-soloist/audio` says `alsa` or `pipewire`).
+
+The loopback listener lets any program on the Cardputer use your sound
+through PipeWire, as programs you run yourself already can. Without
+PipeWire nothing changes. `zerospot-update --check` shows which way Soloist
+plays.
+
 ## Autoplay (test)
 
 When a playlist, album or single song is about to run out (repeat off), Up

@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 #
 # Starts Spotify Soloist for ZeroSpot (zerospot-soloist.service), playing
-# through the bundled Pulse-to-ALSA shim straight into the sound card.
+# through the bundled Pulse-to-ALSA shim straight into the sound card, or,
+# where the system runs PipeWire (which keeps the speaker open), through
+# PipeWire's PulseAudio server on 127.0.0.1:4713 (see below).
 #   --check   exit 0 if Soloist can start (binary + API key), else explain.
 set -eu
 
@@ -12,6 +14,10 @@ BIN="${ZEROSPOT_SOLOIST_BIN:-/opt/zerospot/soloist/soloist}"
 SHIM="${ZEROSPOT_SOLOIST_SHIM:-/usr/lib/zerospot/soloist-shim/libpulse.so.0}"
 CACHE_DIR="${CACHE_DIRECTORY:-/var/cache/zerospot-soloist}"
 CARDS="${ZEROSPOT_ASOUND_CARDS:-/proc/asound/cards}"
+PIPEWIRE_PULSE="${ZEROSPOT_PIPEWIRE_PULSE:-/usr/bin/pipewire-pulse}"
+PULSE_PORT="${ZEROSPOT_PULSE_PORT:-4713}"
+NET_TCP="${ZEROSPOT_NET_TCP:-/proc/net/tcp}"
+HIDE_KEY="${ZEROSPOT_HIDE_KEY:-/usr/lib/zerospot/libzerospot-hide-key.so}"
 WS_PORT="${SOLOIST_WS_PORT:-9878}"
 
 if [ ! -f "$BIN" ]; then
@@ -81,7 +87,41 @@ detect_device() {
 }
 
 device="${PLAYBACK_DEVICE:-auto}"
-[ "$device" = "auto" ] && device=$(detect_device)
+auto_device=0
+[ "$device" = "auto" ] && auto_device=1 && device=$(detect_device)
+
+# PipeWire: its sound server (running as the logged-in user) keeps the
+# speaker open, so the shim couldn't play. ZeroSpot's app turns on
+# PipeWire's PulseAudio listener on 127.0.0.1:$PULSE_PORT for that user
+# (a pipewire-pulse.conf.d drop-in); Soloist then plays into PipeWire with
+# the system libpulse, next to the other apps. Its port shows as LISTEN
+# (0A) on 127.0.0.1 (0100007F) in /proc/net/tcp.
+pulse_listening() {
+    grep -qi "0100007F:$(printf '%04X' "$PULSE_PORT") 00000000:0000 0A" "$NET_TCP" 2>/dev/null
+}
+audio=alsa
+if [ "$auto_device" = 1 ] && [ -x "$PIPEWIRE_PULSE" ]; then
+    # At boot the user's PipeWire starts after this service: wait a little.
+    pw_wait="${PULSE_WAIT:-45}"
+    pw_waited=0
+    while ! pulse_listening && [ "$pw_waited" -lt "$pw_wait" ]; do
+        [ "$pw_waited" = 0 ] && echo "zerospot-soloist: PipeWire is installed; waiting for its sound link on 127.0.0.1:$PULSE_PORT" >&2
+        sleep 2
+        pw_waited=$((pw_waited + 2))
+    done
+    if pulse_listening; then
+        audio=pipewire
+        device="pipewire (PulseAudio on 127.0.0.1:$PULSE_PORT)"
+    else
+        echo "zerospot-soloist: PipeWire's sound link isn't on yet (open ZeroSpot once to set it up); trying the sound card directly" >&2
+    fi
+fi
+if [ -n "${RUNTIME_DIRECTORY:-}" ] && [ -d "$RUNTIME_DIRECTORY" ]; then
+    # Which way Soloist plays, for ZeroSpot (restarts Soloist once the
+    # PipeWire link is on).
+    printf '%s\n' "$audio" > "$RUNTIME_DIRECTORY/audio.tmp" && chmod 644 "$RUNTIME_DIRECTORY/audio.tmp" &&
+        mv -f "$RUNTIME_DIRECTORY/audio.tmp" "$RUNTIME_DIRECTORY/audio"
+fi
 
 # Soloist (and its crash reporter) expect a home directory.
 export HOME="$STATE_DIR"
@@ -122,7 +162,17 @@ fi
 
 key="$API_KEY"
 unset API_KEY
-exec env LD_PRELOAD="$SHIM" APULSE_PLAYBACK_DEVICE="$device" \
+if [ "$audio" = pipewire ]; then
+    # The system libpulse instead of the shim; libzerospot-hide-key hides
+    # the key from /proc/PID/cmdline as the shim does.
+    preload=""
+    [ -f "$HIDE_KEY" ] && preload="$HIDE_KEY"
+    set -- env LD_PRELOAD="$preload" PULSE_SERVER="tcp:127.0.0.1:$PULSE_PORT" \
+        PULSE_PROP="application.name='Spotify (ZeroSpot)'"
+else
+    set -- env LD_PRELOAD="$SHIM" APULSE_PLAYBACK_DEVICE="$device"
+fi
+exec "$@" \
     "$BIN" \
     --device-name "${DEVICE_NAME:-Cardputer Zero}" \
     --api-key "$key" \

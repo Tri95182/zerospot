@@ -12,6 +12,7 @@
 #include "base_viewmodel.h"
 #include "engine_client.h"
 #include "lyrics.h"
+#include "pipewire_link.h"
 #include "soloist_client.h"
 #include "linux_input.h"
 #include "logger.h"
@@ -202,6 +203,12 @@ int Application::run() {
         engine.use_soloist(&soloist);
         soloist.start();
         LOG_INFO("playback through Spotify Soloist on port {}", config.soloist_port);
+#if !USE_DESKTOP
+        // PipeWire images: let Soloist play into PipeWire (background).
+        PipeWireLinkOptions pipewire;
+        pipewire.setup_port = config.setup_port;
+        start_pipewire_link(pipewire);
+#endif
     }
     engine.start();
     spotify::ArtCache art;

@@ -126,6 +126,15 @@ section "Spotify Soloist (playback)"
 if command -v zerospot-soloist >/dev/null 2>&1; then
     sudo zerospot-soloist status 2>/dev/null || zerospot-soloist status
 fi
+# Sound: straight to the card (alsa) or through PipeWire (pipewire).
+echo "  plays through: $(cat /run/zerospot-soloist/audio 2>/dev/null || echo unknown)"
+if [ -x /usr/bin/pipewire-pulse ]; then
+    echo "  PipeWire installed; its link for ZeroSpot (127.0.0.1:4713): $(grep -qi '0100007F:1269 00000000:0000 0A' /proc/net/tcp && echo on || echo off)"
+fi
+grep -A2 '^card\|^ *[0-9] \[' /proc/asound/cards 2>/dev/null | head -4 | sed 's/^/  /'
+for s in /proc/asound/card*/pcm0p/sub0/status; do
+    [ -r "$s" ] && echo "  $(dirname "$(dirname "$(dirname "$s")")" | xargs basename) speaker: $(head -n 1 "$s")"
+done
 # Owners and modes (numeric) of Soloist's folder and binary.
 sudo ls -lnd /var/lib/private/zerospot-soloist /var/lib/private/zerospot-soloist/bin \
     /var/lib/private/zerospot-soloist/bin/soloist 2>&1 | sed 's/^/  /' || true

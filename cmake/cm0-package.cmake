@@ -90,8 +90,9 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.
 )
 # Phone setup page for the Soloist API key (zerospot-setup.service) and
 # the Up Next service (zerospot-queue.service).
-install(TARGETS zerospot-setup zerospot-queue
+install(TARGETS zerospot-setup zerospot-queue zerospot-hide-key
     RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
 )
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -210,7 +211,9 @@ set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 # postinst moves its state over.
 set(CPACK_DEBIAN_PACKAGE_CONFLICTS "zerotune")
 set(CPACK_DEBIAN_PACKAGE_REPLACES "zerotune")
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, systemd")
+# libpulse0: Soloist plays through PipeWire's PulseAudio server on images
+# that run PipeWire (see zerospot-soloist-launch).
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, systemd, libpulse0")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()

@@ -86,6 +86,11 @@ missing key fails instead of waiting for a password prompt.
   Connect, 0002 adds `GET /context/autoplay` (station for Up Next's autoplay,
   test in ci86+; its Go test runs in `tools/build-engine.sh`). Go can't build
   here (no module downloads): CI compiles it.
+- PipeWire images (2nd Cardputer `pi@192.168.1.24`, user pi, PipeWire 1.4
+  with a speaker filter chain holding the card): the app writes a
+  pipewire-pulse drop-in (TCP 127.0.0.1:4713), the Soloist launcher then
+  uses the system libpulse + `libzerospot-hide-key.so` instead of the shim
+  (README "Sound with PipeWire", ci88+).
 - Store contract (CardputerZero Template/AppBuilder): no systemd service may run
   as root; `tools/validate_app_builder.py --deb dist/*.deb` (also in CI) must pass.
   Bump `project(VERSION)` and `app-builder.json` `version` together.
