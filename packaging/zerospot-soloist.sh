@@ -19,8 +19,18 @@ ENV_FILE="${ZEROSPOT_SOLOIST_ENV:-/etc/zerospot/soloist.env}"
 # Key saved from the phone setup page (zerospot-setup.service); it wins over ENV_FILE.
 PHONE_KEY="${ZEROSPOT_PHONE_KEY:-/var/lib/private/zerospot-setup/soloist.env}"
 DIR="${ZEROSPOT_SOLOIST_DIR:-/opt/zerospot/soloist}"
-BIN="$DIR/soloist"
 CDN="${SOLOIST_CDN:-https://soloist-builds.spotifycdn.com}"
+# As root (sudo), never take paths or the download address from the
+# environment (sudo -E would pass them through): fixed values only.
+if [ "$(id -u)" = 0 ]; then
+    ENV_FILE=/etc/zerospot/soloist.env
+    PHONE_KEY=/var/lib/private/zerospot-setup/soloist.env
+    DIR=/opt/zerospot/soloist
+    CDN=https://soloist-builds.spotifycdn.com
+    PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    export PATH
+fi
+BIN="$DIR/soloist"
 
 need_root() {
     if [ "$(id -u)" != 0 ]; then

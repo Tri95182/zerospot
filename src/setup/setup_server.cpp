@@ -20,7 +20,8 @@
  *   systemd restarts Spotify Soloist with the new key.
  * - The Cardputer UI can ask for the same Soloist restart, or sign the
  *   library engine out (POST /local/restart-soloist, /local/sign-out,
- *   loopback only). Both only touch a marker file; systemd does the rest
+ *   loopback only, and only from a login user's program, never from a web
+ *   page). Both only touch a marker file; systemd does the rest
  *   (zerospot-soloist-restart.path, zerospot-engine-signout.path), so no
  *   part of ZeroSpot needs root or a password.
  * - Only IP-address Host headers (no DNS rebinding), JSON-only posts, the
@@ -29,6 +30,7 @@
  */
 
 #include "json.h"
+#include "loopback_peer.h"
 #include "sha256.h"
 
 #include <arpa/inet.h>
@@ -376,6 +378,8 @@ struct Request {
     std::string content_type;
     std::string host;
     bool loopback = false;
+    bool has_origin = false; // sent by browsers (web pages), never by ZeroSpot
+    unsigned peer_port = 0;
 };
 
 // Whole request must arrive within this time (a slow client can't hold the
@@ -491,6 +495,8 @@ bool read_request(int fd, Request& req, int& error_status) {
         } else if (name == "content-type") {
             req.content_type = line.substr(colon + 1);
             for (char& c : req.content_type) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        } else if (name == "origin") {
+            req.has_origin = true;
         } else if (name == "transfer-encoding") {
             error_status = 400; // not needed by our page
             return false;
@@ -626,7 +632,13 @@ void handle(int fd, const Request& req) {
         return;
     }
     if (req.path.rfind("/local/", 0) == 0) {
-        if (!req.loopback) {
+        // Only the Cardputer's own ZeroSpot app: from this device, not from
+        // a web page (browsers always send Origin on these requests), and
+        // from a login user's program, not another service's account.
+        uid_t peer = 0;
+        if (!req.loopback || req.has_origin ||
+            !loopback_peer::peer_uid(req.peer_port, static_cast<unsigned>(g_options.port), peer) ||
+            !loopback_peer::is_login_user(peer)) {
             respond_json(fd, 403, error_json("Forbidden."));
             return;
         }
@@ -769,6 +781,7 @@ int main(int argc, char** argv) {
 
         Request req;
         req.loopback = (ntohl(peer.sin_addr.s_addr) >> 24) == 127;
+        req.peer_port = ntohs(peer.sin_port);
         // While setup is closed, other devices get nothing: the connection is
         // closed before a single byte is read.
         expire_window();

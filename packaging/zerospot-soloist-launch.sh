@@ -8,6 +8,9 @@
 # PipeWire's PulseAudio server on 127.0.0.1:4713 (see below).
 #   --check   exit 0 if Soloist can start (binary + API key), else explain.
 set -eu
+# Never take PATH from the environment files (see zerospot-soloist.service).
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 
 STATE_DIR="${STATE_DIRECTORY:-/var/lib/zerospot-soloist}"
 BIN="${ZEROSPOT_SOLOIST_BIN:-/opt/zerospot/soloist/soloist}"
@@ -91,13 +94,17 @@ auto_device=0
 [ "$device" = "auto" ] && auto_device=1 && device=$(detect_device)
 
 # PipeWire: its sound server (running as the logged-in user) keeps the
-# speaker open, so the shim couldn't play. ZeroSpot's app turns on
-# PipeWire's PulseAudio listener on 127.0.0.1:$PULSE_PORT for that user
-# (a pipewire-pulse.conf.d drop-in); Soloist then plays into PipeWire with
-# the system libpulse, next to the other apps. Its port shows as LISTEN
-# (0A) on 127.0.0.1 (0100007F) in /proc/net/tcp.
+# speaker open, so the shim couldn't play. ZeroSpot's app then runs
+# zerospot-pulse-relay as that user: it listens on 127.0.0.1:$PULSE_PORT,
+# lets only this service's account in, and forwards to the user's PipeWire
+# socket. Soloist plays into it with the system libpulse, next to the other
+# apps. Trusted only when a login user (uid 1000-59999) owns the port, so
+# another service's account can't pose as the sound server. In
+# /proc/net/tcp: local 0100007F:<port hex>, state 0A (LISTEN), uid field 8.
 pulse_listening() {
-    grep -qi "0100007F:$(printf '%04X' "$PULSE_PORT") 00000000:0000 0A" "$NET_TCP" 2>/dev/null
+    awk -v want="0100007F:$(printf '%04X' "$PULSE_PORT")" \
+        'toupper($2) == want && $4 == "0A" && $8 >= 1000 && $8 < 60000 { found = 1 } END { exit !found }' \
+        "$NET_TCP" 2>/dev/null
 }
 audio=alsa
 if [ "$auto_device" = 1 ] && [ -x "$PIPEWIRE_PULSE" ]; then
@@ -113,7 +120,7 @@ if [ "$auto_device" = 1 ] && [ -x "$PIPEWIRE_PULSE" ]; then
         audio=pipewire
         device="pipewire (PulseAudio on 127.0.0.1:$PULSE_PORT)"
     else
-        echo "zerospot-soloist: PipeWire's sound link isn't on yet (open ZeroSpot once to set it up); trying the sound card directly" >&2
+        echo "zerospot-soloist: PipeWire's sound relay isn't running yet (open ZeroSpot to start it); trying the sound card directly" >&2
     fi
 fi
 if [ -n "${RUNTIME_DIRECTORY:-}" ] && [ -d "$RUNTIME_DIRECTORY" ]; then

@@ -849,12 +849,21 @@ std::string QueueService::handle(const std::string& method, const std::string& p
 
 // --- HTTP (localhost only) ---------------------------------------------------
 
+// The whole request must arrive within this time: one slow local client
+// can't hold this single-threaded service (and stall Up Next).
+constexpr auto kRequestDeadline = std::chrono::seconds(3);
+
 bool read_request(int fd, std::string& method, std::string& path, std::string& body, std::string& error) {
     std::string data;
     char buf[4096];
     size_t header_end = std::string::npos;
     size_t content_length = 0;
+    const auto deadline = std::chrono::steady_clock::now() + kRequestDeadline;
     while (true) {
+        if (std::chrono::steady_clock::now() > deadline) {
+            error = "request too slow";
+            return false;
+        }
         if (header_end == std::string::npos) {
             header_end = data.find("\r\n\r\n");
             if (header_end != std::string::npos) {
@@ -978,7 +987,7 @@ int main(int argc, char** argv) {
         if (ready <= 0 || !(pfd.revents & POLLIN)) continue;
         const int fd = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
         if (fd < 0) continue;
-        timeval tv{2, 0};
+        timeval tv{1, 0}; // per read; read_request also has an overall deadline
         ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
         ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
         std::string method, path, body, error;

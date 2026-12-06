@@ -30,6 +30,9 @@
 extern char** environ;
 
 namespace spotify {
+
+// Always the system curl, never one found through PATH.
+constexpr const char* kCurl = "/usr/bin/curl";
 namespace {
 
 constexpr size_t kMaxCachedFiles = 1000;   // a few KB each
@@ -43,20 +46,6 @@ uint64_t fnv1a(const std::string& text) {
         hash *= 1099511628211ULL;
     }
     return hash;
-}
-
-bool find_in_path(const char* name) {
-    const char* path = std::getenv("PATH");
-    std::string paths = path ? path : "/usr/local/bin:/usr/bin:/bin";
-    size_t start = 0;
-    while (start <= paths.size()) {
-        const size_t end = paths.find(':', start);
-        const std::string dir = paths.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (!dir.empty() && ::access((dir + "/" + name).c_str(), X_OK) == 0) return true;
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return false;
 }
 
 std::string trim(const std::string& text) {
@@ -214,7 +203,7 @@ LyricsService::~LyricsService() {
 
 void LyricsService::start() {
     if (running_) return;
-    available_ = find_in_path("curl");
+    available_ = ::access(kCurl, X_OK) == 0;
     if (!available_) return;
     if (!ensure_private_dir(dir_)) {
         dir_ = "/tmp/zerospot-lyrics-" + std::to_string(::geteuid());
@@ -425,7 +414,7 @@ int LyricsService::http_get(const std::string& url, std::string& body) const {
         return 0;
     }
     std::vector<std::string> args = {
-        "curl", "-sS", "--max-time", "10", "--max-filesize", "1000000",
+        kCurl, "-sS", "--max-time", "10", "--max-filesize", "1000000",
         "--proto", allow_http_ ? "=http,https" : "=https",
         "-A", kUserAgent, "-o", out_path, "-w", "%{http_code}", "--", url,
     };
@@ -439,7 +428,7 @@ int LyricsService::http_get(const std::string& url, std::string& body) const {
     posix_spawn_file_actions_addclose(&actions, pipe_fds[0]);
     posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
     pid_t pid = 0;
-    const int rc = ::posix_spawnp(&pid, "curl", &actions, nullptr, argv.data(), environ);
+    const int rc = ::posix_spawn(&pid, kCurl, &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     ::close(pipe_fds[1]);
     if (rc != 0) {

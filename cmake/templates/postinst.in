@@ -30,20 +30,17 @@ if [ "$1" = "configure" ]; then
         adduser --system --group --no-create-home --home /nonexistent zerospot >/dev/null 2>&1 || true
     fi
     mkdir -p /opt/zerospot/soloist
-    # Builds ci46-ci50 kept Soloist in its own state folder (not runnable
-    # there on some images); it lives in /opt/zerospot/soloist.
-    old_bin=/var/lib/private/zerospot-soloist/bin
-    if [ -f "$old_bin/soloist" ] && [ ! -e /opt/zerospot/soloist/soloist ]; then
-        install -m 755 "$old_bin/soloist" /opt/zerospot/soloist/soloist
-        [ -f "$old_bin/VERSION" ] && install -m 644 "$old_bin/VERSION" /opt/zerospot/soloist/VERSION
-        touch -r "$old_bin/soloist" /opt/zerospot/soloist/soloist
-    fi
-    rm -rf "$old_bin"
-    # Builds up to ci54 installed it as root; the updater now runs as zerospot.
+    # Owned by the unprivileged updater account. -h: never follow a symlink
+    # that account may have left in its folder (this script runs as root).
     if getent passwd zerospot >/dev/null 2>&1; then
-        chown -R zerospot:zerospot /opt/zerospot/soloist
+        chown -hR zerospot:zerospot /opt/zerospot/soloist
     fi
+    chown -h root:root /opt/zerospot
     chmod 755 /opt/zerospot /opt/zerospot/soloist
+    # Builds ci46-ci50 kept Soloist in its own state folder; it is downloaded
+    # again into /opt/zerospot/soloist (nothing is copied from there as root).
+    old_bin=/var/lib/private/zerospot-soloist/bin
+    rm -rf "$old_bin"
     # Units those builds had: the app now asks for your password instead.
     for unit in zerospot-soloist-key.path zerospot-soloist-key.service zerospot-engine-relogin.path \
                 zerospot-engine-relogin.service; do

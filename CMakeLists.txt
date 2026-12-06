@@ -49,6 +49,22 @@ set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_DEMOS    OFF CACHE BOOL "" FORCE)
 set(LV_BUILD_CONF_PATH "${PROJECT_SOURCE_DIR}/src/config/lv_conf.h" CACHE PATH "" FORCE)
 
+# Downloads are fetched by tag (shallow), then checked against the commit we
+# reviewed: a tag moved on GitHub fails the build instead of building other code.
+function(zerospot_verify_commit name source_dir expected)
+    string(TOUPPER "${name}" upper)
+    if(FETCHCONTENT_SOURCE_DIR_${upper})
+        message(STATUS "${name}: local source (FETCHCONTENT_SOURCE_DIR_${upper}), commit not checked")
+        return()
+    endif()
+    find_package(Git QUIET)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${source_dir}" rev-parse HEAD
+                    OUTPUT_VARIABLE actual OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0 OR NOT actual STREQUAL expected)
+        message(FATAL_ERROR "${name}: expected commit ${expected}, got '${actual}' (tag moved?)")
+    endif()
+endfunction()
+
 # Manually download LVGL dependencies
 FetchContent_Declare(
     lvgl
@@ -67,6 +83,7 @@ if(NOT lvgl_POPULATED)
         cmake_policy(POP)
     endif()
 endif()
+zerospot_verify_commit(lvgl "${lvgl_SOURCE_DIR}" 85aa60d18b3d5e5588d7b247abf90198f07c8a63) # v9.5.0
 add_subdirectory("${lvgl_SOURCE_DIR}" "${lvgl_BINARY_DIR}" EXCLUDE_FROM_ALL)
 set(LVGL_SOURCE_DIR "${lvgl_SOURCE_DIR}")
 get_filename_component(LVGL_INCLUDE_PARENT "${LVGL_SOURCE_DIR}" DIRECTORY)
@@ -312,6 +329,7 @@ else()
         set(FMT_TEST OFF CACHE BOOL "Disable fmt tests" FORCE)
         set(FMT_DOC OFF CACHE BOOL "Disable fmt docs" FORCE)
         FetchContent_MakeAvailable(fmt)
+        zerospot_verify_commit(fmt "${fmt_SOURCE_DIR}" f5e54359df4c26b6230fc61d38aa294581393084) # 10.1.1
         if(TARGET fmt)
             target_include_directories(fmt SYSTEM BEFORE PRIVATE ${CM0_MULTIARCH_INCLUDE_DIRS})
         endif()
@@ -672,7 +690,7 @@ add_executable(zerospot-setup
     src/setup/setup_server.cpp
     src/spotify/json.cpp
 )
-target_include_directories(zerospot-setup PRIVATE src/spotify)
+target_include_directories(zerospot-setup PRIVATE src/spotify src/common)
 target_compile_features(zerospot-setup PRIVATE cxx_std_17)
 
 # Preloaded into Soloist when it plays through PipeWire: hides its API key
@@ -681,6 +699,13 @@ add_library(zerospot-hide-key SHARED src/hidekey/hide_key.c)
 set_target_properties(zerospot-hide-key PROPERTIES C_VISIBILITY_PRESET hidden)
 find_package(Threads REQUIRED)
 target_link_libraries(zerospot-hide-key PRIVATE Threads::Threads)
+
+# PipeWire images: started by the app as the login user; lets only Soloist's
+# account into this user's PipeWire (see src/pulse_relay/pulse_relay.cpp).
+add_executable(zerospot-pulse-relay src/pulse_relay/pulse_relay.cpp)
+target_include_directories(zerospot-pulse-relay PRIVATE src/common)
+target_link_libraries(zerospot-pulse-relay PRIVATE Threads::Threads)
+target_compile_features(zerospot-pulse-relay PRIVATE cxx_std_17)
 
 # Up Next service: feeds Spotify Soloist song by song (zerospot-queue.service)
 add_executable(zerospot-queue

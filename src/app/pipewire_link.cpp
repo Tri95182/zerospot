@@ -3,6 +3,8 @@
 #include "http_client.h"
 #include "logger.h"
 
+#include <cerrno>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +46,20 @@ bool run(const std::vector<std::string>& args, const std::vector<std::string>& e
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
+// Starts a program in its own session (it outlives the app) and reaps it.
+pid_t spawn_detached(const std::vector<std::string>& args) {
+    std::vector<char*> argv;
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    pid_t pid = 0;
+    const int rc = posix_spawn(&pid, argv[0], nullptr, &attr, argv.data(), environ);
+    posix_spawnattr_destroy(&attr);
+    return rc == 0 ? pid : -1;
+}
+
 void link(PipeWireLinkOptions o) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -52,84 +68,117 @@ void link(PipeWireLinkOptions o) {
     if (uid == 0) return; // not a login user's session
     const char* xdg_runtime = std::getenv("XDG_RUNTIME_DIR");
     const std::string runtime = xdg_runtime && *xdg_runtime ? xdg_runtime : "/run/user/" + std::to_string(uid);
-    if (!fs::exists(runtime + "/pulse/native", ec) && !fs::exists(runtime + "/pipewire-0", ec)) {
+    if (!fs::exists(runtime + "/pulse/native", ec)) {
         LOG_INFO("PipeWire installed but not running for this user: Soloist plays to the sound card");
         return;
     }
-
-    // The drop-in: PipeWire's PulseAudio server also listens on loopback TCP,
-    // which Soloist's system user can reach (it can't reach this user's
-    // runtime folder).
+    if (!fs::exists(o.relay, ec)) {
+        LOG_WARN("PipeWire: {} is missing (broken package?)", o.relay);
+        return;
+    }
     const char* xdg_config = std::getenv("XDG_CONFIG_HOME");
     const char* home = std::getenv("HOME");
-    const std::string config =
-        xdg_config && *xdg_config ? xdg_config : std::string(home && *home ? home : "") + "/.config";
-    const fs::path dir = fs::path(config) / "pipewire" / "pipewire-pulse.conf.d";
-    const fs::path dropin = dir / "90-zerospot.conf";
-    const std::string text = pipewire_link_dropin_text(o.pulse_port);
-    bool wrote = false;
-    if (read_file(dropin.string()) != text) {
-        fs::create_directories(dir, ec);
-        std::ofstream out(dropin, std::ios::trunc);
-        out << text;
-        out.close();
-        wrote = static_cast<bool>(out);
-        if (!wrote) {
-            LOG_WARN("PipeWire: couldn't write {}", dropin.string());
-            return;
-        }
-        LOG_INFO("PipeWire: wrote {}", dropin.string());
-    }
-    if (wrote || !pulse_port_listening(o.net_tcp, o.pulse_port)) {
-        // Apply it: restart this user's pipewire-pulse (other apps' sound
-        // pauses for a moment, once).
+    const fs::path config =
+        xdg_config && *xdg_config ? fs::path(xdg_config) : fs::path(home && *home ? home : "") / ".config";
+
+    // ci88 had PipeWire's PulseAudio server listen on 127.0.0.1:4713 for
+    // every local account. Remove that drop-in and restart pipewire-pulse
+    // so the port closes (other apps' sound pauses for a moment, once).
+    const fs::path old_dropin = config / "pipewire" / "pipewire-pulse.conf.d" / "90-zerospot.conf";
+    if (is_zerospot_dropin(read_file(old_dropin.string()))) {
+        fs::remove(old_dropin, ec);
+        LOG_INFO("PipeWire: removed {} (PipeWire no longer listens on TCP)", old_dropin.string());
         const bool ok = run({"systemctl", "--user", "restart", "pipewire-pulse.service"},
                             {"XDG_RUNTIME_DIR=" + runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + runtime + "/bus"});
         if (!ok) LOG_WARN("PipeWire: restarting pipewire-pulse failed");
-        for (int i = 0; i < 30 && !pulse_port_listening(o.net_tcp, o.pulse_port); ++i) {
+        for (int i = 0; i < 30; ++i) {
+            uid_t owner = 0;
+            if (!pulse_port_listening(o.net_tcp, o.pulse_port, &owner)) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
         }
     }
-    if (!pulse_port_listening(o.net_tcp, o.pulse_port)) {
-        LOG_WARN("PipeWire: its PulseAudio server doesn't listen on 127.0.0.1:{}", o.pulse_port);
+
+    // Start the relay again at the next login (TryExec: skipped once ZeroSpot
+    // is uninstalled).
+    const fs::path autostart = config / "autostart" / "zerospot-pulse-relay.desktop";
+    const std::string entry = pipewire_relay_autostart_text(o.relay);
+    if (read_file(autostart.string()) != entry) {
+        fs::create_directories(autostart.parent_path(), ec);
+        std::ofstream out(autostart, std::ios::trunc);
+        out << entry;
+        out.close();
+        if (out) LOG_INFO("PipeWire: wrote {}", autostart.string());
+    }
+
+    // Start it now (it exits at once if one already runs).
+    const pid_t pid = spawn_detached({o.relay, "--port", std::to_string(o.pulse_port)});
+    if (pid < 0) {
+        LOG_WARN("PipeWire: couldn't start {}", o.relay);
         return;
     }
-    // Soloist still on the sound card (started before the link was on):
-    // restart it so it plays into PipeWire.
-    std::string audio = read_file(o.soloist_audio);
-    while (!audio.empty() && (audio.back() == '\n' || audio.back() == ' ')) audio.pop_back();
-    if (audio == "alsa") {
-        spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(o.setup_port));
-        http.set_timeout_ms(1500);
-        const auto response = http.post("/local/restart-soloist");
-        LOG_INFO("PipeWire link on: restarting Soloist to play through it ({})", response.ok() ? "asked" : "failed");
+    uid_t owner = 0;
+    for (int i = 0; i < 30 && !pulse_port_listening(o.net_tcp, o.pulse_port, &owner); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (!pulse_port_listening(o.net_tcp, o.pulse_port, &owner) || owner != uid) {
+        LOG_WARN("PipeWire: the sound relay isn't listening on 127.0.0.1:{}", o.pulse_port);
     } else {
-        LOG_INFO("PipeWire link on (Soloist: {})", audio.empty() ? "not running" : audio);
+        // Soloist still on the sound card (started before the relay ran):
+        // restart it so it plays into PipeWire.
+        std::string audio = read_file(o.soloist_audio);
+        while (!audio.empty() && (audio.back() == '\n' || audio.back() == ' ')) audio.pop_back();
+        if (audio == "alsa") {
+            spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(o.setup_port));
+            http.set_timeout_ms(1500);
+            const auto response = http.post("/local/restart-soloist");
+            LOG_INFO("PipeWire relay on: restarting Soloist to play through it ({})",
+                     response.ok() ? "asked" : "failed");
+        } else {
+            LOG_INFO("PipeWire relay on (Soloist: {})", audio.empty() ? "not running" : audio);
+        }
+    }
+    // Reap the relay when it exits (this thread then ends).
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
     }
 }
 
 } // namespace
 
-bool pulse_port_listening(const std::string& net_tcp, int port) {
-    char needle[40];
-    std::snprintf(needle, sizeof needle, "0100007F:%04X 00000000:0000 0A", port);
+bool pulse_port_listening(const std::string& net_tcp, int port, uid_t* owner) {
+    char local[24];
+    std::snprintf(local, sizeof local, "0100007F:%04X", port);
     std::ifstream in(net_tcp);
     std::string line;
+    std::getline(in, line); // header
     while (std::getline(in, line)) {
-        for (auto& c : line) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (line.find(needle) != std::string::npos) return true;
+        std::istringstream fields(line);
+        std::string sl, loc, rem, state, queues, timer, retransmits;
+        unsigned long uid = 0;
+        if (!(fields >> sl >> loc >> rem >> state >> queues >> timer >> retransmits >> uid)) continue;
+        for (auto& c : loc) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (loc == local && state == "0A") {
+            if (owner) *owner = static_cast<uid_t>(uid);
+            return true;
+        }
     }
     return false;
 }
 
-std::string pipewire_link_dropin_text(int port) {
-    return "# Written by ZeroSpot. PipeWire's PulseAudio server also listens on\n"
-           "# 127.0.0.1:" + std::to_string(port) + " so Spotify Soloist (running as its own system\n"
-           "# user, which can't reach this user's sockets) can play into PipeWire\n"
-           "# next to other apps. Delete this file to undo.\n"
-           "pulse.properties = {\n"
-           "    server.address = [ \"unix:native\" \"tcp:127.0.0.1:" + std::to_string(port) + "\" ]\n"
-           "}\n";
+std::string pipewire_relay_autostart_text(const std::string& relay) {
+    return "[Desktop Entry]\n"
+           "# Written by ZeroSpot: lets Spotify Soloist (and only Soloist) play\n"
+           "# through PipeWire. Delete this file to undo.\n"
+           "Type=Application\n"
+           "Name=ZeroSpot sound relay\n"
+           "Exec=" + relay + "\n"
+           "TryExec=" + relay + "\n"
+           "NoDisplay=true\n"
+           "Terminal=false\n";
+}
+
+bool is_zerospot_dropin(const std::string& text) {
+    return text.rfind("# Written by ZeroSpot.", 0) == 0;
 }
 
 void start_pipewire_link(const PipeWireLinkOptions& options) {

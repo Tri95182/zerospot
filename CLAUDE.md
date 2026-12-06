@@ -84,13 +84,27 @@ missing key fails instead of waiting for a password prompt.
 - Spotify's terms: no feature that saves decrypted audio or bypasses Premium.
 - Engine patches (`packaging/engine-patches/`): 0001 hides the engine from
   Connect, 0002 adds `GET /context/autoplay` (station for Up Next's autoplay,
-  test in ci86+; its Go test runs in `tools/build-engine.sh`). Go can't build
+  test in ci86+), 0003 refuses API requests from web pages (Origin header)
+  and non-loopback Host names (DNS rebinding). Their Go tests run in
+  `tools/build-engine.sh`. Go can't build
   here (no module downloads): CI compiles it.
 - PipeWire images (2nd Cardputer `pi@192.168.1.24`, user pi, PipeWire 1.4
-  with a speaker filter chain holding the card): the app writes a
-  pipewire-pulse drop-in (TCP 127.0.0.1:4713), the Soloist launcher then
-  uses the system libpulse + `libzerospot-hide-key.so` instead of the shim
-  (README "Sound with PipeWire", ci88+).
+  with a speaker filter chain holding the card): the app starts
+  `zerospot-pulse-relay` as the login user (127.0.0.1:4713, lets in only
+  Soloist's account, forwards to the user's PipeWire socket; XDG autostart
+  entry for later logins). The Soloist launcher then uses the system libpulse
+  + `libzerospot-hide-key.so` instead of the shim (README "Sound with
+  PipeWire"). ci88-89's drop-in opened PipeWire itself on TCP for every
+  account; the app removes it.
+- Security (ci90+): Soloist's service has `ProtectProc=invisible` (its
+  command line holds the API key); never print process command lines in
+  reports. Setup's /local routes refuse requests with an Origin header and
+  peers that aren't login users (uid via /proc/net/tcp,
+  `src/common/loopback_peer.h`). Releases are signed once
+  `packaging/zerospot-release.pub` is committed (`tools/make-signing-key.sh`,
+  secret `ZEROSPOT_SIGNING_KEY`); `zerospot-update` then refuses unsigned
+  packages. Actions, LVGL and fmt are pinned by commit. No root anywhere:
+  the UI-at-boot system service option was removed.
 - Store contract (CardputerZero Template/AppBuilder): no systemd service may run
   as root; `tools/validate_app_builder.py --deb dist/*.deb` (also in CI) must pass.
   Bump `project(VERSION)` and `app-builder.json` `version` together.

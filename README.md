@@ -80,6 +80,15 @@ prints a health report (engine, sound card, pairing). Add `-s -- --check`
 after `bash` to print only the report. Once installed, `zerospot-update`
 does the same (`zerospot-update --check` for the report only).
 
+**Signed updates.** Releases are signed (Ed25519) once the maintainer has run
+`tools/make-signing-key.sh` (it stores the private key as the GitHub secret
+`ZEROSPOT_SIGNING_KEY` and writes `packaging/zerospot-release.pub`). Every
+build after that installs the public key as
+`/usr/share/zerospot/zerospot-release.pub`, and `zerospot-update` then
+installs only packages whose `.sha256` file is signed with it, so a
+tampered release asset can't run code as root on the Cardputer. The very
+first install (the `curl … | bash` line above) is checked by HTTPS only.
+
 Or manually:
 
 1. Get a `ZeroSpot_<version>_rev1_arm64.deb`:
@@ -170,7 +179,10 @@ things that used to need root are now done by systemd itself:
   own user, and systemd starts it again (the sign-in QR code shows).
 
 Both requests are accepted only from the Cardputer itself (loopback), never
-from the network, and carry no data. Another program on the Cardputer could
+from the network, never from a web page (requests carrying an `Origin`
+header are refused), and only from a login user's program (uid 1000-59999
+or root, checked through `/proc/net/tcp`): other services' accounts can't
+use them. They carry no data. Another program of your own user could still
 sign ZeroSpot out or restart Soloist; it can't read the key or your login.
 
 ## Sound with PipeWire
@@ -179,22 +191,25 @@ Some CardputerZero system images run PipeWire (with a speaker equalizer) as
 the logged-in user. It keeps the speaker open, so Soloist can't play
 straight into the sound card (it would show 0:00 forever). There:
 
-- The ZeroSpot app writes `~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf`,
-  which makes PipeWire's PulseAudio server also listen on `127.0.0.1:4713`,
-  and restarts `pipewire-pulse` for your user once (other apps' sound pauses
-  for a moment). Delete the file to undo.
-- `zerospot-soloist-launch` sees that port (it waits up to 45 s at boot)
-  and runs Soloist with the system libpulse (`PULSE_SERVER=tcp:127.0.0.1:4713`)
-  instead of the ALSA shim, so it plays into PipeWire next to other apps.
-  `libzerospot-hide-key.so` hides the API key from `/proc/PID/cmdline`
-  as the shim does.
-- If Soloist started on the sound card before the link was on, the app has
+- The ZeroSpot app starts `zerospot-pulse-relay` as your user. It listens on
+  `127.0.0.1:4713`, lets in **only Soloist's account** (the kernel tells it
+  who owns each connection, via `/proc/net/tcp`), and forwards to your own
+  PipeWire socket. PipeWire itself never listens on the network or for other
+  accounts. `~/.config/autostart/zerospot-pulse-relay.desktop` starts it
+  again at the next login (skipped once ZeroSpot is uninstalled; delete the
+  file to undo).
+- `zerospot-soloist-launch` sees that port (it waits up to 45 s at boot),
+  trusts it only when a login user owns it, and runs Soloist with the
+  system libpulse (`PULSE_SERVER=tcp:127.0.0.1:4713`) instead of the ALSA
+  shim, so it plays into PipeWire next to other apps.
+- If Soloist started on the sound card before the relay ran, the app has
   it restart (`/run/zerospot-soloist/audio` says `alsa` or `pipewire`).
+- Builds ci88-ci89 had PipeWire itself listen on `127.0.0.1:4713` for every
+  account (`~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf`). The
+  app removes that file and restarts `pipewire-pulse` once.
 
-The loopback listener lets any program on the Cardputer use your sound
-through PipeWire, as programs you run yourself already can. Without
-PipeWire nothing changes. `zerospot-update --check` shows which way Soloist
-plays.
+Without PipeWire nothing changes. `zerospot-update --check` shows which way
+Soloist plays.
 
 ## Autoplay (test)
 
@@ -223,6 +238,11 @@ few seconds, or press **P**), **←**/**→** seek 5 s (hold to keep going) and 
 a free, open lyrics database, so newer or rare songs may have none. Lyrics you
 have viewed are kept in `~/.cache/zerospot/lyrics` and work offline. Needs
 `curl`; set `lyrics=no` under `[ui]` in `zerospot.conf` to turn it off.
+
+**Privacy:** only when you open the lyrics page, the song's title, artist and
+album are sent to lrclib.net (a third party, not Spotify) over HTTPS. Nothing
+else is sent, and nothing is sent while the page is closed or with
+`lyrics=no`.
 
 ## Controls
 

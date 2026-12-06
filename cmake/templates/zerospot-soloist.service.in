@@ -13,6 +13,10 @@ Type=simple
 # phone save, zerospot-soloist-restart.path has systemd restart this service.
 EnvironmentFile=-/etc/zerospot/soloist.env
 EnvironmentFile=-/var/lib/private/zerospot-setup/soloist.env
+# That file is written by the network-facing setup service, which only ever
+# writes API_KEY=. Defence in depth: drop dynamic-loader variables whatever
+# the files say (applied after the files); the launcher also pins PATH.
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GCONV_PATH LOCPATH BASH_ENV ENV
 # Skipped (not failed) until Soloist is downloaded and a key is set.
 ExecCondition=/usr/lib/@PROJECT_NAME@/zerospot-soloist-launch --check
 ExecStart=/usr/lib/@PROJECT_NAME@/zerospot-soloist-launch
@@ -31,6 +35,9 @@ CacheDirectory=zerospot-soloist
 RuntimeDirectory=zerospot-soloist
 RuntimeDirectoryMode=0755
 NoNewPrivileges=yes
+# Soloist gets the API key on its command line: hide this service's
+# processes (and their /proc/PID/cmdline) from every other user.
+ProtectProc=invisible
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

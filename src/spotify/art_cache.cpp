@@ -25,6 +25,9 @@
 extern char** environ;
 
 namespace spotify {
+
+// Always the system curl, never one found through PATH.
+constexpr const char* kCurl = "/usr/bin/curl";
 namespace {
 
 // ~300 KB each at the default 300 px size: about 150 MB at most.
@@ -37,25 +40,6 @@ uint64_t fnv1a(const std::string& text) {
         hash *= 1099511628211ULL;
     }
     return hash;
-}
-
-bool find_in_path(const char* name) {
-    const char* path = std::getenv("PATH");
-    std::string paths = path ? path : "/usr/local/bin:/usr/bin:/bin";
-    size_t start = 0;
-    while (start <= paths.size()) {
-        const size_t end = paths.find(':', start);
-        const std::string dir = paths.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (!dir.empty()) {
-            const std::string candidate = dir + "/" + name;
-            if (::access(candidate.c_str(), X_OK) == 0) {
-                return true;
-            }
-        }
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return false;
 }
 
 bool is_allowed_url(const std::string& url) {
@@ -89,7 +73,7 @@ ArtCache::~ArtCache() {
 
 void ArtCache::start() {
     if (running_) return;
-    available_ = find_in_path("curl");
+    available_ = ::access(kCurl, X_OK) == 0;
     if (!available_) {
         return;
     }
@@ -182,7 +166,7 @@ bool ArtCache::download(const std::string& url, const std::string& path) const {
     prune();
     const std::string partial = path + ".part";
     std::vector<std::string> args = {
-        "curl", "-fsSL", "--max-time", "10", "--max-filesize", "2000000",
+        kCurl, "-fsSL", "--max-time", "10", "--max-filesize", "2000000",
         "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5", "-o", partial, "--", url,
     };
     std::vector<char*> argv;
@@ -195,7 +179,7 @@ bool ArtCache::download(const std::string& url, const std::string& path) const {
     posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
 
     pid_t pid = 0;
-    const int rc = ::posix_spawnp(&pid, "curl", &actions, nullptr, argv.data(), environ);
+    const int rc = ::posix_spawn(&pid, kCurl, &actions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) {
         return false;

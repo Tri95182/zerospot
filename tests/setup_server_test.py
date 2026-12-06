@@ -256,6 +256,37 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
             call("POST", "/local/close")
         else:
             print("skip non-loopback checks (no LAN address)")
+
+        # Web pages (a browser on the Cardputer) can't drive the local routes.
+        if os.path.exists(signout_marker):
+            os.unlink(signout_marker)
+        status, body = call("POST", "/local/sign-out", headers={"Origin": "http://evil.example"})
+        check("web pages can't sign the Cardputer out", status == 403 and not os.path.exists(signout_marker))
+        status, body = call("GET", "/local/info", headers={"Origin": "null"})
+        check("web pages can't read the setup code", status == 403 and "code" not in body)
+
+        # Only login users' programs: not other services' accounts.
+        import shutil
+        if os.geteuid() == 0 and shutil.which("setpriv"):
+            probe = ("import urllib.request,sys\n"
+                     "r=urllib.request.Request('http://127.0.0.1:%d/local/'+sys.argv[1],method=sys.argv[2],"
+                     "data=b'' if sys.argv[2]=='POST' else None)\n"
+                     "try:\n print(urllib.request.urlopen(r,timeout=5).status)\n"
+                     "except urllib.error.HTTPError as e:\n print(e.code)\n" % PORT)
+
+            def as_uid(uid, route, method):
+                out = subprocess.run(["setpriv", "--reuid=%d" % uid, "--regid=%d" % uid, "--clear-groups",
+                                      sys.executable, "-I", "-c", probe, route, method],
+                                     capture_output=True, text=True, timeout=10)
+                return out.stdout.strip()
+
+            check("service accounts (nobody) can't read the setup code", as_uid(65534, "info", "GET") == "403")
+            check("service accounts (DynamicUser range) can't sign out", as_uid(61200, "sign-out", "POST") == "403"
+                  and not os.path.exists(signout_marker))
+            check("system accounts (uid 100) can't restart Soloist", as_uid(100, "restart-soloist", "POST") == "403")
+            check("a login user's program (uid 1000) can", as_uid(1000, "info", "GET") == "200")
+        else:
+            print("skip uid checks (needs root and setpriv)")
     finally:
         proc.terminate()
         _, log = proc.communicate(timeout=5)

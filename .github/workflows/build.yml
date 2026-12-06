@@ -15,7 +15,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Engine client tests (against the mock engine)
         run: |
           python3 tools/mock_engine.py --port 3999 &
@@ -29,8 +29,14 @@ jobs:
           ./lyrics_test 3999
       - name: Phone setup service tests
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o zerospot-setup
-          python3 tests/setup_server_test.py ./zerospot-setup
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/common src/setup/setup_server.cpp src/spotify/json.cpp -o zerospot-setup
+          # As root: the test connects from other accounts (setpriv) to check
+          # that only login users' programs reach the /local routes.
+          sudo python3 tests/setup_server_test.py ./zerospot-setup
+      - name: PipeWire relay tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/common src/pulse_relay/pulse_relay.cpp -lpthread -o zerospot-pulse-relay
+          sudo python3 tests/pulse_relay_test.py ./zerospot-pulse-relay
       - name: Up Next service tests
         run: |
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/queue tests/queue_core_test.cpp src/queue/queue_core.cpp src/spotify/*.cpp -lpthread -o queue_core_test
@@ -43,11 +49,11 @@ jobs:
     # the same OS as the CardputerZero, without emulation.
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Cache go-librespot engine
         id: engine-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             third_party/go-librespot
@@ -63,7 +69,7 @@ jobs:
           file third_party/go-librespot/go-librespot third_party/soloist-shim/libpulse.so.0
           cat third_party/go-librespot/VERSION third_party/go-librespot/DEPENDS third_party/soloist-shim/VERSION
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: go-librespot-arm64
           path: |
@@ -75,9 +81,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [test, engine]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: go-librespot-arm64
           path: third_party/
@@ -101,7 +107,7 @@ jobs:
       - name: Store rules (app-builder.json + package, as czdev publish checks)
         run: python3 tools/validate_app_builder.py --deb dist/*.deb
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zerospot-deb
           path: dist/*.deb
@@ -115,7 +121,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: packaging/zerospot-release.pub
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: zerospot-deb
           path: dist
@@ -124,18 +134,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          SIGNING_KEY: ${{ secrets.ZEROSPOT_SIGNING_KEY }}
         run: |
           cp dist/*.deb zerospot_arm64.deb
           # Same file under the pre-rename name, so a device's old
           # `zerotune-update` can still upgrade itself to ZeroSpot.
           cp dist/*.deb zerotune_arm64.deb
+          assets="zerospot_arm64.deb zerotune_arm64.deb"
+          # Signed releases (tools/make-signing-key.sh): Cardputers whose
+          # build has the public key refuse updates that don't verify.
+          if [ -f packaging/zerospot-release.pub ]; then
+            if [ -z "$SIGNING_KEY" ]; then
+              echo "::error::packaging/zerospot-release.pub is committed but the ZEROSPOT_SIGNING_KEY secret is missing"
+              exit 1
+            fi
+            ( umask 077; printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/signing.pem" )
+            sha256sum zerospot_arm64.deb > zerospot_arm64.deb.sha256
+            openssl pkeyutl -sign -inkey "$RUNNER_TEMP/signing.pem" -rawin \
+              -in zerospot_arm64.deb.sha256 -out zerospot_arm64.deb.sha256.sig
+            rm -f "$RUNNER_TEMP/signing.pem"
+            openssl pkeyutl -verify -pubin -inkey packaging/zerospot-release.pub -rawin \
+              -in zerospot_arm64.deb.sha256 -sigfile zerospot_arm64.deb.sha256.sig
+            assets="$assets zerospot_arm64.deb.sha256 zerospot_arm64.deb.sha256.sig"
+          else
+            echo "::warning::unsigned release (no packaging/zerospot-release.pub; see tools/make-signing-key.sh)"
+          fi
           notes="Automatic build of ${{ github.sha }} ($(basename dist/*.deb)). Install on the Cardputer with: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/tools/install.sh | bash"
           # Replace the asset in place: deleting and recreating the release
           # left a window where downloads returned 404.
           if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload latest zerospot_arm64.deb zerotune_arm64.deb --repo "$REPO" --clobber
+            gh release upload latest $assets --repo "$REPO" --clobber
             gh release edit latest --repo "$REPO" --notes "$notes"
           else
-            gh release create latest zerospot_arm64.deb zerotune_arm64.deb --repo "$REPO" --target "${{ github.sha }}" \
+            gh release create latest $assets --repo "$REPO" --target "${{ github.sha }}" \
               --prerelease --title "Latest build" --notes "$notes"
           fi

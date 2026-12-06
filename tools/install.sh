@@ -18,6 +18,7 @@ set -uo pipefail
 REPO="${ZEROSPOT_REPO:-Tri95182/zerospot}"
 DEB_URL="${ZEROSPOT_DEB_URL:-https://github.com/${REPO}/releases/download/latest/zerospot_arm64.deb}"
 API="http://127.0.0.1:3678"
+PUBKEY=/usr/share/zerospot/zerospot-release.pub # from the installed build, never the environment
 
 section() { printf '\n===== %s =====\n' "$*"; }
 
@@ -41,9 +42,41 @@ if [[ "${1:-}" != "--check" ]]; then
     trap 'rm -rf "$tmp"' EXIT
     echo "Downloading ${DEB_URL}"
     # --retry-all-errors: also retry a 404 while a new build is being published.
-    if ! curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$tmp/zerospot_arm64.deb" "$DEB_URL"; then
+    fetch() { curl -fL --proto '=https' --tlsv1.2 --retry 5 --retry-delay 5 --retry-all-errors -o "$2" "$1"; }
+    if ! fetch "$DEB_URL" "$tmp/zerospot_arm64.deb"; then
         echo "Download failed. Is the Cardputer online, and has a GitHub build finished?" >&2
         exit 1
+    fi
+    # Signed releases: once a ZeroSpot build with the release key is
+    # installed, only packages signed with that key are installed (the
+    # signature covers the package's SHA-256). The key comes from the build
+    # already on this Cardputer, never from the download.
+    if [[ -f "$PUBKEY" ]]; then
+        verified=no
+        for attempt in 1 2 3; do
+            if fetch "$DEB_URL.sha256" "$tmp/zerospot_arm64.deb.sha256" &&
+                fetch "$DEB_URL.sha256.sig" "$tmp/zerospot_arm64.deb.sha256.sig" &&
+                openssl pkeyutl -verify -pubin -inkey "$PUBKEY" -rawin -in "$tmp/zerospot_arm64.deb.sha256" \
+                    -sigfile "$tmp/zerospot_arm64.deb.sha256.sig" >/dev/null 2>&1 &&
+                (cd "$tmp" && sha256sum --quiet -c zerospot_arm64.deb.sha256); then
+                verified=yes
+                break
+            fi
+            # A build being published right now can briefly have mismatched files.
+            echo "Signature check failed (attempt $attempt); downloading again in 15 s" >&2
+            sleep 15
+            fetch "$DEB_URL" "$tmp/zerospot_arm64.deb" || true
+        done
+        if [[ "$verified" != yes ]]; then
+            echo "REFUSED: the download isn't signed with ZeroSpot's release key ($PUBKEY)." >&2
+            echo "Nothing was installed. If this keeps happening, someone may have tampered with the release." >&2
+            command -v openssl >/dev/null || echo "(openssl is missing: sudo apt install openssl)" >&2
+            exit 1
+        fi
+        echo "Signature OK (ZeroSpot release key)."
+    else
+        echo "Note: no release key on this Cardputer yet (first install, or a build from before signing);"
+        echo "      this download is checked by HTTPS only. Later updates are checked against the key."
     fi
     chmod 644 "$tmp/zerospot_arm64.deb"
     dpkg-deb -f "$tmp/zerospot_arm64.deb" Package Version
@@ -114,7 +147,8 @@ for unit in zerospot-engine zerospot-soloist zerospot-setup; do
     printf '%-18s now %4s  peak %4s\n' "$unit" "$(mb "$cur")" "$(mb "$peak")"
 done
 echo "processes (resident MB):"
-ps -eo rss=,comm= | awk '$2 ~ /zerospot|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
+# sudo: Soloist's processes are hidden from other users (ProtectProc=invisible).
+{ sudo -n ps -eo rss=,comm= 2>/dev/null || ps -eo rss=,comm=; } | awk '$2 ~ /zerospot|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
 
 section "Phone setup page (API key)"
 systemctl is-active zerospot-setup.service zerospot-soloist-restart.path zerospot-engine-signout.path 2>/dev/null || true
@@ -129,7 +163,9 @@ fi
 # Sound: straight to the card (alsa) or through PipeWire (pipewire).
 echo "  plays through: $(cat /run/zerospot-soloist/audio 2>/dev/null || echo unknown)"
 if [ -x /usr/bin/pipewire-pulse ]; then
-    echo "  PipeWire installed; its link for ZeroSpot (127.0.0.1:4713): $(grep -qi '0100007F:1269 00000000:0000 0A' /proc/net/tcp && echo on || echo off)"
+    echo "  PipeWire installed; ZeroSpot's sound relay (127.0.0.1:4713): $(awk 'toupper($2) == "0100007F:1269" && $4 == "0A" { found = 1 } END { exit !found }' /proc/net/tcp && echo on || echo off)"
+    ls ~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf >/dev/null 2>&1 &&
+        echo "  old PipeWire TCP drop-in still present (open ZeroSpot once to remove it)"
 fi
 grep -A2 '^card\|^ *[0-9] \[' /proc/asound/cards 2>/dev/null | head -4 | sed 's/^/  /'
 for s in /proc/asound/card*/pcm0p/sub0/status; do
@@ -188,7 +224,8 @@ cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"
 echo "-- processes with the sound card open:"
 sudo sh -c 'for p in /proc/[0-9]*; do
     if ls -l "$p/fd" 2>/dev/null | grep -q /dev/snd/pcm; then
-        echo "  pid ${p#/proc/} $(tr "\0" " " < "$p/cmdline" | cut -c1-80)"
+        # Name only: the Soloist command line holds the API key.
+        echo "  pid ${p#/proc/} $(cat "$p/comm")"
     fi
 done' 2>/dev/null
 for f in /proc/asound/card*/pcm*p/sub0/status; do

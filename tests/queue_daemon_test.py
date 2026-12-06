@@ -315,6 +315,32 @@ def main():
         # Browsers can't drive it.
         code, _ = http(QUEUE, "/next", {}, {"Origin": "http://evil.example"})
         check(code == 403, "a request with Origin is refused")
+
+        # A local client trickling one byte every 0.5 s is cut off by the
+        # overall deadline; others are served again within a few seconds.
+        import socket as _socket
+        import threading as _threading
+        cut = {}
+
+        def trickle():
+            s = _socket.create_connection(("127.0.0.1", QUEUE))
+            started = time.time()
+            try:
+                for ch in b"GET /state HTTP/1.1\r\nX-Slow: " + b"a" * 60:
+                    s.send(bytes([ch]))
+                    time.sleep(0.5)
+            except OSError:
+                pass
+            cut["after"] = time.time() - started
+            s.close()
+        _threading.Thread(target=trickle, daemon=True).start()
+        time.sleep(0.3)
+        started = time.time()
+        status, _ = http(QUEUE, "/state")
+        check(status == 200 and time.time() - started < 5,
+              "a slow client doesn't stall Up Next (served after %.1fs)" % (time.time() - started))
+        check(wait_for(lambda: "after" in cut, 10) and cut["after"] < 6,
+              "the slow client is cut off (after %.1fs)" % cut.get("after", -1))
     finally:
         daemon.terminate()
         mock.terminate()

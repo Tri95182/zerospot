@@ -1,0 +1,138 @@
+diff --git a/daemon/api_server.go b/daemon/api_server.go
+index 5929c5e..26d82b1 100644
+--- a/daemon/api_server.go
++++ b/daemon/api_server.go
+@@ -1085,11 +1085,14 @@ func (s *ConcreteApiServer) serve() {
+ 		ExposedHeaders:      []string{"Retry-After"},
+ 	})
+ 
++	// ZeroSpot: only the app on this device (see zerospot_localonly.go).
++	local := zerospotLocalOnly(s.allowOrigin, c.Handler(handler))
++
+ 	var err error
+ 	if len(s.certFile) > 0 && len(s.keyFile) > 0 {
+-		err = http.ServeTLS(s.listener, c.Handler(handler), s.certFile, s.keyFile)
++		err = http.ServeTLS(s.listener, local, s.certFile, s.keyFile)
+ 	} else {
+-		err = http.Serve(s.listener, c.Handler(handler))
++		err = http.Serve(s.listener, local)
+ 	}
+ 
+ 	if s.close.Load() {
+diff --git a/daemon/zerospot_localonly.go b/daemon/zerospot_localonly.go
+new file mode 100644
+index 0000000..55e3dd5
+--- /dev/null
++++ b/daemon/zerospot_localonly.go
+@@ -0,0 +1,42 @@
++// ZeroSpot: the API is for the ZeroSpot app on this device only.
++//
++// It listens on 127.0.0.1 without authentication. A web page open in a
++// browser on the same device could still send it requests (CORS only hides
++// the answers) or, through DNS rebinding, read them. Refuse requests that
++// carry an Origin header (browsers send it; ZeroSpot never does), unless it
++// matches the configured server.allow_origin, and requests whose Host isn't
++// a loopback address or localhost.
++
++package daemon
++
++import (
++	"net"
++	"net/http"
++	"strings"
++)
++
++func zerospotLocalRequest(r *http.Request, allowOrigin string) bool {
++	if origin := r.Header.Get("Origin"); origin != "" && (allowOrigin == "" || origin != allowOrigin) {
++		return false
++	}
++	host := r.Host
++	if h, _, err := net.SplitHostPort(host); err == nil {
++		host = h
++	}
++	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
++	if strings.EqualFold(host, "localhost") {
++		return true
++	}
++	ip := net.ParseIP(host)
++	return ip != nil && ip.IsLoopback()
++}
++
++func zerospotLocalOnly(allowOrigin string, next http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if !zerospotLocalRequest(r, allowOrigin) {
++			http.Error(w, "forbidden", http.StatusForbidden)
++			return
++		}
++		next.ServeHTTP(w, r)
++	})
++}
+diff --git a/daemon/zerospot_localonly_test.go b/daemon/zerospot_localonly_test.go
+new file mode 100644
+index 0000000..2f8fb97
+--- /dev/null
++++ b/daemon/zerospot_localonly_test.go
+@@ -0,0 +1,63 @@
++package daemon
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"testing"
++)
++
++func TestZerospotLocalRequest(t *testing.T) {
++	cases := []struct {
++		host, origin, allow string
++		want                bool
++	}{
++		{"127.0.0.1:3678", "", "", true},
++		{"127.0.0.1", "", "", true},
++		{"localhost:3678", "", "", true},
++		{"LOCALHOST", "", "", true},
++		{"[::1]:3678", "", "", true},
++		{"127.0.0.2:3678", "", "", true},
++		{"evil.example:3678", "", "", false},                 // DNS rebinding
++		{"evil.example", "", "", false},                      // DNS rebinding
++		{"192.168.1.20:3678", "", "", false},                 // not loopback
++		{"", "", "", false},                                  // no Host
++		{"127.0.0.1:3678", "http://evil.example", "", false}, // web page
++		{"127.0.0.1:3678", "null", "", false},                // sandboxed page
++		{"127.0.0.1:3678", "http://my.app", "http://my.app", true},
++		{"127.0.0.1:3678", "http://evil.example", "http://my.app", false},
++	}
++	for _, c := range cases {
++		r := httptest.NewRequest("GET", "/status", nil)
++		r.Host = c.host
++		if c.origin != "" {
++			r.Header.Set("Origin", c.origin)
++		}
++		if got := zerospotLocalRequest(r, c.allow); got != c.want {
++			t.Errorf("host %q origin %q allow %q: got %v, want %v", c.host, c.origin, c.allow, got, c.want)
++		}
++	}
++}
++
++func TestZerospotLocalOnlyBlocks(t *testing.T) {
++	called := false
++	h := zerospotLocalOnly("", httpHandlerFunc(func() { called = true }))
++	r := httptest.NewRequest("POST", "/player/play", nil)
++	r.Host = "127.0.0.1:3678"
++	r.Header.Set("Origin", "http://evil.example")
++	w := httptest.NewRecorder()
++	h.ServeHTTP(w, r)
++	if w.Code != 403 || called {
++		t.Fatalf("web page request: code %d, handler called %v", w.Code, called)
++	}
++	r = httptest.NewRequest("GET", "/status", nil)
++	r.Host = "127.0.0.1:3678"
++	w = httptest.NewRecorder()
++	h.ServeHTTP(w, r)
++	if !called {
++		t.Fatalf("local request didn't reach the API (code %d)", w.Code)
++	}
++}
++
++type httpHandlerFunc func()
++
++func (f httpHandlerFunc) ServeHTTP(_ http.ResponseWriter, _ *http.Request) { f() }

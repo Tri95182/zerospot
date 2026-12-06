@@ -15,7 +15,11 @@ set(APP_DEBIAN_ARCHITECTURE "arm64" CACHE STRING "Debian package architecture")
 set(APP_MAINTAINER "Tri95182 <Tri95182@users.noreply.github.com>" CACHE STRING "Debian package maintainer")
 set(APP_PACKAGE_DESCRIPTION "Standalone Spotify player for CardputerZero" CACHE STRING "Debian package summary")
 # Off: the launcher starts the UI. (The optional boot service would run it as root.)
-set(APP_INSTALL_SYSTEMD_SERVICE OFF CACHE BOOL "Install a systemd service that starts the UI at boot (runs as root)")
+# No option to start the UI from a system service: that would run it as
+# root. The launcher starts it as the logged-in user.
+if(APP_INSTALL_SYSTEMD_SERVICE)
+    message(FATAL_ERROR "APP_INSTALL_SYSTEMD_SERVICE was removed: ZeroSpot never runs as root")
+endif()
 
 # The go-librespot engine binary bundled into the package (arm64). Build it
 # with tools/build-engine.sh; see README "Building the engine".
@@ -29,14 +33,6 @@ configure_file(
     "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
     @ONLY
 )
-
-if(APP_INSTALL_SYSTEMD_SERVICE)
-    configure_file(
-        "${CMAKE_CURRENT_LIST_DIR}/templates/app.service.in"
-        "${APP_GENERATED_DIR}/${PROJECT_NAME}.service"
-        @ONLY
-    )
-endif()
 
 install(TARGETS ${PROJECT_NAME}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
@@ -89,11 +85,18 @@ install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.
     RENAME "zerospot-soloist-launch"
 )
 # Phone setup page for the Soloist API key (zerospot-setup.service) and
-# the Up Next service (zerospot-queue.service).
-install(TARGETS zerospot-setup zerospot-queue zerospot-hide-key
+# the Up Next service (zerospot-queue.service), the PipeWire relay.
+install(TARGETS zerospot-setup zerospot-queue zerospot-hide-key zerospot-pulse-relay
     RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
 )
+# Release signing key (tools/make-signing-key.sh): zerospot-update installs
+# only packages signed with it.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-release.pub")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-release.pub"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/zerospot"
+    )
+endif()
 install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist.sh"
     DESTINATION "${CMAKE_INSTALL_BINDIR}"
     RENAME "zerospot-soloist"
@@ -167,12 +170,6 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/images/"
 install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.desktop"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/APPLaunch/applications"
 )
-
-if(APP_INSTALL_SYSTEMD_SERVICE)
-    install(FILES "${APP_GENERATED_DIR}/${PROJECT_NAME}.service"
-        DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
-    )
-endif()
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
