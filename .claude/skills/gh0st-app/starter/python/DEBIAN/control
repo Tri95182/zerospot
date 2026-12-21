@@ -1,0 +1,11 @@
+Package: hello-zero
+Version: 0.1.0
+Architecture: arm64
+Maintainer: Your Name <you@example.com>
+Depends: python3 (>= 3.11), libc6, libgcc-s1
+Section: APPLaunch
+Priority: optional
+Homepage: https://example.com/hello-zero
+Description: A starter app for the CardputerZero on SDK v1
+ A list page with the Gh0st look, a dialog, a job and a setting.
+ Works on stock firmware and on Gh0st OS.

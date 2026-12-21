@@ -1,0 +1,22 @@
+[package]
+name = "hello-zero"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[dependencies]
+gh0st-app = { git = "https://github.com/therezor/CardPuterZeroOS", branch = "sdk-v1" }
+
+# Small and stripped for a 512 MB device, as Gh0st's own apps. The SDK is
+# written for panic = "abort": nothing in it catches a panic or expects to
+# outlive one, so a panic ends the app at once, with no unwind tables.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# A project of its own, even when this folder sits inside another one.
+[workspace]

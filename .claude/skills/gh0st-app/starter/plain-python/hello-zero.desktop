@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hello Zero
+Comment=A starter app for the CardputerZero
+Exec=/usr/share/APPLaunch/bin/hello-zero
+Icon=share/images/hello-zero.png
+Terminal=false

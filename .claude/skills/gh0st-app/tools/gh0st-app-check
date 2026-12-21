@@ -1,0 +1,1407 @@
+#!/usr/bin/env python3
+"""Check a CardputerZero app against the gh0st-app rules.
+
+Give it an app's source folder, its .deb, or both:
+
+    gh0st-app-check path/to/app
+    gh0st-app-check myapp_1.0.0_arm64.deb
+    gh0st-app-check --device myapp_1.0.0_arm64.deb   # on the CardputerZero
+
+Exit code: 0 when no errors, 1 when errors (or warnings with --strict),
+2 when the input can't be read. Python 3.8 or newer, standard library only.
+"""
+
+import argparse
+import io
+import json
+import lzma
+import os
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+VERSION = "1"
+
+# Debian 13 (trixie) Essential: yes. An app may use these without a line in
+# Depends. Libraries always get a line, libc6 too.
+ESSENTIAL = {
+    "base-files", "base-passwd", "bash", "bsdutils", "coreutils", "dash",
+    "debianutils", "diffutils", "dpkg", "findutils", "grep", "gzip",
+    "hostname", "init-system-helpers", "libc-bin", "ncurses-base",
+    "ncurses-bin", "perl-base", "sed", "sysvinit-utils", "tar", "util-linux",
+}
+
+PERMISSIONS = {"network", "camera", "mic", "keyboard", "nettools"}
+EXEC_WORDS = {"bash", "python3", "vim", "vi", "nano", "sh"}
+TEMPLATE_MAINTAINERS = re.compile(r"your name|you@example\.com|m5stack", re.I)
+
+# Library sonames to their trixie arm64 packages.
+SONAMES = {
+    "libarchive.so.13": "libarchive13t64",
+    "libasound.so.2": "libasound2t64",
+    "libatomic.so.1": "libatomic1",
+    "libavcodec.so.61": "libavcodec61",
+    "libavformat.so.61": "libavformat61",
+    "libavutil.so.59": "libavutil59",
+    "libbluetooth.so.3": "libbluetooth3",
+    "libboost_system.so.1.83.0": "libboost-system1.83.0",
+    "libbz2.so.1.0": "libbz2-1.0",
+    "ld-linux-aarch64.so.1": "libc6",
+    "libc.so.6": "libc6",
+    "libdl.so.2": "libc6",
+    "libm.so.6": "libc6",
+    "libpthread.so.0": "libc6",
+    "librt.so.1": "libc6",
+    "libcairo.so.2": "libcairo2",
+    "libcjson.so.1": "libcjson1",
+    "libconfig++.so.11": "libconfig11",
+    "libconfig.so.11": "libconfig11",
+    "libcurl.so.4": "libcurl4t64",
+    "libdbus-1.so.3": "libdbus-1-3",
+    "libdrm.so.2": "libdrm2",
+    "libEGL.so.1": "libegl1",
+    "libevdev.so.2": "libevdev2",
+    "libexpat.so.1": "libexpat1",
+    "libffi.so.8": "libffi8",
+    "libFLAC.so.14": "libflac14",
+    "libfluidsynth.so.3": "libfluidsynth3",
+    "libfmt.so.10": "libfmt10",
+    "libfontconfig.so.1": "libfontconfig1",
+    "libfreetype.so.6": "libfreetype6",
+    "libftdi1.so.2": "libftdi1-2",
+    "libgbm.so.1": "libgbm1",
+    "libgcc_s.so.1": "libgcc-s1",
+    "libgif.so.7": "libgif7",
+    "libGLESv2.so.2": "libgles2",
+    "libgio-2.0.so.0": "libglib2.0-0t64",
+    "libglib-2.0.so.0": "libglib2.0-0t64",
+    "libgobject-2.0.so.0": "libglib2.0-0t64",
+    "libgnutls.so.30": "libgnutls30t64",
+    "libgpiod.so.3": "libgpiod3",
+    "libhackrf.so.0": "libhackrf0",
+    "libharfbuzz.so.0": "libharfbuzz0b",
+    "libhidapi-hidraw.so.0": "libhidapi-hidraw0",
+    "libi2c.so.0": "libi2c0",
+    "libinput.so.10": "libinput10",
+    "libjpeg.so.62": "libjpeg62-turbo",
+    "libjson-c.so.5": "libjson-c5",
+    "liblua5.4.so.0": "liblua5.4-0",
+    "liblzma.so.5": "liblzma5",
+    "libmagic.so.1": "libmagic1t64",
+    "libmbedcrypto.so.16": "libmbedcrypto16",
+    "libmodbus.so.5": "libmodbus5",
+    "libmodplug.so.1": "libmodplug1",
+    "libmosquitto.so.1": "libmosquitto1",
+    "libmp3lame.so.0": "libmp3lame0",
+    "libmpg123.so.0": "libmpg123-0t64",
+    "libncursesw.so.6": "libncursesw6",
+    "libnfc.so.6": "libnfc6",
+    "libnl-3.so.200": "libnl-3-200",
+    "libnl-genl-3.so.200": "libnl-genl-3-200",
+    "libogg.so.0": "libogg0",
+    "libopenal.so.1": "libopenal1",
+    "libopencv_core.so.410": "libopencv-core410",
+    "libopus.so.0": "libopus0",
+    "libpcap.so.0.8": "libpcap0.8t64",
+    "libpcre2-8.so.0": "libpcre2-8-0",
+    "libpng16.so.16": "libpng16-16t64",
+    "libportaudio.so.2": "libportaudio2",
+    "libprotobuf-c.so.1": "libprotobuf-c1",
+    "libpulse-simple.so.0": "libpulse0",
+    "libpulse.so.0": "libpulse0",
+    "libpython3.13.so.1.0": "libpython3.13",
+    "libqrencode.so.4": "libqrencode4",
+    "libreadline.so.8": "libreadline8t64",
+    "libSDL2-2.0.so.0": "libsdl2-2.0-0",
+    "libSDL2_image-2.0.so.0": "libsdl2-image-2.0-0",
+    "libSDL2_mixer-2.0.so.0": "libsdl2-mixer-2.0-0",
+    "libSDL2_ttf-2.0.so.0": "libsdl2-ttf-2.0-0",
+    "libserialport.so.0": "libserialport0",
+    "libsndfile.so.1": "libsndfile1",
+    "libsodium.so.23": "libsodium23",
+    "libspeexdsp.so.1": "libspeexdsp1",
+    "libsqlite3.so.0": "libsqlite3-0",
+    "libcrypto.so.3": "libssl3t64",
+    "libssl.so.3": "libssl3t64",
+    "libstdc++.so.6": "libstdc++6",
+    "libswresample.so.5": "libswresample5",
+    "libswscale.so.8": "libswscale8",
+    "libsystemd.so.0": "libsystemd0",
+    "libtheoradec.so.1": "libtheoradec1",
+    "libtiff.so.6": "libtiff6",
+    "libtinfo.so.6": "libtinfo6",
+    "libturbojpeg.so.0": "libturbojpeg0",
+    "libudev.so.1": "libudev1",
+    "libusb-1.0.so.0": "libusb-1.0-0",
+    "libuuid.so.1": "libuuid1",
+    "libvorbis.so.0": "libvorbis0a",
+    "libvorbisfile.so.3": "libvorbisfile3",
+    "libwayland-client.so.0": "libwayland-client0",
+    "libwebp.so.7": "libwebp7",
+    "libX11.so.6": "libx11-6",
+    "libxkbcommon.so.0": "libxkbcommon0",
+    "libxmp.so.4": "libxmp4",
+    "libyaml-0.so.2": "libyaml-0-2",
+    "libzbar.so.0": "libzbar0t64",
+    "libzstd.so.1": "libzstd1",
+    "libz.so.1": "zlib1g",
+}
+
+# Python modules to their Debian packages. Anything else: python3-<name>.
+PY_MODULES = {
+    "PIL": "python3-pil", "numpy": "python3-numpy", "evdev": "python3-evdev",
+    "requests": "python3-requests", "serial": "python3-serial",
+    "yaml": "python3-yaml", "smbus2": "python3-smbus2",
+    "smbus": "python3-smbus", "spidev": "python3-spidev",
+    "gpiozero": "python3-gpiozero", "gpiod": "python3-libgpiod",
+    "lgpio": "python3-lgpio", "RPi": "python3-rpi-lgpio", "pygame": "python3-pygame",
+    "dbus": "python3-dbus", "gi": "python3-gi", "cairo": "python3-cairo",
+    "usb": "python3-usb", "bluetooth": "python3-bluez",
+    "picamera2": "python3-picamera2", "cv2": "python3-opencv",
+    "psutil": "python3-psutil", "aiohttp": "python3-aiohttp",
+    "websockets": "python3-websockets", "paho": "python3-paho-mqtt",
+    "cryptography": "python3-cryptography", "qrcode": "python3-qrcode",
+    "pyaudio": "python3-pyaudio",
+    "netifaces": "python3-netifaces", "scapy": "python3-scapy",
+    "zmq": "python3-zmq", "keyring": "python3-keyring",
+    "bs4": "python3-bs4", "lxml": "python3-lxml", "pexpect": "python3-pexpect",
+}
+
+# Commands to their packages, for commands an app runs.
+COMMANDS = {
+    "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "ffplay": "ffmpeg", "mpv": "mpv",
+    "aplay": "alsa-utils", "arecord": "alsa-utils", "amixer": "alsa-utils",
+    "pactl": "pulseaudio-utils", "paplay": "pulseaudio-utils",
+    "pacat": "pulseaudio-utils", "pw-play": "pipewire-bin",
+    "nmcli": "network-manager", "iw": "iw", "bluetoothctl": "bluez",
+    "i2cget": "i2c-tools", "i2cset": "i2c-tools", "i2cdetect": "i2c-tools",
+    "rfkill": "rfkill", "curl": "curl", "wget": "wget", "git": "git",
+    "jq": "jq", "sox": "sox", "espeak": "espeak", "espeak-ng": "espeak-ng",
+    "gpioset": "gpiod", "gpioget": "gpiod", "pinctrl": "raspi-utils-core",
+    "rpicam-still": "rpicam-apps", "rpicam-vid": "rpicam-apps",
+    "convert": "imagemagick", "nmap": "nmap", "tcpdump": "tcpdump",
+    "ssh": "openssh-client", "rsync": "rsync", "zip": "zip", "unzip": "unzip",
+    "xz": "xz-utils", "bsdtar": "libarchive-tools", "notify-send": "libnotify-bin",
+    "dbus-send": "dbus-bin", "busctl": "systemd", "festival": "festival",
+}
+
+# Trixie's t64 library names and the names before them.
+T64_OLD = {
+    "libpng16-16t64": "libpng16-16", "libasound2t64": "libasound2",
+    "libcurl4t64": "libcurl4", "libssl3t64": "libssl3",
+    "libglib2.0-0t64": "libglib2.0-0", "libreadline8t64": "libreadline8",
+    "libmpg123-0t64": "libmpg123-0", "libpcap0.8t64": "libpcap0.8",
+}
+
+# Packages only in Raspberry Pi's repo, not Debian's. An image may lack them.
+PI_ONLY = {
+    "python3-lgpio", "python3-rpi-lgpio", "python3-picamera2", "rpicam-apps",
+    "raspi-utils-core", "liblgpio1",
+}
+
+# Packages known to start a service at boot when installed.
+DAEMON_PACKAGES = {
+    "avahi-daemon", "hostapd", "dnsmasq", "gpsd", "lldpd", "caddy", "nginx",
+    "apache2", "lighttpd", "mosquitto", "clamav-freshclam", "clamav-daemon",
+    "shairport-sync", "samba", "openssh-server", "cups", "docker.io",
+    "redis-server", "mariadb-server", "postgresql", "tor", "minidlna",
+    "transmission-daemon", "mpd", "snapserver", "snapclient", "openvpn",
+    "wireguard-tools", "isc-dhcp-server", "bind9", "unbound", "privoxy",
+    "squid", "vsftpd", "proftpd-basic", "nfs-kernel-server", "rpcbind",
+    "smartmontools", "chrony", "ntpsec", "fail2ban", "cron", "anacron",
+    "udisks2", "modemmanager", "ofono", "pigpio", "triggerhappy",
+}
+
+# Files of other packages that apps open by path.
+KNOWN_PATHS = [
+    (r"/usr/share/fonts/opentype/noto/NotoSansCJK-(Regular|Bold)\.ttc", "fonts-noto-cjk"),
+    (r"/usr/share/fonts/opentype/noto/NotoSansCJK-", "fonts-noto-cjk-extra"),
+    (r"/usr/share/fonts/opentype/noto/NotoSerifCJK-(Regular|Bold)\.ttc", "fonts-noto-cjk"),
+    (r"/usr/share/fonts/opentype/noto/NotoSerifCJK-", "fonts-noto-cjk-extra"),
+    (r"/usr/share/fonts/truetype/noto/NotoMono", "fonts-noto-mono"),
+    (r"/usr/share/fonts/truetype/noto/NotoColorEmoji", "fonts-noto-color-emoji"),
+    (r"/usr/share/fonts/truetype/noto/Noto(Sans|Serif)-", "fonts-noto-core"),
+    (r"/usr/share/fonts/truetype/dejavu/DejaVu(Sans|Serif)(-|\.)", "fonts-dejavu-core"),
+    (r"/usr/share/fonts/truetype/dejavu/DejaVuSansMono", "fonts-dejavu-mono|fonts-dejavu-core"),
+    (r"/usr/share/fonts/truetype/dejavu/", "fonts-dejavu-extra"),
+    (r"/usr/share/fonts/truetype/liberation/", "fonts-liberation"),
+    (r"/usr/share/fonts/truetype/freefont/", "fonts-freefont-ttf"),
+    (r"/usr/share/fonts/truetype/droid/", "fonts-droid-fallback"),
+    (r"/usr/share/fonts/truetype/wqy/wqy-zenhei", "fonts-wqy-zenhei"),
+    (r"/usr/share/fonts/truetype/wqy/wqy-microhei", "fonts-wqy-microhei"),
+    (r"/usr/share/sounds/alsa/", "alsa-utils"),
+    (r"/usr/share/sounds/sf2/FluidR3_GM", "fluid-soundfont-gm"),
+    (r"/usr/share/sounds/sf2/TimGM6mb", "timgm6mb-soundfont"),
+    (r"/usr/share/zoneinfo/", "tzdata"),
+    (r"/usr/share/espeak-ng-data/", "espeak-ng-data"),
+]
+SHARED_PATH = re.compile(
+    r"""/usr/share/(fonts|sounds|keymaps|consolefonts|zoneinfo|icons|pixmaps|"""
+    r"""espeak-ng-data|alsa|X11)/[^\s'"<>()`,;]*""")
+
+TEXT_EXT = {
+    ".py", ".sh", ".bash", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh",
+    ".rs", ".go", ".js", ".mjs", ".ts", ".lua", ".pl", ".rb", ".desktop",
+    ".service", ".socket", ".timer", ".path", ".conf", ".rules", ".pkla",
+    ".policy", ".cmake", ".txt", ".toml", ".json", ".ini", ".mk",
+}
+CODE_EXT = {
+    ".py", ".sh", ".bash", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh",
+    ".rs", ".go", ".js", ".mjs", ".ts", ".lua", ".pl", ".rb", "",
+}
+SKIP_DIRS = {
+    ".git", "target", "node_modules", "build", "dist", "out", "__pycache__",
+    ".venv", "venv", "vendor", "third_party", "external", "lv_port",
+    "lvgl", ".cargo", ".github", "frames", "_build", "cmake-build-debug",
+}
+MAX_TEXT = 2 * 1024 * 1024
+
+RULES = {
+    "desktop": ("SKILL.md rules 1-2", "reference/contract.md, The .desktop file"),
+    "control": ("SKILL.md, Steps", "reference/packaging.md, DEBIAN/control"),
+    "layout": ("SKILL.md rule 1", "reference/packaging.md, The tree"),
+    "root": ("SKILL.md rules 8 and 15", "reference/services.md"),
+    "device": ("SKILL.md rules 3-5", "reference/contract.md, The screen and Keys"),
+    "install": ("SKILL.md rule 10", "reference/packaging.md, Install scripts"),
+    "service": ("SKILL.md rule 16", "reference/services.md"),
+    "files": ("SKILL.md rule 9", "reference/contract.md, Files the OS shares"),
+    "idle": ("SKILL.md rule 12", "reference/architecture.md"),
+    "deps": ("SKILL.md rules 13-14", "reference/dependencies.md"),
+    "sdk": ("SKILL.md, Before you ship", "reference/packaging.md, The tree"),
+}
+
+
+class Report:
+    def __init__(self):
+        self.items = []
+
+    def add(self, level, rule, where, message, fix=""):
+        key = (level, rule, where, message)
+        if any((i["level"], i["rule"], i["where"], i["message"]) == key for i in self.items):
+            return
+        self.items.append({"level": level, "rule": rule, "where": where,
+                           "message": message, "fix": fix})
+
+    def error(self, *a, **k):
+        self.add("error", *a, **k)
+
+    def warn(self, *a, **k):
+        self.add("warning", *a, **k)
+
+    def note(self, *a, **k):
+        self.add("note", *a, **k)
+
+    def count(self, level):
+        return sum(1 for i in self.items if i["level"] == level)
+
+
+# ---------------------------------------------------------------- reading
+
+class Tree:
+    """An app as files: path -> (mode, bytes or None). Paths use '/'."""
+
+    def __init__(self, kind, root):
+        self.kind = kind  # "deb" or "source"
+        self.root = root
+        self.files = {}
+        self.control = {}  # control member name -> bytes
+
+    def text(self, path):
+        data = self.files[path][1]
+        if data is None or len(data) > MAX_TEXT or b"\0" in data[:4096]:
+            return None
+        return data.decode("utf-8", "replace")
+
+
+def read_ar(data):
+    if not data.startswith(b"!<arch>\n"):
+        raise ValueError("not a .deb (no ar header)")
+    pos, out = 8, {}
+    while pos + 60 <= len(data):
+        head = data[pos:pos + 60]
+        name = head[:16].decode().strip().rstrip("/")
+        size = int(head[48:58].decode().strip())
+        out[name] = data[pos + 60:pos + 60 + size]
+        pos += 60 + size + (size & 1)
+    return out
+
+
+def open_tar(name, blob):
+    if name.endswith(".zst"):
+        try:
+            from compression import zstd  # Python 3.14
+            blob = zstd.decompress(blob)
+        except ImportError:
+            tool = shutil.which("zstd") or shutil.which("unzstd")
+            if not tool:
+                raise ValueError(name + " is zstd: install zstd, or build the .deb with -Zxz")
+            blob = subprocess.run([tool, "-dc"], input=blob, stdout=subprocess.PIPE,
+                                  check=True).stdout
+        return tarfile.open(fileobj=io.BytesIO(blob), mode="r:")
+    if name.endswith(".xz"):
+        return tarfile.open(fileobj=io.BytesIO(lzma.decompress(blob)), mode="r:")
+    return tarfile.open(fileobj=io.BytesIO(blob), mode="r:*")
+
+
+def read_deb(path):
+    with open(path, "rb") as f:
+        members = read_ar(f.read())
+    tree = Tree("deb", path)
+    for name, blob in members.items():
+        if name.startswith("control.tar"):
+            with open_tar(name, blob) as t:
+                for m in t.getmembers():
+                    if m.isfile():
+                        tree.control[os.path.basename(m.name)] = t.extractfile(m).read()
+        elif name.startswith("data.tar"):
+            with open_tar(name, blob) as t:
+                for m in t.getmembers():
+                    p = m.name.lstrip("./")
+                    if not p:
+                        continue
+                    if m.isfile():
+                        tree.files[p] = (m.mode | stat.S_IFREG, t.extractfile(m).read())
+                    elif m.issym():
+                        tree.files[p] = (stat.S_IFLNK | 0o777, m.linkname.encode())
+                    elif m.isdir():
+                        tree.files[p] = (stat.S_IFDIR | m.mode, None)
+    if "control" not in tree.control:
+        raise ValueError("the .deb has no control file")
+    return tree
+
+
+def is_skill_dir(path):
+    return os.path.isfile(os.path.join(path, "SKILL.md")) or \
+        os.path.isfile(os.path.join(path, "gh0st-app", "SKILL.md"))
+
+
+def read_source(root):
+    tree = Tree("source", root)
+    depth = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
+                       and not is_skill_dir(os.path.join(dirpath, d))]
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024 * 1024:
+                continue
+            with open(full, "rb") as f:
+                head = f.read(4)
+                data = head + f.read() if head == b"\x7fELF" or st.st_size <= MAX_TEXT else None
+            tree.files[rel] = (st.st_mode, data)
+            parts = rel.split("/")
+            if len(parts) >= 2 and parts[-2] == "DEBIAN" and data is not None:
+                if fn not in tree.control or len(parts) < depth[fn]:
+                    tree.control[fn] = data
+                    depth[fn] = len(parts)
+    return tree
+
+
+def parse_control(data):
+    fields, last = {}, None
+    for line in data.decode("utf-8", "replace").splitlines():
+        if line[:1] in (" ", "\t") and last:
+            fields[last] += "\n" + line.strip()
+        elif ":" in line:
+            k, v = line.split(":", 1)
+            last = k.strip()
+            fields[last] = v.strip()
+    return fields
+
+
+def parse_depends(value):
+    """Package names in a Depends value; alternatives are all accepted."""
+    names = set()
+    for group in value.split(","):
+        for alt in group.split("|"):
+            m = re.match(r"\s*([a-z0-9][a-z0-9+.\-]+)", alt)
+            if m:
+                names.add(m.group(1))
+    return names
+
+
+def parse_desktop(text):
+    groups, cur = {}, None
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("[") and s.endswith("]"):
+            cur = s[1:-1]
+            groups.setdefault(cur, {})
+        elif cur is not None and "=" in s and not s.startswith("#"):
+            k, v = s.split("=", 1)
+            groups[cur][k.strip()] = (v.strip(), n)
+    return groups
+
+
+def elf_info(data):
+    """(machine, needed sonames, has interpreter) or None."""
+    if len(data) < 64 or data[:4] != b"\x7fELF":
+        return None
+    if data[4] != 2 or data[5] != 1:
+        return (struct.unpack_from("<H", data, 18)[0], [], False)
+    e_machine = struct.unpack_from("<H", data, 18)[0]
+    e_phoff, e_shoff = struct.unpack_from("<QQ", data, 32)
+    e_phentsize, e_phnum, e_shentsize, e_shnum = struct.unpack_from("<HHHH", data, 54)
+    interp, loads, dynamic = False, [], None
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        if off + 56 > len(data):
+            break
+        p_type, _, p_offset, p_vaddr, _, p_filesz = struct.unpack_from("<IIQQQQ", data, off)
+        if p_type == 3:
+            interp = True
+        elif p_type == 1:
+            loads.append((p_vaddr, p_offset, p_filesz))
+        elif p_type == 2:
+            dynamic = (p_offset, p_filesz)
+    needed = []
+    if dynamic:
+        strtab, offs = None, []
+        for i in range(dynamic[1] // 16):
+            tag, val = struct.unpack_from("<qQ", data, dynamic[0] + i * 16)
+            if tag == 0:
+                break
+            if tag == 1:
+                offs.append(val)
+            elif tag == 5:
+                strtab = val
+        if strtab is not None:
+            base = None
+            for vaddr, offset, size in loads:
+                if vaddr <= strtab < vaddr + size:
+                    base = strtab - vaddr + offset
+            if base is not None:
+                for o in offs:
+                    end = data.find(b"\0", base + o)
+                    needed.append(data[base + o:end].decode("ascii", "replace"))
+    return (e_machine, needed, interp)
+
+
+# ---------------------------------------------------------------- helpers
+
+def code_lines(text, ext):
+    """Lines that are not comments, with their numbers."""
+    block = False
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if ext in (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".rs", ".go", ".js", ".ts", ".mjs"):
+            if block:
+                if "*/" in s:
+                    block = False
+                continue
+            if s.startswith("/*"):
+                block = "*/" not in s
+                continue
+            if s.startswith("//") or s.startswith("*"):
+                continue
+        elif s.startswith("#") and not s.startswith("#!"):
+            continue
+        yield n, line
+
+
+BUILD_DIRS = {"scripts", "tools", "test", "tests", "ci", "docs", "doc", "examples",
+              "cmake", "packaging", "debian", "benchmarks", "bench"}
+
+
+def build_only(path):
+    """Source files that build or test the app but never ship in it."""
+    parts = path.split("/")
+    base = parts[-1]
+    if base in ("setup.py", "conftest.py", "noxfile.py", "fabfile.py") or base.startswith("test_"):
+        return True
+    return any(d in BUILD_DIRS for d in parts[:-1]) and not path.startswith("usr/")
+
+
+def ext_of(path):
+    base = path.rsplit("/", 1)[-1]
+    return os.path.splitext(base)[1].lower() if "." in base else ""
+
+
+def is_script(tree, path):
+    data = tree.files[path][1]
+    return data is not None and data[:2] == b"#!"
+
+
+def scannable(tree, path):
+    e = ext_of(path)
+    if e in CODE_EXT and (e or is_script(tree, path)):
+        return True
+    return e in TEXT_EXT
+
+
+# ---------------------------------------------------------------- checks
+
+class Checker:
+    def __init__(self, tree, report, device=False):
+        self.t = tree
+        self.r = report
+        self.device = device
+        self.control = {}
+        self.depends = set()
+        self.package = None
+        self.used_packages = {}   # package -> where
+        self.used_paths = {}      # absolute path -> where
+        self.used_sonames = {}    # soname -> where
+        self.units_enabled = set()
+        self.font_uses = {}       # source file -> [(path, package or None, where)]
+
+    def where(self, path, line=None):
+        return "%s:%d" % (path, line) if line else path
+
+    def run(self):
+        self.check_listing()
+        self.check_control()
+        self.check_layout()
+        self.check_desktops()
+        self.check_files()
+        self.check_install_scripts()
+        self.check_units()
+        self.check_deps()
+        if self.device:
+            self.check_device()
+
+    # control
+    def check_control(self):
+        data = self.t.control.get("control")
+        if data is None and self.t.kind == "source":
+            cmake = self.cmake_depends()
+            if cmake is not None:
+                self.depends = cmake
+                self.r.note("control", "CMake", "Depends read from CPack: %s. Check the built .deb too."
+                            % (", ".join(sorted(cmake)) or "none"))
+                return
+        if data is None:
+            self.r.error("control", "DEBIAN/control", "No DEBIAN/control found.",
+                         "Copy one from a starter and fill in every field.")
+            return
+        c = self.control = parse_control(data)
+        self.package = c.get("Package")
+        for f in ("Package", "Version", "Architecture", "Maintainer", "Description"):
+            if not c.get(f):
+                self.r.error("control", "DEBIAN/control", "Field %s is missing." % f)
+        for k, v in c.items():
+            if v.upper().startswith("TODO"):
+                self.r.error("control", "DEBIAN/control", "%s still says TODO." % k)
+        if TEMPLATE_MAINTAINERS.search(c.get("Maintainer", "")) and not c.get("Maintainer", "").upper().startswith("TODO"):
+            self.r.error("control", "DEBIAN/control",
+                         "Maintainer is the template's: %s." % c.get("Maintainer"),
+                         "Put your own name and email.")
+        if (self.package or "").startswith("gh0st"):
+            self.r.error("control", "DEBIAN/control",
+                         "Package names starting with gh0st belong to the OS.")
+        if c.get("Architecture") not in (None, "arm64", "all"):
+            self.r.error("control", "DEBIAN/control",
+                         "Architecture is %s. The device takes arm64 or all." % c["Architecture"])
+        for f in ("Pre-Depends", "Depends", "Recommends"):
+            if f in c:
+                names = parse_depends(c[f])
+                if f != "Recommends":
+                    self.depends |= names
+                for n in names & PI_ONLY:
+                    self.r.warn("deps", "DEBIAN/control",
+                                "%s comes from Raspberry Pi's repo, not Debian's. An image may not have it." % n,
+                                "Prefer a Debian package. If you must use it, install the app on stock "
+                                "and on Gh0st OS before you ship.")
+                for n in names & DAEMON_PACKAGES:
+                    self.r.warn("service", "DEBIAN/control",
+                                "%s %s starts a service at boot on every device that installs the app." % (f, n),
+                                "Use a library or -utils package without a daemon. If the daemon is the point, "
+                                "tick background_service in the listing and say so in the description.")
+
+    def cmake_depends(self):
+        for p in self.t.files:
+            if p.endswith(".cmake") or p.endswith("CMakeLists.txt"):
+                text = self.t.text(p) or ""
+                for n, line in enumerate(text.splitlines(), 1):
+                    m = re.search(r'(MAINTAINER|CPACK_PACKAGE_CONTACT)\w*\s+"([^"]*)"', line)
+                    if m and (m.group(2).upper().startswith("TODO") or TEMPLATE_MAINTAINERS.search(m.group(2))):
+                        self.r.error("control", self.where(p, n), "Maintainer is the template's: %s." % m.group(2),
+                                     "Put your own name and email.")
+                    if re.search(r"/dev/fb[0-9]", line):
+                        self.r.error("device", self.where(p, n), "Hardcoded /dev/fbN in the build. The number changes.",
+                                     "Default to empty and open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
+        found = None
+        for p in self.t.files:
+            if not (p.endswith(".cmake") or p.endswith("CMakeLists.txt")):
+                continue
+            text = self.t.text(p) or ""
+            for m in re.finditer(r'set\(\s*\w*DEB\w*DEPENDS\s+"([^"]*)"|'
+                                 r'string\(\s*APPEND\s+\w*DEPENDS\s+"([^"]*)"', text):
+                found = (found or set()) | parse_depends((m.group(1) or m.group(2) or "").lstrip(", "))
+        return found
+
+    def check_name(self, p, pkg):
+        def ours(name):
+            norm = lambda x: re.sub(r"[-_.]", "", x.lower())
+            name = re.sub(r"\.(service|socket|timer|target|path|mount)$", "", name)
+            return norm(name).startswith(norm(pkg))
+        for shared in ("usr/share/APPLaunch/bin/", "usr/share/APPLaunch/applications/",
+                       "usr/share/APPLaunch/share/images/", "usr/share/APPLaunch/apps/", "usr/share/doc/"):
+            if p.startswith(shared):
+                if not ours(p[len(shared):].split("/")[0]):
+                    self.r.warn("layout", p, "Name files in a shared folder after the package (%s). "
+                                "Another app may ship the same name." % pkg)
+                return
+        m = re.match(r"(?:usr/)?lib/systemd/(?:system|user)/([^/]+)$", p)
+        if not m:
+            for skip in ("usr/share/APPLaunch/", "usr/share/man/", "usr/share/lintian/",
+                         "usr/share/bash-completion/", "usr/lib/udev/", "usr/lib/tmpfiles.d/",
+                         "etc/default/", "etc/logrotate.d/", "lib/systemd/", "usr/lib/systemd/"):
+                if p.startswith(skip):
+                    return
+            m = re.match(r"(?:usr/bin|etc|usr/share|usr/lib|opt|var/lib)/([^/]+)", p)
+        if m and not ours(m.group(1)):
+            self.r.error("layout", p, "M5's Store rejects this path: the name in /%s must start with "
+                         "the package name (%s)." % (p[:m.start(1)].rstrip("/"), pkg),
+                         "Use a %s... name. Case, -, _ and . are ignored." % pkg)
+
+    def check_listing(self):
+        p = next((f for f in sorted(self.t.files, key=lambda f: f.count("/"))
+                  if f.rsplit("/", 1)[-1] == "app-builder.json"), None)
+        if p is None or self.t.kind != "source":
+            return
+        try:
+            data = json.loads(self.t.text(p) or "")
+        except ValueError:
+            self.r.error("control", p, "app-builder.json is not valid JSON.")
+            return
+
+        def walk(v, key=""):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    walk(x, key + "." + k if key else k)
+            elif isinstance(v, list):
+                for x in v:
+                    walk(x, key)
+            elif isinstance(v, str) and v.strip().upper().startswith("TODO"):
+                self.r.error("control", p, "%s still says TODO." % key, "M5's Store rejects it.")
+        walk(data)
+        store = data.get("store") or {}
+        if str(store.get("share_code", "")).upper() == "TEMP":
+            self.r.error("control", p, "store.share_code is the template's TEMP.")
+        base = p.rsplit("/", 1)[0] + "/" if "/" in p else ""
+        for shot in store.get("screenshots") or []:
+            size = self.png_size(base + str(shot))
+            if size and size != (320, 170):
+                self.r.error("control", p, "Screenshot %s is %dx%d. The Store wants 320x170." % ((shot,) + size))
+        icon = store.get("icon")
+        size = self.png_size(base + str(icon)) if icon else None
+        if size and (size[0] != size[1] or not 128 <= size[0] <= 512):
+            self.r.error("control", p, "store.icon is %dx%d. The Store wants a square PNG of 128 to 512 px." % size)
+
+    def png_size(self, path):
+        entry = self.t.files.get(path)
+        data = entry[1] if entry else None
+        if not data or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
+            return None
+        return struct.unpack(">II", data[16:24])
+
+    def has(self, pkg):
+        """pkg may list alternatives as a|b: any one of them is enough."""
+        for alt in pkg.split("|"):
+            if alt in self.depends or alt in ESSENTIAL or alt == self.package:
+                return True
+            old = T64_OLD.get(alt)
+            if old and old in self.depends:
+                return True
+        return False
+
+    def need(self, pkg, where, why, level="error"):
+        if not self.has(pkg):
+            prev = self.used_packages.get(pkg)
+            if prev is None or (prev[2] != "error" and level == "error"):
+                self.used_packages[pkg] = (where, why, level)
+
+    # where files go
+    def check_layout(self):
+        if self.t.kind != "deb":
+            return
+        pkg = self.package or ""
+        for p, (mode, _) in self.t.files.items():
+            top = p.split("/")
+            if stat.S_ISDIR(mode):
+                continue
+            junk = {".DS_Store", ".venv", ".git", "venv", "node_modules"}
+            if any(part in junk for part in top):
+                self.r.warn("layout", p, "A file from the build machine went into the package.",
+                            "Exclude it in build-deb.sh.")
+            if p.startswith("usr/local/"):
+                self.r.error("layout", p, "Nothing goes in /usr/local.")
+            elif top[0] in ("root", "home", "tmp", "var", "boot"):
+                self.r.error("layout", p, "A package must not ship files in /%s." % top[0])
+            elif p.startswith("usr/share/gh0st/") or p.startswith("etc/gh0st/"):
+                self.r.error("layout", p, "This folder is the OS's own.")
+            elif p.startswith("etc/systemd/") or p.startswith("etc/init.d/"):
+                self.r.error("layout", p, "Ship units under /usr/lib/systemd, not /etc.")
+            elif p.startswith("etc/cron"):
+                self.r.warn("service", p, "A cron job wakes the device on a schedule, all day.",
+                            "Do the work while the app is open, or on demand through a socket.")
+            if pkg:
+                self.check_name(p, pkg)
+            if mode & (stat.S_ISUID | stat.S_ISGID) and stat.S_ISREG(mode):
+                self.r.error("root", p, "This file is setuid or setgid.",
+                             "Drop the bit. Move the privileged work into a helper (reference/services.md).")
+        desktops = [p for p in self.t.files if p.endswith(".desktop")]
+        if not any(p.startswith("usr/share/APPLaunch/applications/") for p in desktops):
+            self.r.error("desktop", "data", "No .desktop file in /usr/share/APPLaunch/applications.",
+                         "The launcher shows only apps with one there.")
+        for p in desktops:
+            if not p.startswith("usr/share/APPLaunch/applications/"):
+                self.r.warn("desktop", p, "The launcher does not read .desktop files here.")
+        if self.package and not any(p.startswith("usr/share/doc/%s/" % self.package) for p in self.t.files):
+            self.r.note("layout", "data", "No /usr/share/doc/%s/ (licence and notices)." % self.package)
+
+    # .desktop
+    def check_desktops(self):
+        for p in sorted(self.t.files):
+            if not p.endswith(".desktop"):
+                continue
+            text = self.t.text(p)
+            if text is None:
+                continue
+            groups = parse_desktop(text)
+            entry = groups.get("Desktop Entry")
+            if entry is None:
+                self.r.error("desktop", p, "No [Desktop Entry] group.")
+                continue
+            get = lambda k: entry.get(k, (None, None))
+            name, _ = get("Name")
+            if not name:
+                self.r.error("desktop", p, "Name is missing.")
+            elif len(name.encode()) > 128:
+                self.r.error("desktop", p, "Name is over 128 bytes.")
+            typ, ln = get("Type")
+            if typ and typ != "Application":
+                self.r.error("desktop", self.where(p, ln), "Type must be Application.")
+            icon, ln = get("Icon")
+            if not icon:
+                self.r.error("desktop", p, "Icon is missing. Stock hides an app without one.")
+            elif self.t.kind == "deb":
+                ip = icon.lstrip("/") if icon.startswith("/") else "usr/share/APPLaunch/" + icon
+                if ip not in self.t.files:
+                    self.r.error("desktop", self.where(p, ln), "Icon %s is not in the package." % icon)
+            ex, ln = get("Exec")
+            if not ex:
+                self.r.error("desktop", p, "Exec is missing.")
+            else:
+                self.check_exec(p, ln, ex)
+            perms, ln = get("X-Gh0st-Permissions")
+            if perms:
+                for w in [w.strip() for w in perms.split(";") if w.strip()]:
+                    if w not in PERMISSIONS:
+                        self.r.error("desktop", self.where(p, ln),
+                                     "Unknown permission %r. Use %s." % (w, ", ".join(sorted(PERMISSIONS))))
+            sdk, ln = get("X-Gh0st-SDK")
+            if sdk is not None and not sdk.isdigit():
+                self.r.error("desktop", self.where(p, ln), "X-Gh0st-SDK takes digits only, such as 1.")
+            if sdk and self.t.kind == "deb" and self.package:
+                notice = "usr/share/doc/%s/gh0st-app-NOTICES.txt" % self.package
+                if notice not in self.t.files:
+                    self.r.error("sdk", p, "An SDK app ships the SDK's notices as /%s." % notice)
+            if "X-Gh0st-Sandbox" in entry:
+                self.r.error("desktop", self.where(p, entry["X-Gh0st-Sandbox"][1]),
+                             "X-Gh0st-Sandbox works only for the OS's own apps.")
+            if "X-Gh0st-Background" in entry and "GH0ST_SHELL_FD" not in self.all_text():
+                self.r.warn("desktop", p, "X-Gh0st-Background is for apps on the shell link.")
+
+    def all_text(self):
+        if not hasattr(self, "_all"):
+            parts = []
+            for p in self.t.files:
+                if scannable(self.t, p):
+                    s = self.t.text(p)
+                    if s:
+                        parts.append(s)
+            self._all = "\n".join(parts)
+        return self._all
+
+    def check_exec(self, p, ln, ex):
+        w = self.where(p, ln)
+        if len(ex.encode()) > 512:
+            self.r.error("desktop", w, "Exec is over 512 bytes.")
+        bad = [c for c in "|&;<>$\\`" if c in ex]
+        if bad:
+            self.r.error("desktop", w, "Exec contains %s. The launcher hides the app." % " ".join(bad),
+                         "Put the command in a launcher script and point Exec at it.")
+        first = ex.split()[0] if ex.split() else ""
+        if first in ("sudo", "pkexec", "doas", "su"):
+            self.r.error("root", w, "Exec starts with %s. No app gets root." % first,
+                         "Run as the user. Move the privileged part into a helper (reference/services.md).")
+        elif "/" in first and not first.startswith("/"):
+            self.r.warn("desktop", w, "Exec starts with a relative path. It works only from /usr/share/APPLaunch.",
+                        "Use the absolute path, /usr/share/APPLaunch/%s." % first)
+        elif not first.startswith("/") and first not in EXEC_WORDS:
+            self.r.error("desktop", w, "Exec must start with an absolute path or one of %s." % ", ".join(sorted(EXEC_WORDS)),
+                         "Use /usr/share/APPLaunch/bin/<app>.")
+        if first == "python3" or first.endswith("/python3"):
+            self.need("python3", w, "Exec runs python3")
+        if first in ("bash",) or first.endswith("/bash"):
+            pass  # Essential
+        if self.t.kind == "deb" and first.startswith("/") and first.lstrip("/") not in self.t.files:
+            self.r.warn("desktop", w, "Exec's program %s is not in the package." % first,
+                        "Ship it, or add the package that has it to Depends.")
+
+    # code and files
+    def check_files(self):
+        for p in sorted(self.t.files):
+            mode, data = self.t.files[p]
+            if data is None:
+                continue
+            if p.split("/")[-2:-1] == ["DEBIAN"]:
+                continue
+            if data[:4] == b"\x7fELF":
+                self.check_elf(p, data)
+                continue
+            if p.startswith("etc/sudoers") or "/sudoers.d/" in "/" + p:
+                self.r.error("root", p, "The package ships a sudoers file.",
+                             "Never grant sudo. Move the privileged work into a helper (reference/services.md).")
+            if "polkit-1/rules.d/" in p or p.endswith(".pkla"):
+                self.r.error("root", p, "The package ships a polkit rule.",
+                             "Never grant privileges without the user's password.")
+            if self.t.kind == "source" and mode & (stat.S_ISUID | stat.S_ISGID):
+                self.r.error("root", p, "This file is setuid or setgid.")
+            text = self.t.text(p)
+            if text is None:
+                continue
+            if "NOPASSWD" in text:
+                self.r.error("root", p, "NOPASSWD: passwordless sudo.",
+                             "Never grant sudo. Move the privileged work into a helper.")
+            if not scannable(self.t, p):
+                continue
+            e = ext_of(p)
+            if e == ".policy":
+                if re.search(r"<allow_(active|any|inactive)>\s*yes\s*<", text):
+                    self.r.error("root", p, "A polkit action is allowed without a password.")
+                continue
+            if e in (".service", ".socket", ".timer", ".toml", ".json", ".txt", ".ini", ".conf", ".cmake", ".mk", ".desktop", ".rules"):
+                self.scan_paths(p, text)
+                continue
+            self.scan_code(p, text, e if e else ".sh")
+
+    def scan_code(self, p, text, e):
+        build = self.t.kind == "source" and build_only(p)
+        if build:
+            def err(cat, w, msg, fix=""):
+                self.r.warn(cat, w, msg + " (A build or test file: an error if it ships.)", fix)
+        else:
+            err = self.r.error
+        py = e == ".py" or (e == ".sh" and text.startswith("#!") and "python" in text.split("\n", 1)[0])
+        cxx = e in (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh")
+        sh = e in (".sh", ".bash") and not py
+        font_load = False
+        font_guard = False
+        for n, line in code_lines(text, ".py" if py else e):
+            w = self.where(p, n)
+            if re.search(r"(^|[\s\"'(\[;&|`])(sudo|pkexec|doas)(\s|[\"'])", line):
+                err("root", w, "Runs sudo, pkexec or doas. No app gets root.",
+                             "Run as the user. Move the privileged part into a helper (reference/services.md).")
+            if re.search(r"['\"]/root(/|['\"])", line):
+                err("root", w, "Uses /root. The app runs as the user.", "Use paths under $HOME.")
+            if re.search(r"(geteuid|getuid)\s*\(\s*\)\s*(!=|==)\s*0", line):
+                self.r.warn("root", w, "Checks for root. The app never has it.")
+            if re.search(r"/dev/fb[0-9]", line):
+                if "FBDEV_DEVICE" in line:
+                    self.r.warn("device", w, "Falls back to /dev/fbN when the variable is unset.",
+                                "Fall back to /dev/fb_lcd.")
+                else:
+                    err("device", w, "Hardcoded /dev/fbN. The number changes.",
+                                 "Open $LV_LINUX_FBDEV_DEVICE, then /dev/fb_lcd.")
+            if re.search(r"/dev/input/event[0-9]", line):
+                err("device", w, "Hardcoded /dev/input/eventN.",
+                             "Open $LV_LINUX_KEYBOARD_DEVICE, then /dev/input/cardputer-zero-internal, "
+                             "then /dev/input/by-path/platform-3f804000.i2c-event.")
+            if re.search(r"/proc/bus/input/devices|/proc/fb\b", line):
+                self.r.warn("device", w, "Picks a device by scanning. In the sandbox only your own exists.",
+                            "Use $LV_LINUX_FBDEV_DEVICE and $LV_LINUX_KEYBOARD_DEVICE first.")
+            if re.search(r"opendir\(\s*\"/dev/input\"|os\.listdir\(\s*['\"]/dev/input['\"]|glob\(\s*['\"]/dev/input/event", line):
+                self.r.warn("device", w, "Scans /dev/input for keyboards.",
+                            "Try $LV_LINUX_KEYBOARD_DEVICE first, then the two fixed paths.")
+            if "EVIOCGRAB" in line or re.search(r"\.grab\(\s*\)", line):
+                err("device", w, "Grabs the keyboard. The user loses Esc held and Fn+Tab.",
+                             "Never grab.")
+            if re.search(r"hold\W{0,3}(esc|tab)\b", line, re.I) and "/gh0st_app/" not in "/" + p:
+                self.r.warn("device", w, "Mentions a held Esc or Tab. On Gh0st OS the OS acts on both, "
+                            "and the app never sees the hold.",
+                            "Don't act on a held Esc or Tab. Quit on a short Esc on the first page, or from a menu.")
+            if re.search(r"['\"]/home/[a-z_][a-z0-9_-]*(/|['\"])", line):
+                self.r.warn("files", w, "Hardcoded home folder. The user's name differs.",
+                            "Build paths from $HOME.")
+            if re.search(r"""(open|fopen)\(\s*['"]/(usr|opt|etc|var/lib|srv)/[^'"]*['"]\s*,\s*['"][wa+]""", line) or \
+               (sh and re.search(r">>?\s*/(usr|opt|etc|var/lib)/", line)):
+                err("files", w, "Writes outside the home folder. The app can't.",
+                             "Data in ~/.local/share/<app>, settings in ~/.config/<app>.")
+            if build:
+                continue
+            if re.search(r"verify\s*=\s*False|CURLOPT_SSL_VERIFY(PEER|HOST)\s*,\s*0|_create_unverified_context|CERT_NONE"
+                         r"|(^|\s)curl\s[^\n]*(\s-k\b|--insecure)|wget\s[^\n]*--no-check-certificate", line):
+                self.r.error("network", w, "Turns off TLS certificate checks. Anyone on the network can read "
+                             "and change the traffic.", "Keep the checks on (reference/architecture.md, Secrets).")
+            if re.search(r"""['"](plug)?hw:\d|['"](plug)?hw:CARD=""", line):
+                self.r.warn("sound", w, "Opens an ALSA hw: device. It holds the card from other apps, and "
+                            "Gh0st can't park it on pause.",
+                            "Play through the PulseAudio API (reference/contract.md, Sound).")
+            m = re.search(r"(time\.sleep|usleep|lv_delay_ms|sleep_for|nanosleep|(?<![\w.])sleep)\s*\(?\s*([0-9.]+)?", line)
+            if m and self.short_sleep(m.group(1), m.group(2), line):
+                self.r.warn("idle", w, "A short sleep in a loop wakes the CPU all the time.",
+                            "Wait in poll/select on your keys and files. LVGL: sleep for what "
+                            "lv_timer_handler() returns, in poll (reference/lvgl-template.md).")
+            if re.search(r"lv_freetype_font_create|lv_tiny_ttf_create|load_standard_font|ImageFont\.truetype|TTF_OpenFont|FT_New_Face", line):
+                font_load = True
+            if re.search(r"fallback|load_default|== *nullptr|!font|is None|except|== *NULL|if *\(\s*!|\?[^:;]+:|\?:", line):
+                font_guard = True
+            if py:
+                self.scan_py_import(p, n, line)
+            self.scan_commands(w, line, py, sh)
+            self.scan_paths(p, line, n)
+        if font_load and not font_guard and not build and e not in (".h", ".hpp", ".hh"):
+            self.r.warn("deps", p, "Loads a font with no visible fallback.",
+                        "Check every load. On failure use a built-in font. Never pass a null font on.")
+
+    def short_sleep(self, fn, num, line):
+        try:
+            v = float(num) if num else None
+        except ValueError:
+            v = None
+        if fn == "lv_delay_ms":
+            return True
+        if v is None:
+            return False
+        if fn == "usleep":
+            return v < 500000
+        if fn in ("time.sleep", "sleep"):
+            if "ms" in line or "milliseconds" in line:
+                return v < 500
+            return v < 0.5
+        if fn == "sleep_for":
+            return "milliseconds" in line and v < 500
+        return False
+
+    def scan_py_import(self, p, n, line):
+        m = re.match(r"\s*(?:from\s+([A-Za-z_][\w]*)[\w.]*\s+import|import\s+([A-Za-z_][\w]*))", line)
+        if not m:
+            return
+        mod = m.group(1) or m.group(2)
+        if mod in stdlib_modules() or self.local_module(p, mod):
+            return
+        pkg = PY_MODULES.get(mod)
+        w = self.where(p, n)
+        if pkg is None:
+            if not any(d.startswith("python3-") and mod.lower() in d for d in self.depends):
+                self.r.note("deps", w, "Python module %s: which Debian package has it?" % mod,
+                            "Find it on packages.debian.org (trixie, arm64), often python3-%s, and add it "
+                            "to Depends. Or vendor it inside the app." % mod.lower())
+            return
+        indented = line[:1] in (" ", "\t")
+        self.need(pkg, w, "imports %s" % mod + (" (inside a block: if it is optional, fall back)" if indented else ""),
+                  "warning" if indented else "error")
+        self.need("python3", w, "Python code")
+
+    def local_module(self, p, mod):
+        if not hasattr(self, "_local"):
+            names = set()
+            for f in self.t.files:
+                parts = f.split("/")
+                for i, part in enumerate(parts):
+                    if i == len(parts) - 1:
+                        if part.endswith(".py") or part.endswith(".so"):
+                            names.add(part.split(".")[0])
+                    else:
+                        names.add(part)
+            self._local = names
+        return mod in self._local or mod.startswith("gh0st_app")
+
+    RUNS = re.compile(r"subprocess|Popen|check_output|check_call|os\.system|os\.exec|os\.spawn|"
+                      r"\bsystem\s*\(|\bpopen\s*\(|\bexecl?v?p?e?\s*\(|Command::new|exec\.Command|"
+                      r"\brun\s*\(\s*\[|\bcall\s*\(\s*\[")
+
+    def scan_commands(self, w, line, py, sh):
+        if not sh and not self.RUNS.search(line):
+            return
+        for cmd, pkg in COMMANDS.items():
+            c = re.escape(cmd)
+            if sh:
+                pat = r"(^\s*|\$\(\s*|`\s*|\|\s*|&&\s*|;\s*|\bexec\s+|\bthen\s+|\bdo\s+)%s(\s|$|\))" % c
+            else:
+                pat = r"""[\[(,]\s*(['"])%s\1|['"]%s\s""" % (c, c)
+            if re.search(pat, line):
+                self.need(pkg, w, "runs %s" % cmd, "warning")
+
+    def scan_paths(self, p, text, n=None):
+        for m in SHARED_PATH.finditer(text):
+            path = m.group(0).rstrip(".")
+            if path.endswith("/"):
+                continue
+            w = self.where(p, n)
+            self.used_paths.setdefault(path, w)
+            pkg = next((k for pat, k in KNOWN_PATHS if re.match(pat, path)), None)
+            if path.startswith("/usr/share/fonts/"):
+                self.font_uses.setdefault(p, []).append((path, pkg, w))
+            elif pkg:
+                self.need(pkg, w, "opens %s" % path)
+            else:
+                if not self.device:
+                    self.r.note("deps", w, "Opens %s: which package owns it?" % path,
+                                "Run this check with --device on a CardputerZero, or look it up on "
+                                "packages.debian.org, then add the package to Depends.")
+        if self.t.kind == "deb":
+            for m in re.finditer(r"/usr/share/APPLaunch/[^\s'\"<>()`,;]+", text):
+                path = m.group(0).rstrip(".")
+                rel = path.lstrip("/")
+                if rel not in self.t.files and not any(f.startswith(rel + "/") for f in self.t.files) \
+                        and "%" not in path and not path.endswith("/") and "*" not in path \
+                        and "/applications" not in path and "{" not in path:
+                    self.r.warn("deps", self.where(p, n),
+                                "Uses %s, which this package doesn't ship." % path,
+                                "A file of the launcher or another app may not exist on Gh0st OS. Ship your own.")
+
+    def check_elf(self, p, data):
+        info = elf_info(data)
+        if not info:
+            return
+        machine, needed, interp = info
+        if self.control.get("Architecture") == "all":
+            self.r.error("control", p, "A compiled file in an Architecture: all package.",
+                         "Use Architecture: arm64.")
+        if machine != 183:
+            self.r.error("control", p, "Built for machine %d, not arm64 (aarch64)." % machine,
+                         "Cross-build for aarch64.")
+            return
+        for so in needed:
+            self.used_sonames.setdefault(so, p)
+            if p.endswith(".so") or ".so." in p.rsplit("/", 1)[-1]:
+                if any(f.rsplit("/", 1)[-1] == so for f in self.t.files):
+                    continue
+            if any(f.rsplit("/", 1)[-1] == so for f in self.t.files):
+                continue
+            pkg = SONAMES.get(so)
+            if pkg:
+                self.need(pkg, p, "links %s" % so)
+            elif not self.device:
+                self.r.note("deps", p, "Links %s: which package has it?" % so,
+                            "Run with --device on a CardputerZero, or look it up on packages.debian.org.")
+
+    # install scripts
+    def check_install_scripts(self):
+        shipped = {p.rsplit("/", 1)[-1] for p in self.t.files
+                   if re.search(r"lib/systemd/(system|user)/", p)}
+        enabled, disabled = set(), set()
+        for name in ("preinst", "postinst", "prerm", "postrm", "config"):
+            data = self.t.control.get(name)
+            if data is None:
+                continue
+            text = data.decode("utf-8", "replace")
+            where = "DEBIAN/" + name
+            for n, line in code_lines(text, ".sh"):
+                w = self.where(where, n)
+                checks = [
+                    (r"\bpip3?\s+install|python3? -m pip|npm\s+(i|install)\b", "error", "install",
+                     "Installs from the network at install time.",
+                     "Depend on Debian packages, or vendor the library in the app."),
+                    (r"\b(curl|wget|git\s+clone)\b", "error", "install",
+                     "Downloads at install time.", "Ship everything in the .deb."),
+                    (r"\bapt(-get)?\s+install\b", "error", "install",
+                     "Runs apt from an install script.", "Put the package in Depends."),
+                    (r"\b(fallocate|mkswap|swapon|dphys-swapfile)\b|/etc/fstab", "error", "install",
+                     "Changes swap or fstab.", "Remove it. Use less memory."),
+                    (r"\bsysctl\b|/etc/sysctl|\b(modprobe|insmod)\b|/etc/modules", "error", "install",
+                     "Changes the kernel's settings or modules.", "Remove it."),
+                    (r"/etc/sudoers|NOPASSWD", "error", "root",
+                     "Edits sudoers.", "Never grant sudo."),
+                    (r"chmod\s+([ug]?\+s|[2467][0-7]{3}\b)", "error", "root",
+                     "Sets a setuid or setgid bit.", "Use a helper with only the capabilities it needs."),
+                    (r"debconf-set-selections", "error", "install",
+                     "Answers debconf for other packages.", "Remove it."),
+                    (r"\bcrontab\b|/etc/cron", "warning", "service",
+                     "Adds a cron job, which wakes the device all day.", "Work on demand."),
+                    (r"\bupdate-rc\.d\b", "error", "service",
+                     "Adds a SysV init script.", "Ship a systemd unit under /usr/lib/systemd."),
+                    (r"(>|tee|cp|install|mv|ln)\s+(-\S+\s+)*\S*\s*/etc/", "error", "install",
+                     "Writes into /etc from a script; apt won't remove it.",
+                     "Ship the file in the .deb (units under /usr/lib/systemd)."),
+                    (r"sed\s+-i[^|]*\s/etc/", "error", "install",
+                     "Edits a file in /etc you don't own.", "Remove it."),
+                    (r"usermod\s.*-a?G\s*\S*\b(sudo|root|adm|shadow|disk)\b", "error", "root",
+                     "Adds the user to a group that is as strong as root.", "Remove it."),
+                ]
+                for pat, level, rule, msg, fix in checks:
+                    if re.search(pat, line):
+                        self.r.add(level, rule, w, msg, fix)
+                for m in re.finditer(r"\bsystemctl\s+(?:--\S+\s+)*(enable|disable|mask|stop|start|restart)\s+([^|;&]+)", line):
+                    verb = m.group(1)
+                    units = [u for u in m.group(2).split() if not u.startswith("-") and not u.startswith("|")]
+                    for u in units:
+                        u = u.strip("\"'")
+                        if u in ("||", "true", "&&"):
+                            break
+                        full = u if "." in u else u + ".service"
+                        mine = full in shipped or (self.package and full.startswith(self.package))
+                        if verb in ("mask", "disable", "stop") and not mine:
+                            self.r.error("install", w, "%s on %s, which this package doesn't ship." % (verb, u),
+                                         "Never stop or mask other packages' services.")
+                        if verb in ("enable",):
+                            enabled.add(full)
+                        if verb in ("disable", "mask") and mine:
+                            disabled.add(full)
+        self.units_enabled = enabled
+        missing = enabled - disabled
+        if missing and any(k in self.t.control for k in ("postinst",)):
+            self.r.error("install", "DEBIAN/prerm",
+                         "prerm doesn't disable %s, which postinst enables." % ", ".join(sorted(missing)),
+                         "In prerm: systemctl disable --now <units> || true.")
+
+    # units
+    def check_units(self):
+        for p in sorted(self.t.files):
+            m = re.search(r"lib/systemd/(system|user)/([^/]+)$", p)
+            if not m and self.t.kind == "source":
+                m = re.search(r"()([^/]+\.(?:service|timer))\.in$", p)
+            if not m:
+                continue
+            text = self.t.text(p) or ""
+            name = m.group(2)
+            if m.group(1) == "user":
+                self.r.warn("service", p, "A user unit. Apps can't run systemctl --user in the Gh0st sandbox.",
+                            "Start the work as a child of the app, or use a system helper on a socket.")
+            sec = self.unit_sections(text)
+            if name.endswith(".service"):
+                svc = sec.get("Service", {})
+                if m.group(1) != "user" and "User" not in svc and svc.get("DynamicUser", "").lower() not in ("yes", "true", "1"):
+                    self.r.error("service", p, "The service runs as root.",
+                                 "Add DynamicUser=yes (or User=) and only the capabilities it needs "
+                                 "(reference/services.md).")
+                wanted = sec.get("Install", {}).get("WantedBy", "")
+                if re.search(r"multi-user|default|graphical|basic", wanted):
+                    self.r.warn("service", p, "Starts at boot and runs all day.",
+                                "Start it on demand: socket or D-Bus activation (reference/services.md).")
+                if "NoNewPrivileges" not in svc:
+                    self.r.note("service", p, "No hardening (NoNewPrivileges, ProtectSystem and the rest).",
+                                "Copy the unit in reference/services.md.")
+            elif name.endswith(".timer"):
+                self.r.warn("service", p, "A timer wakes the device on a schedule, all day.",
+                            "Do the work while the app is open, or on demand.")
+
+    @staticmethod
+    def unit_sections(text):
+        out, cur = {}, None
+        for line in text.splitlines():
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                cur = out.setdefault(s[1:-1], {})
+            elif cur is not None and "=" in s and not s.startswith("#"):
+                k, v = s.split("=", 1)
+                cur[k.strip()] = (cur.get(k.strip(), "") + " " + v.strip()).strip()
+        return out
+
+    # dependencies
+    def check_deps(self):
+        # A file that tries several fonts needs one of them declared; the
+        # rest are fallbacks.
+        for p, uses in sorted(self.font_uses.items()):
+            covered = any(pkg and self.has(pkg) for _, pkg, _ in uses)
+            for path, pkg, w in uses:
+                if pkg and self.has(pkg):
+                    continue
+                if covered:
+                    self.r.note("deps", w, "Optional font %s%s. Fine while the code falls back."
+                                % (path, " (%s)" % pkg if pkg else ""))
+                elif pkg:
+                    self.need(pkg, w, "opens %s" % path)
+                elif not self.device:
+                    self.r.note("deps", w, "Opens %s: which package owns it?" % path,
+                                "Run this check with --device on a CardputerZero, or look it up on "
+                                "packages.debian.org, then add the package to Depends.")
+        has_py = any(p.endswith(".py") and not build_only(p) for p in self.t.files)
+        if has_py:
+            self.need("python3", "*.py", "Python code")
+        for pkg, (where, why, level) in sorted(self.used_packages.items()):
+            if self.has(pkg):
+                continue
+            name = pkg.split("|")[0]
+            fix = "Add %s to Depends. Only Debian's Essential packages may be assumed." % name
+            if name == "fonts-noto-cjk-extra":
+                fix = ("Use NotoSansCJK-Bold.ttc instead and depend on fonts-noto-cjk: "
+                       "the -extra weights cost 215 MB more.")
+            self.r.add(level, "deps", where, "%s: %s is not in Depends." % (why[:1].upper() + why[1:], name), fix)
+
+    # on the device
+    def check_device(self):
+        if not shutil.which("dpkg-query"):
+            self.r.error("deps", "--device", "dpkg is not here. Run --device on the CardputerZero.")
+            return
+        missing = [d for d in sorted(self.depends) if d != self.package and not dpkg_installed(d)]
+        if missing:
+            self.r.note("deps", "--device", "Not installed here: %s. Install the app first "
+                        "(sudo apt install ./app.deb), then run this again." % ", ".join(missing))
+        fallbacks = set()
+        for p, uses in self.font_uses.items():
+            if any(pkg and self.has(pkg) for _, pkg, _ in uses):
+                fallbacks |= {path for path, pkg, _ in uses if not (pkg and self.has(pkg))}
+        for path, where in sorted(self.used_paths.items()):
+            if path in fallbacks:
+                continue
+            owner = dpkg_owner(path)
+            if owner is None:
+                level = "warning" if missing else "error"
+                self.r.add(level, "deps", where, "No installed package owns %s." % path,
+                           "It may exist only on one image. Find its package or ship the file.")
+            elif not self.has(owner):
+                self.r.error("deps", where, "%s comes from %s, not in Depends." % (path, owner),
+                             "Add %s to Depends." % owner)
+        for so, where in sorted(self.used_sonames.items()):
+            if any(f.rsplit("/", 1)[-1] == so for f in self.t.files):
+                continue
+            owner = dpkg_owner("*/" + so)
+            if owner is None:
+                self.r.error("deps", where, "No installed package has %s." % so)
+            elif not self.has(owner) and SONAMES.get(so) != owner:
+                self.r.error("deps", where, "%s comes from %s, not in Depends." % (so, owner),
+                             "Add %s to Depends." % owner)
+        deps = sorted(self.depends - {self.package})
+        if not deps:
+            return
+        sim = subprocess.run(["apt-get", "install", "-s", "-o", "Debug::NoLocking=1"] + deps,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if sim.returncode != 0:
+            self.r.error("deps", "Depends", "apt can't install the Depends here:\n" + sim.stdout.strip()[-800:])
+            return
+        new = re.findall(r"^Inst (\S+)", sim.stdout, re.M)
+        removed = re.findall(r"^Remv (\S+)", sim.stdout, re.M)
+        for pkg in removed:
+            self.r.error("deps", "Depends", "Installing would remove %s." % pkg)
+        for pkg in sorted(set(deps) | set(new)):
+            units = package_units(pkg, pkg in new)
+            for u in units:
+                self.r.warn("service", "Depends",
+                            "%s has %s. Unless the image runs it already, the app adds a service "
+                            "that may run all day." % (pkg, u),
+                            "Prefer a package without a daemon. If it is the point, say so in the listing.")
+
+
+def dpkg_installed(pkg):
+    r = subprocess.run(["dpkg-query", "-W", "-f", "${Status}", pkg], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    return r.returncode == 0 and r.stdout.endswith("installed")
+
+
+def dpkg_owner(path):
+    r = subprocess.run(["dpkg-query", "-S", path], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    if r.returncode != 0 or not r.stdout:
+        return None
+    return r.stdout.split(":", 1)[0].split(",")[0].strip()
+
+
+def package_units(pkg, new):
+    if new:
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run(["apt-get", "download", "-q", pkg], cwd=d,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            debs = [f for f in os.listdir(d) if f.endswith(".deb")]
+            if r.returncode != 0 or not debs:
+                return []
+            out = subprocess.run(["dpkg-deb", "-c", os.path.join(d, debs[0])],
+                                 stdout=subprocess.PIPE, text=True).stdout
+    else:
+        out = subprocess.run(["dpkg-query", "-L", pkg], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True).stdout
+    return sorted({m for m in re.findall(r"lib/systemd/system/([^/\s]+\.(?:service|timer))\b", out)
+                   if "@" not in m})
+
+
+def stdlib_modules():
+    names = getattr(sys, "stdlib_module_names", None)
+    if names:
+        return set(names) | {"__future__"}
+    return {
+        "abc", "argparse", "array", "ast", "asyncio", "base64", "binascii", "bisect",
+        "calendar", "collections", "colorsys", "concurrent", "configparser", "contextlib",
+        "copy", "csv", "ctypes", "dataclasses", "datetime", "decimal", "difflib", "enum",
+        "errno", "fcntl", "fnmatch", "fractions", "functools", "gc", "getpass", "glob",
+        "gzip", "hashlib", "heapq", "hmac", "html", "http", "importlib", "inspect", "io",
+        "ipaddress", "itertools", "json", "locale", "logging", "lzma", "math", "mimetypes",
+        "mmap", "multiprocessing", "operator", "os", "pathlib", "pickle", "platform",
+        "pprint", "queue", "random", "re", "select", "selectors", "shlex", "shutil",
+        "signal", "socket", "sqlite3", "ssl", "stat", "statistics", "string", "struct",
+        "subprocess", "sys", "tarfile", "tempfile", "termios", "textwrap", "threading",
+        "time", "traceback", "tty", "typing", "unicodedata", "unittest", "urllib", "uuid",
+        "warnings", "weakref", "xml", "zipfile", "zlib", "__future__",
+    }
+
+
+# ---------------------------------------------------------------- output
+
+def print_report(report, out):
+    order = {"error": 0, "warning": 1, "note": 2}
+    for i in sorted(report.items, key=lambda i: (order[i["level"]], i["where"])):
+        label = {"error": "ERROR", "warning": "WARN ", "note": "NOTE "}[i["level"]]
+        out.write("%s  %s  %s\n" % (label, i["where"], i["message"]))
+        if i["fix"]:
+            out.write("       Fix: %s\n" % i["fix"])
+        rule = RULES.get(i["rule"])
+        if rule and i["level"] != "note":
+            out.write("       See: %s; %s\n" % rule)
+    e, w, n = report.count("error"), report.count("warning"), report.count("note")
+    if not report.items:
+        out.write("Pass: no problems found.\n")
+    else:
+        out.write("\n%d error%s, %d warning%s, %d note%s.\n" % (
+            e, "" if e == 1 else "s", w, "" if w == 1 else "s", n, "" if n == 1 else "s"))
+        if e == 0:
+            out.write("Pass: no errors. Read each warning and note.\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="gh0st-app-check",
+        description="Check a CardputerZero app against the gh0st-app rules.")
+    ap.add_argument("paths", nargs="+", help="the app's source folder and/or its .deb")
+    ap.add_argument("--device", action="store_true",
+                    help="on the CardputerZero: ask dpkg and apt about every dependency")
+    ap.add_argument("--json", action="store_true", help="print findings as JSON")
+    ap.add_argument("--strict", action="store_true", help="fail on warnings too")
+    ap.add_argument("--version", action="version", version="gh0st-app-check " + VERSION)
+    args = ap.parse_args(argv)
+
+    report = Report()
+    for path in args.paths:
+        try:
+            if os.path.isdir(path):
+                tree = read_source(path)
+            elif path.endswith(".deb"):
+                tree = read_deb(path)
+            else:
+                raise ValueError("give a folder or a .deb")
+        except (OSError, ValueError, tarfile.TarError, lzma.LZMAError, subprocess.CalledProcessError) as e:
+            sys.stderr.write("gh0st-app-check: %s: %s\n" % (path, e))
+            return 2
+        sub = Report()
+        Checker(tree, sub, device=args.device).run()
+        for i in sub.items:
+            if len(args.paths) > 1:
+                i = dict(i, where="%s: %s" % (os.path.basename(path.rstrip("/")), i["where"]))
+            report.items.append(i)
+
+    if args.json:
+        json.dump({"version": VERSION, "errors": report.count("error"),
+                   "warnings": report.count("warning"), "notes": report.count("note"),
+                   "findings": report.items}, sys.stdout, indent=1)
+        sys.stdout.write("\n")
+    else:
+        print_report(report, sys.stdout)
+    if report.count("error") or (args.strict and report.count("warning")):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

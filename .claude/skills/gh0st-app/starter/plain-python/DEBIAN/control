@@ -1,0 +1,11 @@
+Package: hello-zero
+Version: 0.1.0
+Architecture: all
+Maintainer: Your Name <you@example.com>
+Depends: python3 (>= 3.11), python3-pil, fonts-dejavu-core
+Section: APPLaunch
+Priority: optional
+Homepage: https://example.com/hello-zero
+Description: A starter app for the CardputerZero
+ Draws to the panel, reads the keyboard and exits on SIGTERM.
+ Works on stock firmware and on Gh0st OS.

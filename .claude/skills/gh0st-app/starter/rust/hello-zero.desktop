@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hello Zero
+Comment=A starter app on SDK v1
+Exec=/usr/share/APPLaunch/bin/hello-zero
+Icon=share/images/hello-zero.png
+Terminal=false
+X-Gh0st-SDK=1
+X-Gh0st-Screen=any
