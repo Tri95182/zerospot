@@ -45,17 +45,19 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/engine.yml"
     DESTINATION "/etc/zerospot"
 )
 
-# `zerospot-update`: reinstall the latest build and print a health report.
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh"
-    DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    RENAME "zerospot-update"
-)
-
-# Spotify engine: launcher + bundled go-librespot + systemd unit.
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-engine-launch.sh"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
-    RENAME "zerospot-engine-launch"
-)
+# The helper programs. ZeroSpot starts them as its own children, as the
+# user, only while the app is open: no systemd units, no system accounts,
+# nothing that runs as root or at boot.
+#   zerospot-engine-launch   go-librespot: sign-in, library, search
+#   zerospot-soloist-launch  Spotify Soloist (downloaded per device by zerospot-soloist-fetch)
+#   zerospot-queue           Up Next
+#   zerospot-setup           the phone page for the Soloist API key (only while its screen is open)
+foreach(helper_script IN ITEMS zerospot-engine-launch zerospot-soloist-launch zerospot-soloist-fetch)
+    install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/${helper_script}.sh"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
+        RENAME "${helper_script}"
+    )
+endforeach()
 if(EXISTS "${ZEROSPOT_ENGINE_BINARY}")
     message(STATUS "Bundling go-librespot engine: ${ZEROSPOT_ENGINE_BINARY}")
     install(PROGRAMS "${ZEROSPOT_ENGINE_BINARY}"
@@ -77,77 +79,17 @@ elseif(NOT USE_DESKTOP)
     message(WARNING "go-librespot engine not found at ${ZEROSPOT_ENGINE_BINARY}: the package will not "
                     "play music until go-librespot is installed (tools/build-engine.sh).")
 endif()
-# Spotify Soloist (official playback client): downloaded on the device by
-# zerospot-soloist (not redistributable); we ship the launcher, the manager,
-# the systemd units and the MIT Pulse-to-ALSA shim it plays through.
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist-launch.sh"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
-    RENAME "zerospot-soloist-launch"
-)
-# Phone setup page for the Soloist API key (zerospot-setup.service) and
-# the Up Next service (zerospot-queue.service), the PipeWire relay.
-install(TARGETS zerospot-setup zerospot-queue zerospot-hide-key zerospot-pulse-relay
+install(TARGETS zerospot-setup zerospot-queue zerospot-hide-key
     RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}"
 )
-# Release signing key (tools/make-signing-key.sh): zerospot-update installs
+# Release signing key (tools/make-signing-key.sh): tools/install.sh installs
 # only packages signed with it.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-release.pub")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-release.pub"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/zerospot"
     )
 endif()
-install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot-soloist.sh"
-    DESTINATION "${CMAKE_INSTALL_BINDIR}"
-    RENAME "zerospot-soloist"
-)
-set(ZEROSPOT_SOLOIST_SHIM "${CMAKE_CURRENT_SOURCE_DIR}/third_party/soloist-shim/libpulse.so.0"
-    CACHE FILEPATH "Pulse-to-ALSA shim (libpulse.so.0) for Spotify Soloist")
-if(EXISTS "${ZEROSPOT_SOLOIST_SHIM}")
-    message(STATUS "Bundling Soloist ALSA shim: ${ZEROSPOT_SOLOIST_SHIM}")
-    install(FILES "${ZEROSPOT_SOLOIST_SHIM}"
-        DESTINATION "${CMAKE_INSTALL_LIBDIR}/${PROJECT_NAME}/soloist-shim"
-    )
-    get_filename_component(ZEROSPOT_SHIM_DIR "${ZEROSPOT_SOLOIST_SHIM}" DIRECTORY)
-    foreach(shim_note IN ITEMS LICENSE VERSION)
-        if(EXISTS "${ZEROSPOT_SHIM_DIR}/${shim_note}")
-            install(FILES "${ZEROSPOT_SHIM_DIR}/${shim_note}"
-                DESTINATION "${CMAKE_INSTALL_DOCDIR}"
-                RENAME "soloist-shim-${shim_note}"
-            )
-        endif()
-    endforeach()
-elseif(ZEROSPOT_REQUIRE_ENGINE)
-    message(FATAL_ERROR "Soloist shim not found at ${ZEROSPOT_SOLOIST_SHIM}. Run tools/build-engine.sh first.")
-endif()
-# The store only allows files in folders named after the package, so the
-# sysusers config lives in /usr/lib/zerospot and postinst passes its path.
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/packaging/zerospot.sysusers"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/zerospot"
-    RENAME "sysusers.conf"
-)
-foreach(soloist_unit IN ITEMS zerospot-soloist.service zerospot-soloist-update.service zerospot-soloist-update.timer
-                             zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service
-                             zerospot-soloist-restart.path zerospot-soloist-restart.service
-                             zerospot-engine-signout.path zerospot-engine-signout.service)
-    configure_file(
-        "${CMAKE_CURRENT_LIST_DIR}/templates/${soloist_unit}.in"
-        "${APP_GENERATED_DIR}/${soloist_unit}"
-        @ONLY
-    )
-    install(FILES "${APP_GENERATED_DIR}/${soloist_unit}"
-        DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
-    )
-endforeach()
-
-configure_file(
-    "${CMAKE_CURRENT_LIST_DIR}/templates/zerospot-engine.service.in"
-    "${APP_GENERATED_DIR}/zerospot-engine.service"
-    @ONLY
-)
-install(FILES "${APP_GENERATED_DIR}/zerospot-engine.service"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/systemd/system"
-)
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/audio/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/${APP_NAME}/audio"
@@ -201,16 +143,16 @@ set(CPACK_DEBIAN_PACKAGE_RELEASE "${APP_DEBIAN_REVISION}")
 set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${APP_DEBIAN_ARCHITECTURE}")
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${APP_MAINTAINER}")
 set(CPACK_DEBIAN_PACKAGE_SECTION "sound")
-# curl downloads album covers; Noto CJK renders non-Latin track names.
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "curl, fonts-noto-cjk")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 # Renamed from ZeroTune: installing ZeroSpot removes the old package; the
 # postinst moves its state over.
 set(CPACK_DEBIAN_PACKAGE_CONFLICTS "zerotune")
 set(CPACK_DEBIAN_PACKAGE_REPLACES "zerotune")
-# libpulse0: Soloist plays through PipeWire's PulseAudio server on images
-# that run PipeWire (see zerospot-soloist-launch).
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, systemd, libpulse0")
+# libpulse0: Soloist plays through the sound server (PipeWire or PulseAudio).
+# curl: the Soloist download, album covers, lyrics. fonts-noto-cjk: the UI
+# font (also Japanese, Chinese and Korean titles). libsecret-tools: keeps
+# the Soloist API key in the keyring where one runs (Gh0st OS).
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, libpulse0, curl, fonts-noto-cjk, libsecret-tools")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()
@@ -233,7 +175,7 @@ configure_file(
     "${APP_GENERATED_DIR}/conffiles"
     @ONLY
 )
-foreach(maintainer_script IN ITEMS postinst prerm postrm)
+foreach(maintainer_script IN ITEMS postinst postrm)
     configure_file(
         "${CMAKE_CURRENT_LIST_DIR}/templates/${maintainer_script}.in"
         "${APP_GENERATED_DIR}/${maintainer_script}"
@@ -244,7 +186,6 @@ endforeach()
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
     "${APP_GENERATED_DIR}/conffiles"
     "${APP_GENERATED_DIR}/postinst"
-    "${APP_GENERATED_DIR}/prerm"
     "${APP_GENERATED_DIR}/postrm"
 )
 

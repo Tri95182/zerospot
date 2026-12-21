@@ -7,3 +7,5 @@ Icon=share/images/zerospot.png
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 StartupNotify=false
+X-Gh0st-Permissions=network
+X-Gh0st-Background=true

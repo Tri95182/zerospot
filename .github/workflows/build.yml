@@ -27,16 +27,17 @@ jobs:
           ./soloist_client_test 3997 3998
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify tests/lyrics_test.cpp src/spotify/*.cpp -lpthread -o lyrics_test
           ./lyrics_test 3999
-      - name: Phone setup service tests
+      - name: Phone setup page tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/common src/setup/setup_server.cpp src/spotify/json.cpp -o zerospot-setup
-          # As root: the test connects from other accounts (setpriv) to check
-          # that only login users' programs reach the /local routes.
-          sudo python3 tests/setup_server_test.py ./zerospot-setup
-      - name: PipeWire relay tests
+          # As the runner user, like ZeroSpot on the device; it uses sudo -n
+          # to check that other accounts (root too) can't reach /local.
+          python3 tests/setup_server_test.py ./zerospot-setup
+      - name: Helper supervisor tests (start, restart, stop, die with the app)
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/common src/pulse_relay/pulse_relay.cpp -lpthread -o zerospot-pulse-relay
-          sudo python3 tests/pulse_relay_test.py ./zerospot-pulse-relay
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/app -Isrc/view/player tests/helpers_test.cpp src/app/helpers.cpp -lpthread -o helpers_test
+          ./helpers_test
+          for script in packaging/*.sh cmake/templates/postinst.in cmake/templates/postrm.in; do sh -n "$script"; done
       - name: Up Next service tests
         run: |
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/queue tests/queue_core_test.cpp src/queue/queue_core.cpp src/spotify/*.cpp -lpthread -o queue_core_test
@@ -57,8 +58,7 @@ jobs:
         with:
           path: |
             third_party/go-librespot
-            third_party/soloist-shim
-          key: engine-shim-trixie-arm64-${{ hashFiles('tools/build-engine.sh', 'packaging/engine-patches/**') }}
+          key: engine-trixie-arm64-${{ hashFiles('tools/build-engine.sh', 'packaging/engine-patches/**') }}
 
       - name: Build go-librespot engine
         if: steps.engine-cache.outputs.cache-hit != 'true'
@@ -66,15 +66,14 @@ jobs:
 
       - name: Check engine
         run: |
-          file third_party/go-librespot/go-librespot third_party/soloist-shim/libpulse.so.0
-          cat third_party/go-librespot/VERSION third_party/go-librespot/DEPENDS third_party/soloist-shim/VERSION
+          file third_party/go-librespot/go-librespot
+          cat third_party/go-librespot/VERSION third_party/go-librespot/DEPENDS
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: go-librespot-arm64
           path: |
             third_party/go-librespot/
-            third_party/soloist-shim/
           include-hidden-files: true
 
   package:
@@ -86,7 +85,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: go-librespot-arm64
-          path: third_party/
+          # One uploaded folder: its files land directly in this path.
+          path: third_party/go-librespot/
 
       - name: Install cross toolchain
         run: |

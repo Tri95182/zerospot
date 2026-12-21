@@ -1,19 +1,7 @@
 #!/bin/sh
-# @APP_DISPLAY_NAME@: on purge, forget linked accounts, the Soloist key and caches.
+# @APP_DISPLAY_NAME@: nothing to stop: the helpers only run while the app is
+# open. Your sign-in, Soloist key and download stay in your home folder
+# (~/.local/share/zerospot, ~/.config/zerospot, ~/.cache/zerospot) until
+# you delete them; ZeroSpot never touches home folders from here.
 set -e
-if [ "$1" = "purge" ]; then
-    # Only ZeroSpot's own folders (systemd's private state and cache of each
-    # service, the Soloist download and the key file).
-    for name in @PROJECT_NAME@ zerospot-soloist zerospot-setup; do
-        for dir in "/var/lib/private/$name" "/var/lib/$name" \
-                   "/var/cache/private/$name" "/var/cache/$name"; do
-            rm -rf "$dir"
-        done
-    done
-    rm -rf "/opt/zerospot"
-    rm -f "/etc/zerospot/soloist.env"
-fi
-if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload || true
-fi
 exit 0

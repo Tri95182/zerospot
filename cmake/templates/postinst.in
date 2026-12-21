@@ -1,73 +1,61 @@
 #!/bin/sh
-# @APP_DISPLAY_NAME@: enable the engine services.
+# @APP_DISPLAY_NAME@: clean up after versions before 1.1.
+#
+# ZeroSpot now runs its helpers (library engine, Spotify Soloist, Up Next,
+# phone setup page) as its own children, as you, only while the app is open.
+# Earlier versions ran them as system services with their own accounts and
+# folders. Stop those once and remove what they left (only ZeroSpot's own
+# units, folders and account). Your sign-in and Soloist key were in those
+# folders, which the app can't read as you: ZeroSpot asks for them once.
 set -e
 
-# ZeroSpot used to be called ZeroTune (package "zerotune"). Move its state
-# over once, so the Spotify sign-in, the Soloist key and link, and the caches
-# survive the rename. apt removes the old package first (Conflicts/Replaces).
-migrate() { # migrate OLD NEW
-    if [ -e "$1" ] && [ ! -L "$1" ] && [ ! -e "$2" ]; then
-        mkdir -p "$(dirname "$2")"
-        mv "$1" "$2"
-    fi
-}
+quiet() { "$@" >/dev/null 2>&1; }
+
 if [ "$1" = "configure" ]; then
-    for name in zerotune zerotune-soloist zerotune-setup; do
-        new=$(echo "$name" | sed 's/^zerotune/zerospot/')
-        migrate "/var/lib/private/$name" "/var/lib/private/$new"
-        migrate "/var/cache/private/$name" "/var/cache/private/$new"
-        # systemd's symlinks to the old private folders
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        # Running services keep running when their unit files go away.
+        quiet systemctl stop zerospot-soloist-update.timer zerospot-soloist-installed.path zerospot-soloist-restart.path zerospot-engine-signout.path zerospot-soloist-key.path zerospot-engine-relogin.path || true
+        quiet systemctl stop zerospot-engine.service zerospot-soloist.service zerospot-queue.service zerospot-setup.service zerospot-soloist-update.service zerospot-soloist-restart.service zerospot-engine-signout.service zerospot-app.service || true
+    fi
+    units_dir=/etc/systemd/system
+    for unit in zerospot-engine.service zerospot-soloist.service zerospot-queue.service zerospot-setup.service \
+                zerospot-soloist-update.service zerospot-soloist-update.timer zerospot-soloist-installed.path \
+                zerospot-soloist-restart.path zerospot-soloist-restart.service zerospot-engine-signout.path \
+                zerospot-engine-signout.service zerospot-soloist-key.path zerospot-soloist-key.service \
+                zerospot-engine-relogin.path zerospot-engine-relogin.service zerospot-app.service; do
+        for wants in "$units_dir"/*.wants; do
+            [ -L "$wants/$unit" ] && rm -f "$wants/$unit"
+        done
+        link="$units_dir/$unit"
+        [ -L "$link" ] && rm -f "$link"
+    done
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        quiet systemctl daemon-reload || true
+        quiet systemctl reset-failed 'zerospot*' || true
+    fi
+    # The old services' private folders (sign-in, Soloist key and download,
+    # caches), the old Soloist folder and key file. Never through a symlink.
+    for name in zerospot zerospot-soloist zerospot-setup zerotune zerotune-soloist zerotune-setup; do
+        for dir in "/var/lib/private/$name" "/var/cache/private/$name"; do
+            [ -d "$dir" ] && [ ! -L "$dir" ] && rm -rf "$dir"
+        done
         for link in "/var/lib/$name" "/var/cache/$name"; do
             [ -L "$link" ] && rm -f "$link"
         done
     done
-    migrate /etc/zerotune/soloist.env /etc/zerospot/soloist.env
-    # The unprivileged account that owns Soloist's folder and runs its updater.
-    if command -v systemd-sysusers >/dev/null 2>&1; then
-        systemd-sysusers /usr/lib/zerospot/sysusers.conf || true
-    fi
-    if ! getent passwd zerospot >/dev/null 2>&1; then
-        adduser --system --group --no-create-home --home /nonexistent zerospot >/dev/null 2>&1 || true
-    fi
-    mkdir -p /opt/zerospot/soloist
-    # Owned by the unprivileged updater account. -h: never follow a symlink
-    # that account may have left in its folder (this script runs as root).
-    if getent passwd zerospot >/dev/null 2>&1; then
-        chown -hR zerospot:zerospot /opt/zerospot/soloist
-    fi
-    chown -h root:root /opt/zerospot
-    chmod 755 /opt/zerospot /opt/zerospot/soloist
-    # Builds ci46-ci50 kept Soloist in its own state folder; it is downloaded
-    # again into /opt/zerospot/soloist (nothing is copied from there as root).
-    old_bin=/var/lib/private/zerospot-soloist/bin
-    rm -rf "$old_bin"
-    # Units those builds had: the app now asks for your password instead.
-    for unit in zerospot-soloist-key.path zerospot-soloist-key.service zerospot-engine-relogin.path \
-                zerospot-engine-relogin.service; do
-        rm -f "/etc/systemd/system/multi-user.target.wants/$unit"
+    old_soloist=/opt/zerospot
+    [ -d "$old_soloist" ] && [ ! -L "$old_soloist" ] && rm -rf "$old_soloist"
+    for old_key in /etc/zerospot/soloist.env /etc/zerotune/soloist.env; do
+        [ -f "$old_key" ] && rm -f "$old_key"
     done
-fi
-
-if [ "$1" = "configure" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload || true
-    systemctl enable zerospot-engine.service zerospot-soloist.service zerospot-soloist-update.timer \
-        zerospot-soloist-installed.path zerospot-setup.service zerospot-queue.service \
-        zerospot-soloist-restart.path zerospot-engine-signout.path >/dev/null 2>&1 || true
-    systemctl restart zerospot-setup.service || true
-    systemctl restart zerospot-queue.service || true
-    systemctl restart zerospot-engine.service || true
-    systemctl start zerospot-soloist-update.timer zerospot-soloist-installed.path \
-        zerospot-soloist-restart.path zerospot-engine-signout.path || true
-    if [ -x /opt/zerospot/soloist/soloist ]; then
-        systemctl restart zerospot-soloist.service || true
-    else
-        # First install: fetch Soloist from Spotify in the background;
-        # zerospot-soloist-installed.path starts it when it lands.
-        systemctl start --no-block zerospot-soloist-update.service || true
+    # The account the old Soloist updater ran as (a system account ZeroSpot made).
+    uid=$(getent passwd zerospot | cut -d: -f3 || true)
+    if [ -n "$uid" ] && [ "$uid" -lt 1000 ] && command -v userdel >/dev/null 2>&1; then
+        userdel zerospot >/dev/null 2>&1 || true
     fi
-    if ! grep -q '^API_KEY=.' /etc/zerospot/soloist.env /var/lib/private/zerospot-setup/soloist.env 2>/dev/null; then
-        echo "ZeroSpot: to play music, open ZeroSpot on the Cardputer and scan the QR code"
-        echo "  with your phone to add your Spotify Soloist API key."
+    gid=$(getent group zerospot | cut -d: -f3 || true)
+    if [ -n "$gid" ] && [ "$gid" -lt 1000 ] && command -v groupdel >/dev/null 2>&1; then
+        groupdel zerospot >/dev/null 2>&1 || true
     fi
 fi
 exit 0

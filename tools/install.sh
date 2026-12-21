@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
 #
-# Installs the latest ZeroSpot build on a CardputerZero and prints a health
-# report (engine service, sound card, Spotify pairing). Run on the Cardputer:
+# Development tool (not part of the package): installs the latest ZeroSpot
+# build on a CardputerZero and prints a health report. Run on the Cardputer,
+# as the user who opens ZeroSpot:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash
 #
@@ -12,7 +13,6 @@
 #   ssh -t pi@<cardputer-ip> "curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash"
 #
 # Report only, without installing:  ... | bash -s -- --check
-# Once installed, the same script is available as `zerospot-update`.
 set -uo pipefail
 
 REPO="${ZEROSPOT_REPO:-Tri95182/zerospot}"
@@ -84,8 +84,8 @@ if [[ "${1:-}" != "--check" ]]; then
 
     # The Cardputer has ~350 MB and no swap. Soloist, the library engine and
     # the app use much of it, and an install on top of them could run it out
-    # of memory and freeze the whole device. Stop ZeroSpot first; the package
-    # starts its services again at the end of the install.
+    # of memory and freeze the whole device. Close ZeroSpot first (it stops its
+    # helpers); versions before 1.1 ran them as system services: stop those.
     step "stopping ZeroSpot to free memory"
     sudo systemctl stop zerospot-soloist-update.timer zerospot-soloist-update.service \
         zerospot-soloist-installed.path zerospot-soloist.service zerospot-queue.service \
@@ -105,20 +105,23 @@ if [[ "${1:-}" != "--check" ]]; then
     # dpkg alone needs far less memory than apt-get update + install (which
     # rebuild apt's package lists). apt only if a dependency is missing.
     step "installing with dpkg"
-    if ! sudo env DEBIAN_FRONTEND=noninteractive dpkg -i "$tmp/zerospot_arm64.deb"; then
+    if ! sudo env DEBIAN_FRONTEND=noninteractive dpkg -i --force-confdef --force-confold "$tmp/zerospot_arm64.deb"; then
         step "dpkg needs dependencies: apt-get update + install"
         sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
-        if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -f; then
+        if ! sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -f \
+                -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold; then
             step "apt install failed"
             echo "apt install failed (see above)." >&2
             exit 1
         fi
     fi
     step "installed"
-    sudo systemctl reset-failed zerospot-engine.service 2>/dev/null || true
-    sudo systemctl restart zerospot-engine.service || true
-    # Give the engine a moment to start and ask Spotify for a pairing code.
-    sleep 8
+    # A running ZeroSpot keeps the old program: close it (it stops its helpers).
+    if pgrep -x zerospot >/dev/null 2>&1; then
+        step "closing the running ZeroSpot (open it again from the launcher)"
+        pkill -TERM -x zerospot 2>/dev/null || true
+        sleep 2
+    fi
     step "done"
 fi
 
@@ -128,56 +131,58 @@ uname -srm
 free -m | sed -n '1,2p'
 dpkg-query -W -f='${Package} ${Version}\n' zerospot curl fonts-noto-cjk 2>/dev/null
 
-section "Engine service"
-cat /usr/share/doc/zerospot/go-librespot-VERSION 2>/dev/null
-if grep -q XDG_CONFIG_HOME /usr/lib/zerospot/zerospot-engine-launch 2>/dev/null; then
-    echo "launcher: HOME fix present"
+section "Old system services (should be none)"
+systemctl list-units --all --no-legend 'zerospot*' 2>/dev/null | sed 's/^/  /'
+ls -d /opt/zerospot /var/lib/private/zerospot* /etc/systemd/system/*.wants/zerospot* 2>/dev/null | sed 's/^/  left over: /'
+
+section "ZeroSpot's files (~/.local/share, ~/.config, ~/.cache)"
+data="${XDG_DATA_HOME:-$HOME/.local/share}/zerospot"
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/zerospot"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/zerospot"
+echo "  Soloist download: $(cat "$data/soloist/VERSION" 2>/dev/null || echo 'not yet (ZeroSpot downloads it when opened)')"
+[ -f "$data/soloist/checked" ] && echo "  last update check: $(date -r "$data/soloist/checked" '+%Y-%m-%d %H:%M')"
+[ -f "$data/engine/state.json" ] || [ -f "$data/engine/credentials.json" ] &&
+    echo "  Spotify sign-in: saved" || echo "  Spotify sign-in: not yet"
+# Never the key itself: only where it is.
+if grep -q '^API_KEY=.' "$conf/soloist.env" 2>/dev/null; then
+    echo "  Soloist API key: in $conf/soloist.env (mode $(stat -c %a "$conf/soloist.env"))"
+elif [ -f "$data/key-in-keyring" ]; then
+    echo "  Soloist API key: in the keyring"
 else
-    echo "launcher: OLD (HOME fix missing)"
+    echo "  Soloist API key: not yet (ZeroSpot shows a QR code for your phone)"
 fi
-systemctl is-active zerospot-engine.service
-systemctl is-enabled zerospot-engine.service
-journalctl -u zerospot-engine.service -n 25 --no-pager --since "-2min" 2>/dev/null ||
-    sudo journalctl -u zerospot-engine.service -n 25 --no-pager --since "-2min"
+du -sh "$data" "$cache" 2>/dev/null | sed 's/^/  /'
 
-section "Memory (MB)"
+section "Sound server"
+if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/pulse/native" ]; then
+    echo "  PulseAudio socket: yes (PipeWire or PulseAudio)"
+    command -v pactl >/dev/null && pactl info 2>/dev/null | grep -E 'Server Name|Default Sink' | sed 's/^/  /'
+else
+    echo "  PulseAudio socket: NO: Soloist has nothing to play through"
+fi
+
+section "Screen and keyboard"
+ls -l /dev/fb_lcd /dev/input/cardputer-zero-internal /dev/input/by-path/platform-3f804000.i2c-event 2>&1 | sed 's/^/  /'
+grep -E '^N: Name=' /proc/bus/input/devices 2>/dev/null | sed 's/^/  /'
+
+section "ZeroSpot running?"
+app_pid=$(pgrep -x zerospot | head -n 1)
+if [ -z "$app_pid" ]; then
+    echo "  not running (open it from the launcher; its helpers run only while it is open)"
+else
+    echo "  zerospot pid $app_pid"
+    # Names only: Soloist's command line holds the API key.
+    ps -o pid=,rss=,comm= --ppid "$app_pid" 2>/dev/null | awk '{printf "  helper %-7s %-18s %5.1f MB\n", $1, $3, $2/1024}'
+    ps -o rss= -p "$app_pid" | awk '{printf "  app memory %.1f MB\n", $1/1024}'
+fi
 free -m | sed -n '1,2p'
-for unit in zerospot-engine zerospot-soloist zerospot-setup; do
-    cur=$(systemctl show -p MemoryCurrent --value "$unit.service" 2>/dev/null)
-    peak=$(systemctl show -p MemoryPeak --value "$unit.service" 2>/dev/null)
-    mb() { case "$1" in ''|*[!0-9]*) echo "-";; *) echo $(( $1 / 1048576 ));; esac; }
-    printf '%-18s now %4s  peak %4s\n' "$unit" "$(mb "$cur")" "$(mb "$peak")"
-done
-echo "processes (resident MB):"
-# sudo: Soloist's processes are hidden from other users (ProtectProc=invisible).
-{ sudo -n ps -eo rss=,comm= 2>/dev/null || ps -eo rss=,comm=; } | awk '$2 ~ /zerospot|librespot|soloist/ {printf "  %-18s %5.1f\n", $2, $1/1024}'
 
-section "Phone setup page (API key)"
-systemctl is-active zerospot-setup.service zerospot-soloist-restart.path zerospot-engine-signout.path 2>/dev/null || true
-sudo journalctl -u zerospot-setup.service -u zerospot-soloist-restart.service -u zerospot-engine-signout.service \
-    -n 15 --no-pager --since "-30min" 2>/dev/null ||
-    journalctl -u zerospot-setup.service -n 15 --no-pager --since "-30min"
+section "ZeroSpot's log (last 10 minutes)"
+{ journalctl --user -u APPLaunch --since "-10min" --no-pager 2>/dev/null; journalctl --user -u gh0st --since "-10min" --no-pager 2>/dev/null; } |
+    grep -i 'zerospot' | tail -n 60
 
+if [ -n "$app_pid" ]; then
 section "Spotify Soloist (playback)"
-if command -v zerospot-soloist >/dev/null 2>&1; then
-    sudo zerospot-soloist status 2>/dev/null || zerospot-soloist status
-fi
-# Sound: straight to the card (alsa) or through PipeWire (pipewire).
-echo "  plays through: $(cat /run/zerospot-soloist/audio 2>/dev/null || echo unknown)"
-if [ -x /usr/bin/pipewire-pulse ]; then
-    echo "  PipeWire installed; ZeroSpot's sound relay (127.0.0.1:4713): $(awk 'toupper($2) == "0100007F:1269" && $4 == "0A" { found = 1 } END { exit !found }' /proc/net/tcp && echo on || echo off)"
-    ls ~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf >/dev/null 2>&1 &&
-        echo "  old PipeWire TCP drop-in still present (open ZeroSpot once to remove it)"
-fi
-grep -A2 '^card\|^ *[0-9] \[' /proc/asound/cards 2>/dev/null | head -4 | sed 's/^/  /'
-for s in /proc/asound/card*/pcm0p/sub0/status; do
-    [ -r "$s" ] && echo "  $(dirname "$(dirname "$(dirname "$s")")" | xargs basename) speaker: $(head -n 1 "$s")"
-done
-# Owners and modes (numeric) of Soloist's folder and binary.
-sudo ls -lnd /var/lib/private/zerospot-soloist /var/lib/private/zerospot-soloist/bin \
-    /var/lib/private/zerospot-soloist/bin/soloist 2>&1 | sed 's/^/  /' || true
-sudo journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min" 2>/dev/null ||
-    journalctl -u zerospot-soloist.service -n 80 --no-pager --since "-15min"
 python3 - <<'PY' 2>/dev/null || echo "Soloist API: not reachable"
 import base64, json, os, socket
 s = socket.create_connection(("127.0.0.1", 9878), timeout=3)
@@ -209,10 +214,7 @@ else:
     print(">>> Link it: open Spotify on your phone (same Wi-Fi), tap the devices icon, pick %r." % auth.get("device_name"))
 PY
 
-section "Up Next service"
-echo "service:  $(systemctl is-active zerospot-queue.service 2>/dev/null)"
-sudo journalctl -u zerospot-queue.service -n 20 --no-pager --since "-15min" 2>/dev/null ||
-    journalctl -u zerospot-queue.service -n 20 --no-pager --since "-15min"
+section "Up Next"
 python3 - <<'PY' 2>/dev/null || echo "Up Next API: not reachable"
 import json, urllib.request
 st = json.load(urllib.request.urlopen("http://127.0.0.1:3679/state", timeout=3))
@@ -220,23 +222,6 @@ cur = (st.get("current") or {}).get("item", {}).get("title")
 print("Up Next API: mode=%s list=%r current=%r up next=%s shuffle=%s repeat=%s" % (
     st.get("mode"), st.get("context_name"), cur, st.get("upcoming_total"), st.get("shuffle"), st.get("repeat")))
 PY
-
-section "Sound cards"
-cat /proc/asound/cards 2>/dev/null || echo "no /proc/asound/cards"
-echo "-- processes with the sound card open:"
-sudo sh -c 'for p in /proc/[0-9]*; do
-    if ls -l "$p/fd" 2>/dev/null | grep -q /dev/snd/pcm; then
-        # Name only: the Soloist command line holds the API key.
-        echo "  pid ${p#/proc/} $(cat "$p/comm")"
-    fi
-done' 2>/dev/null
-for f in /proc/asound/card*/pcm*p/sub0/status; do
-    [ -r "$f" ] && echo "-- $f: $(head -n 1 "$f")"
-done
-ls /etc/asound.conf 2>/dev/null && echo "(system ALSA config present)"
-
-section "Input devices"
-grep -E '^N: Name=' /proc/bus/input/devices 2>/dev/null
 
 section "Engine API"
 root="$(curl -s -m 5 "$API/" || true)"
@@ -264,6 +249,7 @@ fi
 for path in "/library/playlists?limit=1" "/search/tracks?q=test&limit=1"; do
     echo "GET ${path%%\?*} -> HTTP $(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")"
 done
+fi
 
 section "Done"
 echo "Open ZeroSpot from the launcher. Paste this whole report to Claude if something looks wrong."

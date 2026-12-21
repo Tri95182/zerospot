@@ -7,7 +7,7 @@
 
 cmake_minimum_required(VERSION 3.31)
 
-project(zerospot VERSION 1.0.0 LANGUAGES C CXX)
+project(zerospot VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +23,7 @@ set(APP_NAME "${PROJECT_NAME}" CACHE STRING "Application name used for installed
 set(APP_ASSETS_ROOT "" CACHE PATH "Optional runtime assets root. Expected subdirectories include fonts/")
 set(APP_CONFIG_FILE "" CACHE FILEPATH "Application config file; defaults to the repository file on desktop and /etc/zerospot/zerospot.conf on device")
 set(APP_KEY_INPUT_DEVICE "" CACHE STRING "Optional Linux evdev keyboard/keypad device path, e.g. /dev/input/event0")
-set(APP_FRAMEBUFFER_DEVICE "/dev/fb0" CACHE STRING "Linux framebuffer device path used by embedded builds")
+set(APP_FRAMEBUFFER_DEVICE "" CACHE STRING "Screen used when $LV_LINUX_FBDEV_DEVICE is unset and /dev/fb_lcd is missing (development only)")
 set(APP_DRM_DEVICE "/dev/dri/card0" CACHE STRING "Linux DRM device path used when APP_USE_DRM=ON")
 set(APP_DRM_CONNECTOR_ID "-1" CACHE STRING "DRM connector id used when APP_USE_DRM=ON; -1 auto-selects")
 set(APP_USE_DRM OFF CACHE BOOL "Enable LVGL Linux DRM/KMS backend for embedded Linux builds")
@@ -693,21 +693,13 @@ add_executable(zerospot-setup
 target_include_directories(zerospot-setup PRIVATE src/spotify src/common)
 target_compile_features(zerospot-setup PRIVATE cxx_std_17)
 
-# Preloaded into Soloist when it plays through PipeWire: hides its API key
-# from /proc/PID/cmdline (the ALSA shim does this otherwise).
+# Preloaded into Spotify Soloist: hides its API key from /proc/PID/cmdline.
 add_library(zerospot-hide-key SHARED src/hidekey/hide_key.c)
 set_target_properties(zerospot-hide-key PROPERTIES C_VISIBILITY_PRESET hidden)
 find_package(Threads REQUIRED)
 target_link_libraries(zerospot-hide-key PRIVATE Threads::Threads)
 
-# PipeWire images: started by the app as the login user; lets only Soloist's
-# account into this user's PipeWire (see src/pulse_relay/pulse_relay.cpp).
-add_executable(zerospot-pulse-relay src/pulse_relay/pulse_relay.cpp)
-target_include_directories(zerospot-pulse-relay PRIVATE src/common)
-target_link_libraries(zerospot-pulse-relay PRIVATE Threads::Threads)
-target_compile_features(zerospot-pulse-relay PRIVATE cxx_std_17)
-
-# Up Next service: feeds Spotify Soloist song by song (zerospot-queue.service)
+# Up Next: feeds Spotify Soloist song by song (a child of the app while it is open)
 add_executable(zerospot-queue
     src/queue/queue_core.cpp
     src/queue/queue_daemon.cpp
