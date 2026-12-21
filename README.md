@@ -21,92 +21,94 @@ through the built-in speaker or the 3.5 mm jack.
 Spotify Connect clients) and Wi-Fi or Ethernet.
 
 > ZeroSpot is an independent project and is not affiliated with or endorsed by
-> Spotify. Playback uses [go-librespot](https://github.com/devgianlu/go-librespot),
+> Spotify. Playback uses Spotify Soloist, Spotify's own client; the library
+> and search use [go-librespot](https://github.com/devgianlu/go-librespot),
 > an open-source Spotify Connect client. Spotify does not officially support
 > third-party playback clients; use it with your own account, for personal use.
 
 ## How it works
 
 ```text
- ┌──────────────────────── CardputerZero (Raspberry Pi CM0) ────────────────────────┐
- │                                                                                   │
- │  zerospot (this app, C++/LVGL)          zerospot-engine.service (go-librespot)    │
- │  ┌──────────────────────────┐   HTTP    ┌──────────────────────────────────────┐  │
- │  │ Pairing / Now Playing /  │ ───────▶  │ Spotify session, decoding (Vorbis),  │  │
- │  │ Library / Search / Queue │ 127.0.0.1 │ ALSA output ─▶ ES8389 ─▶ speaker/jack│  │
- │  │ keyboard + 320x170 LCD   │   :3678   │ library, search, queue, Connect      │  │
- │  └──────────────────────────┘           └──────────────────────────────────────┘  │
- └───────────────────────────────────────────────────────────────────────────────────┘
+ ┌──────────────── CardputerZero, while ZeroSpot is open (all as you) ────────────────┐
+ │                                                                                     │
+ │  zerospot (this app, C++/LVGL) ── starts and stops ──┐                              │
+ │  ┌──────────────────────────┐                         ├─ go-librespot  :3678 sign-in, library, search
+ │  │ Now Playing / Library /  │ ── HTTP, WebSocket ───▶ ├─ Spotify Soloist :9878 ──▶ PipeWire ──▶ speaker/jack
+ │  │ Search / Up Next / ...   │     (127.0.0.1)         ├─ Up Next     :3679 list order, queue, shuffle, repeat
+ │  │ keyboard + 320x170 LCD   │                         └─ phone setup :8088 only while its screen is open
+ │  └──────────────────────────┘                                                       │
+ └─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+* **Everything runs only while ZeroSpot is open.** The app starts its helper
+  programs as its own children, as you: no system services, nothing at boot,
+  no timers, nothing as root. Closing ZeroSpot (hold **Esc**) stops them all,
+  and the music with them. Switching to another app keeps the music playing.
 * **Playback** is [Spotify Soloist](https://developer.spotify.com/documentation/soloist),
-  Spotify's official Linux client (`zerospot-soloist.service`). It plays through
-  the MIT-licensed Pulse-to-ALSA shim from
-  [alsa_soloist_connect](https://github.com/foonerd/alsa_soloist_connect)
-  straight into the ES8389 codec, so no PulseAudio/PipeWire is needed. Music
-  keeps playing when you close the UI, and "Cardputer Zero" is a Spotify
-  Connect speaker in your other Spotify apps. Soloist may not be redistributed,
-  so the device downloads it from Spotify and a timer keeps it current
+  Spotify's official Linux client. It plays through your sound server
+  (PipeWire or PulseAudio) like any other app, and is "Cardputer Zero" in
+  Spotify's device list while ZeroSpot is open. Soloist may not be
+  redistributed, so ZeroSpot downloads it from Spotify into your home folder
+  the first time, and looks for a newer build once a day when it opens
   (builds expire after 90 days).
-* **Up Next** is ZeroSpot's own (`zerospot-queue.service`, `127.0.0.1:3679`).
-  It takes the playlist, album or Liked Songs from go-librespot in its real
-  order, keeps the songs you queue in front of it, does shuffle and repeat,
-  and tells Soloist one song at a time (the next one waits in Soloist's queue,
-  so there's no gap). So a list plays to its end from any song you pick, and
-  songs can be removed from Up Next. It runs on its own: **Esc twice** closes
-  the screen and the music and Up Next go on; **hold Esc** pauses the music
-  and closes (Up Next is kept; in Up Next, **Del** then holding **Del** for 10 seconds clears it). Skips
-  on your phone are followed; if the phone starts something else, ZeroSpot
-  shows that instead.
-* **Sign-in, library and search** come from go-librespot (`zerospot-engine.service`),
-  which shows up in Spotify as "Cardputer Zero (library)". Set
-  `playback=librespot` in `zerospot.conf` to let go-librespot play as well.
-* The **UI** talks to the engine's local HTTP API (`127.0.0.1:3678`) from two
-  background threads, so the screen never blocks on the network.
+* **Up Next** is ZeroSpot's own (`zerospot-queue`, `127.0.0.1:3679`). It takes
+  the playlist, album or Liked Songs from go-librespot in its real order,
+  keeps the songs you queue in front of it, does shuffle and repeat, and tells
+  Soloist one song at a time (the next one waits in Soloist's queue, so
+  there's no gap). So a list plays to its end from any song you pick, and
+  songs can be removed from Up Next. Up Next lives as long as ZeroSpot is
+  open. Skips on your phone are followed; if the phone starts something
+  else, ZeroSpot shows that instead.
+* **Sign-in, library and search** come from go-librespot, hidden from
+  Spotify's device list by a small patch in `packaging/engine-patches/`.
+* The **UI** talks to the helpers over loopback from background threads, so
+  the screen never blocks on the network. It sleeps in `poll()` until a key,
+  a timer or the system needs it.
 * Library, search and track lists come from go-librespot's internal-API
   endpoints, so **no Spotify developer app / client ID is needed** (the Web API's
   2026 Development Mode limits don't apply).
 
+### Where your files are
+
+| | |
+| --- | --- |
+| `~/.local/share/zerospot/` | Spotify sign-in (`engine/`), the Soloist download (`soloist/`) and its sign-in (`soloist-data/`) |
+| `~/.config/zerospot/` | Settings (`zerospot.conf`, optional `engine.yml`); the Soloist API key file `soloist.env` (mode 0600) where no keyring runs |
+| `~/.cache/zerospot/` | Audio cache (`go-librespot/`, at most 2 GB), Soloist's cache, album art, lyrics |
+| keyring | The Soloist API key, where a keyring answers (Gh0st OS has one), through `secret-tool` |
+
+Uninstalling leaves these; delete the three folders to remove everything.
+
 ## Install
 
-Quickest: on the Cardputer (or over SSH, e.g. `ssh -t pi@<cardputer-ip> "…"`), run
+From the CardputerZero app store, or on the Cardputer (or over SSH, e.g.
+`ssh -t pi@<cardputer-ip> "…"`):
 
 ```shell
 curl -fsSL https://raw.githubusercontent.com/Tri95182/zerospot/main/tools/install.sh | bash
 ```
 
-It installs the latest build from this repository's "latest" release and
-prints a health report (engine, sound card, pairing). Add `-s -- --check`
-after `bash` to print only the report. Once installed, `zerospot-update`
-does the same (`zerospot-update --check` for the report only).
+That development script installs the latest build from this repository's
+"latest" release and prints a health report. Add `-s -- --check` after
+`bash` for the report only. It isn't part of the package.
 
 **Signed updates.** Releases are signed (Ed25519) once the maintainer has run
 `tools/make-signing-key.sh` (it stores the private key as the GitHub secret
 `ZEROSPOT_SIGNING_KEY` and writes `packaging/zerospot-release.pub`). Every
 build after that installs the public key as
-`/usr/share/zerospot/zerospot-release.pub`, and `zerospot-update` then
-installs only packages whose `.sha256` file is signed with it, so a
-tampered release asset can't run code as root on the Cardputer. The very
-first install (the `curl … | bash` line above) is checked by HTTPS only.
+`/usr/share/zerospot/zerospot-release.pub`, and `tools/install.sh` then
+installs only packages whose `.sha256` file is signed with it. The very first
+install is checked by HTTPS only.
 
-Or manually:
+Or manually: get a `ZeroSpot_<version>_rev1_arm64.deb` (GitHub Actions
+artifacts, or [Building](#building)), copy it to the Cardputer and run
+`sudo apt install ./ZeroSpot_<version>_rev1_arm64.deb`. Then open
+**ZeroSpot** from the launcher and follow the screen.
 
-1. Get a `ZeroSpot_<version>_rev1_arm64.deb`:
-   * from the **GitHub Actions** artifacts of this repository (the workflow in
-     `.github/workflows/build.yml` builds the engine and the package), or
-   * build it yourself (see [Building](#building)).
-2. Copy it to the Cardputer and install:
-
-   ```shell
-   REMOTE_USER=pi REMOTE_HOST=<cardputer-ip> ./deploy.sh   # builds + copies
-   # on the Cardputer:
-   sudo apt install --no-install-recommends ./ZeroSpot_1.0.0_rev1_arm64.deb
-   sudo apt install curl fonts-noto-cjk   # optional: album art, CJK titles
-   ```
-
-   Installing enables and starts `zerospot-engine.service`.
-3. Open **ZeroSpot** from the launcher and follow the screen (next section).
-   Installing also downloads Spotify Soloist from Spotify in the background.
+**Upgrading from 1.0.x:** 1.0 ran its helpers as system services. Installing
+1.1 stops and removes them, their system account and their folders. Your
+Spotify sign-in and Soloist API key were kept there, where the app can't read
+them as you, so ZeroSpot asks for both once more.
 
 ## First run: set up with your phone
 
@@ -115,27 +117,23 @@ shown on the Cardputer screen:
 
 1. **Sign in:** ZeroSpot shows a QR code and a short code. Scan it with your
    phone (or open **spotify.com/pair**), sign in and approve.
-2. **Soloist API key:** ZeroSpot shows a second QR code and a setup code.
-   Scan it with a phone **on the same Wi-Fi**. The page that opens links to
-   Spotify for Developers Soloist (developer.spotify.com/dashboard/soloist), where you generate your Spotify Soloist API key
-   (Premium account), then you paste the key and tap **Save to Cardputer**.
-   Soloist restarts with it on its own.
+2. **Soloist API key:** ZeroSpot downloads Spotify Soloist (about 50 MB, once),
+   then shows a second QR code and a setup code. Scan it with a phone **on the
+   same Wi-Fi**. The page that opens links to Spotify for Developers Soloist
+   (developer.spotify.com/dashboard/soloist), where you generate your Soloist
+   API key (Premium account); paste it and tap **Save to Cardputer**. Soloist
+   starts with it on its own.
 3. **Playback:** open Spotify on the phone, tap the devices icon and pick
    **"Cardputer Zero"**. That links Soloist to your account.
 
 All three are remembered; after that the Cardputer needs no other device.
-Spotify lists the Cardputer once, as "Cardputer Zero" (Soloist). The library
-helper (go-librespot) signs in too but stays hidden from the device list,
-via a small ZeroSpot patch in `packaging/engine-patches/` (another keeps its
-local API to the Cardputer's own programs).
-To change the API key later, press **K** (Settings) in ZeroSpot and pick
-**Soloist API key**.
+To change the API key later, press **K** (Settings) and pick **Soloist API key**.
 
-The setup page (`zerospot-setup.service`, port 8088) is locked down:
+The setup page (`zerospot-setup`, port 8088) is locked down:
 
-- **Closed unless you open it on the Cardputer.** While closed, other devices
-  on the network get no answer at all (the connection is dropped unread). It
-  closes after 10 minutes, after a save, or after 5 wrong codes.
+- **It only runs while its screen is open on the Cardputer.** ZeroSpot starts
+  it for that screen and stops it when you leave. It closes the window after
+  10 minutes, after a save, or after 5 wrong codes.
 - **A 20-character setup code** (100 random bits) is shown on the Cardputer
   and carried in the QR code's `#` fragment, which browsers never send over
   the network. If you type the address instead, type the code too.
@@ -146,8 +144,13 @@ The setup page (`zerospot-setup.service`, port 8088) is locked down:
 - Only the page's own script may run (Content-Security-Policy with its
   SHA-256), other web pages can't post to it (JSON only), and requests must
   use an IP address, not a host name (blocks DNS rebinding).
-- The key is stored on the device only (0600, readable by root) and is never
-  logged. `sudo zerospot-soloist set-key` still works for typing it in over SSH.
+- Its `/local` routes (open a window, read the code) answer only programs of
+  your own user on the Cardputer: not the network, not web pages (`Origin`
+  header), not other accounts, root included.
+- The key goes into your keyring where one runs (`secret-tool`; Gh0st OS has
+  one); otherwise it stays in `~/.config/zerospot/soloist.env`, readable only
+  by you. It is never logged. Soloist only takes it as an argument, so
+  `libzerospot-hide-key.so` blanks it out of `/proc/<pid>/cmdline`.
 
 What it can't stop: someone who can change traffic between your phone and the
 Cardputer (not just watch it) could swap the page itself before it runs, as
@@ -155,63 +158,35 @@ with any plain-HTTP page. Do setup on a Wi-Fi you trust.
 
 ### Privileges
 
-No ZeroSpot service runs as root (the CardputerZero store rejects packages
-whose systemd services do). The engine, Soloist and the phone setup page run
-as throwaway system users (systemd `DynamicUser`), and so does the Up Next
-service. Soloist itself is
-downloaded into `/opt/zerospot/soloist` by the unprivileged `zerospot`
-system user (`zerospot-soloist-update.service`: a timer, or
-`sudo zerospot-soloist update`); `zerospot-soloist-installed.path` starts
-Soloist when a new build lands.
+None. ZeroSpot and its helpers run as you, only while the app is open. The
+package installs no systemd units, no system accounts, no setuid files and
+nothing in your home folder; `postinst` only cleans up after 1.0.x. ZeroSpot
+never asks for your password and never runs `sudo`.
 
-ZeroSpot never asks for your Linux password and never uses `sudo`. The two
-things that used to need root are now done by systemd itself:
+### Gh0st OS
 
-- **Restarting Soloist** with a key you just saved from the phone (or with
-  **R** on the API key page): the setup service touches
-  `/run/zerospot-setup/soloist-restart`; `zerospot-soloist-restart.path`
-  sees it and starts `zerospot-soloist-restart.service`, which conflicts with
-  Soloist (systemd stops it normally) and, once done, has systemd start
-  Soloist again (`OnSuccess=`) with the new key.
-- **Signing out** (Settings › Spotify account, Enter twice): the setup service
-  touches `/run/zerospot-setup/sign-out`; `zerospot-engine-signout.service`
-  stops the engine the same way, deletes only its saved login as the engine's
-  own user, and systemd starts it again (the sign-in QR code shows).
+ZeroSpot follows the Gh0st OS app rules (`.claude/skills/gh0st-app`):
 
-Both requests are accepted only from the Cardputer itself (loopback), never
-from the network, never from a web page (requests carrying an `Origin`
-header are refused), and only from a login user's program (uid 1000-59999
-or root, checked through `/proc/net/tcp`): other services' accounts can't
-use them. They carry no data. Another program of your own user could still
-sign ZeroSpot out or restart Soloist; it can't read the key or your login.
+- It speaks the shell link (`GH0ST_SHELL_FD`): on `pause` (another app in
+  front, or the screen goes dark) it stops drawing and lets go of the
+  keyboard; the music keeps playing (`X-Gh0st-Background=true`). On `resume`
+  it redraws the whole screen. A short **Esc** on Now Playing shows Gh0st's
+  "Hold Esc to close".
+- The OS keeps its keys: Esc held 3 s closes ZeroSpot, Fn+Tab switches apps,
+  and the volume, mute, brightness and screenshot keys are the system's.
+- It asks for the network (`X-Gh0st-Permissions=network`), plays through
+  PipeWire only, opens the screen and keyboard the launcher names
+  (`$LV_LINUX_FBDEV_DEVICE`, `$LV_LINUX_KEYBOARD_DEVICE`, then `/dev/fb_lcd` and
+  the keyboard's stable names) and never grabs the keyboard.
+- SIGTERM closes it within about 0.2 s, its helpers first.
 
-## Sound with PipeWire
+## Sound
 
-Some CardputerZero system images run PipeWire (with a speaker equalizer) as
-the logged-in user. It keeps the speaker open, so Soloist can't play
-straight into the sound card (it would show 0:00 forever). There:
-
-- The ZeroSpot app starts `zerospot-pulse-relay` as your user. It listens on
-  `127.0.0.1:4713`, lets in **only Soloist's account** (the kernel tells it
-  who owns each connection, via `/proc/net/tcp`; Soloist's launcher writes
-  its account number to `/run/zerospot-soloist/uid`, a folder only that
-  account can write, because many images can't look systemd's on-the-fly
-  accounts up by name), and forwards to your own PipeWire socket. PipeWire itself never listens on the network or for other
-  accounts. `~/.config/autostart/zerospot-pulse-relay.desktop` starts it
-  again at the next login (skipped once ZeroSpot is uninstalled; delete the
-  file to undo).
-- `zerospot-soloist-launch` sees that port (it waits up to 45 s at boot),
-  trusts it only when a login user owns it, and runs Soloist with the
-  system libpulse (`PULSE_SERVER=tcp:127.0.0.1:4713`) instead of the ALSA
-  shim, so it plays into PipeWire next to other apps.
-- If Soloist started on the sound card before the relay ran, the app has
-  it restart (`/run/zerospot-soloist/audio` says `alsa` or `pipewire`).
-- Builds ci88-ci89 had PipeWire itself listen on `127.0.0.1:4713` for every
-  account (`~/.config/pipewire/pipewire-pulse.conf.d/90-zerospot.conf`). The
-  app removes that file and restarts `pipewire-pulse` once.
-
-Without PipeWire nothing changes. `zerospot-update --check` shows which way
-Soloist plays.
+Soloist plays through the sound server, PipeWire or PulseAudio, with the
+system `libpulse` (`PULSE_SERVER`, or the socket in `$XDG_RUNTIME_DIR`). It
+never opens the sound card itself, so other apps can play too. If no sound
+server runs, ZeroSpot still starts (sign-in, library and search work) and the
+log says `no sound server`.
 
 ## Autoplay
 
@@ -228,8 +203,8 @@ same holds for music started on the phone.
 Spotify allows neither shuffle nor repeat in its autoplay. **4** says
 "Shuffle isn't available during autoplay". **8** goes off -> repeat one ->
 off: Up Next does repeat one itself, jumping back to the start of the song
-just before it ends (`repeat one: back to the start of …` in
-`journalctl -u zerospot-queue`), without taking playback over.
+just before it ends (`repeat one: back to the start of …` in ZeroSpot's
+log), without taking playback over.
 
 ## Lyrics
 
@@ -253,11 +228,13 @@ then other screens, and **Esc** last. **H** opens the help with the keys of
 the screen you're on first. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as
 printed on them); **; . , /** also work as up, down, left, right.
 
-**Screens.** **Tab** Search · **1** Up Next · **2** Your Library. The same key
-again closes it. **K** opens Settings from anywhere.
+**Screens.** **S** Search · **1** Up Next · **2** Your Library. The same key
+again closes it (**Tab** also opens Search, except on Gh0st OS, which keeps
+Tab). **K** opens Settings from anywhere.
 
 **The playback row.** On Now Playing the controls sit right above the keys
-that press them, each with its digit: **3** Add To (Liked Songs or a playlist),
+that press them (4 to 8 at the positions Gh0st OS uses), each with its
+digit: **3** Add To (Liked Songs or a playlist),
 **4** shuffle, **5** previous, **6** play/pause, **7** next, **8** repeat,
 **9** like. They work on every screen except while typing in Search.
 
@@ -280,11 +257,10 @@ search results, Up Next):
 | `K` | **Settings**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist), Spotify account (sign out / switch), key bar. **Esc** goes back to the menu, **K** closes |
 | `H` | Help: this screen's keys, then everything else |
 | `R` | Refresh / retry. Never deletes anything |
-| `Esc` | Back. On Now Playing: **Esc twice** closes ZeroSpot and the music keeps playing; **hold Esc** pauses the music and closes. Up Next is always kept |
-| `U` / `I` | Screen brightness down / up; the lowest step turns the screen off (`I` turns it on again) |
+| `Esc` | Back. On Now Playing it says to hold Esc. **Hold Esc 3 s** closes ZeroSpot: the music stops and Up Next is cleared |
 | `Ctrl` + `H` | Hide / show the key bar (remembered) |
-| `PrtSc` (Fn+J) | Screenshot |
-| Media keys (Fn+Q W E, Fn+A S D) | Play/pause, previous, next, mute, volume; also while typing |
+| `PrtSc` (Fn+J) | Screenshot (on Gh0st OS the system takes it) |
+| Media keys (Fn+Q W E, Fn+A S D) | Play/pause, previous, next, mute, volume; also while typing. On Gh0st OS mute and volume are the system's |
 
 | Screen | Its own keys |
 | --- | --- |
@@ -303,14 +279,11 @@ results; there, the plain arrows work again and **Esc** goes back to typing.
 
 | File | Purpose |
 | --- | --- |
-| `/etc/zerospot/engine.yml` | Engine: device name, audio device, bitrate, search, data-saver cache. Restart with `sudo systemctl restart zerospot-engine`. |
-| `/etc/zerospot/zerospot.conf` | UI: engine address and port, album art. Per-user overrides: `~/.config/zerospot/zerospot.conf`. |
+| `~/.config/zerospot/zerospot.conf` | Your settings (album art, lyrics, ports). Defaults: `/etc/zerospot/zerospot.conf` |
+| `~/.config/zerospot/engine.yml` | Your engine settings (bitrate, search, data-saver cache), used instead of `/etc/zerospot/engine.yml`. Copy that file there to change it |
 
-Audio output defaults to `audio_device: auto`. On start, the engine
-launcher picks the CardputerZero's ES8389 codec (built-in speaker, or the
-3.5 mm jack when headphones are plugged in). If `/etc/asound.conf` exists, it
-uses the ALSA `default` device instead. Set any ALSA PCM there to override,
-e.g. `plughw:CARD=ES8389` or `bluealsa` for Bluetooth headphones.
+Changes apply the next time ZeroSpot opens. The engine's audio settings are
+ignored: Soloist plays.
 
 ### Data saver (audio cache)
 
@@ -324,13 +297,7 @@ This is **not offline mode**: cached songs stay encrypted, and Spotify must
 approve every play, so ZeroSpot still needs Wi-Fi or Ethernet. Spotify allows
 true offline downloads only in its official apps.
 
-To free the space:
-
-```shell
-sudo systemctl stop zerospot-engine
-sudo rm -rf /var/cache/private/zerospot/*
-sudo systemctl start zerospot-engine
-```
+To free the space, close ZeroSpot and delete `~/.cache/zerospot/go-librespot`.
 
 ### Memory
 
@@ -343,33 +310,40 @@ ZeroSpot does to stay small:
   doesn't download and parse it again.
 - **The app** uses the C library's allocator for LVGL (freed memory, such as
   a decoded cover, goes back to the system), a 1 MB decoded-image cache (one
-  cover shows at a time) and two malloc arenas for its seven threads.
+  cover shows at a time), two malloc arenas for its threads, and no LVGL
+  drawing thread (`LV_OS_NONE`).
 - **The engine** (go-librespot) runs with `GOGC=50 GOMEMLIMIT=64MiB`: Go collects
   garbage at 1.5x the live heap instead of 2x and returns memory sooner. It
   keeps details of up to about 1,000 songs in memory, so playlists of up to
   800 songs list in full.
-- The services have limits: Soloist `MemoryHigh=200M`, engine `MemoryHigh=192M`,
-  Up Next `MemoryMax=24M`, phone setup `MemoryMax=16M`.
-- `zerospot-update --check` lists each process's resident memory.
+- Nothing runs while ZeroSpot is closed. `tools/install.sh --check` lists
+  the app's and each helper's resident memory.
 
 ## Troubleshooting
 
-* **"Starting Spotify Soloist…" stays on screen:** after a few seconds the
-  API key screen appears; enter the key from your phone. If it keeps coming
-  back, the key is wrong or expired: generate a new one and press **K**.
-  ZeroSpot says so on screen ("Spotify rejected the API key") when Soloist
-  logs `login failed: make sure the API key is valid`.
-  Details: `sudo zerospot-soloist status`, `journalctl -u zerospot-soloist -e`.
-* **The phone can't open the setup page:** the phone must be on the same
-  Wi-Fi as the Cardputer (not mobile data or a guest network). Check
-  `systemctl status zerospot-setup`.
+ZeroSpot and its helpers log to the launcher's journal:
+`journalctl --user -u APPLaunch -f` on M5's system; on Gh0st OS turn on
+Settings > Privacy > Keep logs, then `journalctl --user -u gh0st -f`. Each
+helper's lines start with `zerospot[engine]`, `zerospot[soloist]`,
+`zerospot[up-next]` or `zerospot[setup]`. `tools/install.sh --check` prints
+a health report.
 
-* **"Starting the Spotify engine…" stays on screen:**
-  `systemctl status zerospot-engine` and `journalctl -u zerospot-engine -e`.
+* **"Downloading Spotify Soloist…"** needs Wi-Fi and about 50 MB, once. If it
+  fails, the screen says why; press **K**, then **R** to retry.
+* **"Starting Spotify Soloist…" stays on screen:** the API key screen appears
+  when no key is stored. If Spotify refuses the key, ZeroSpot says so
+  ("Spotify rejected the API key"): generate a new one and press **K**.
+* **The phone can't open the setup page:** the phone must be on the same
+  Wi-Fi as the Cardputer (not mobile data or a guest network), and the key
+  screen must be open on the Cardputer.
+* **"Starting the Spotify engine…" stays on screen:** close ZeroSpot (hold
+  Esc) and open it again; the log shows why the engine stopped.
   "go-librespot binary not found" means the package was built without the
   engine (see [Building the engine](#building-the-engine)).
-* **No sound:** check the launcher's log line `audio device …` in the journal,
-  `aplay -l` for the card name, and set `audio_device` in `engine.yml`.
+* **No sound:** the log says `no sound server` when neither PipeWire nor
+  PulseAudio runs for your user (`pactl info`).
+* **"ZeroSpot is already running"** in the log: only one ZeroSpot at a time
+  (its helpers use fixed local ports).
 * **Search says it is turned off / fails:** search is experimental in
   go-librespot. It depends on an internal Spotify query that Spotify changes
   from time to time. Updating the engine (`ENGINE_COMMIT=` in
@@ -401,7 +375,7 @@ Same toolchain as the template (Debian/Ubuntu host, CMake ≥ 3.31,
 `crossbuild-essential-arm64`):
 
 ```shell
-cmake --workflow --preset cp0-cross-package   # -> dist/ZeroSpot_1.0.0_rev1_arm64.deb
+cmake --workflow --preset cp0-cross-package   # -> dist/ZeroSpot_1.1.0_rev1_arm64.deb
 ```
 
 Set `APP_MAINTAINER` in `cmake/cm0-package.cmake` (and the `TODO` fields in
@@ -439,9 +413,16 @@ g++ -std=c++17 -Isrc/spotify tests/lyrics_test.cpp src/spotify/*.cpp -lpthread -
 ```
 
 ```shell
-# Phone setup service (API key page)
-g++ -std=c++17 -Isrc/spotify src/setup/setup_server.cpp src/spotify/json.cpp -o /tmp/zerospot-setup
+# Phone setup page (API key); as a normal user, not root
+g++ -std=c++17 -Isrc/spotify -Isrc/common src/setup/setup_server.cpp src/spotify/json.cpp -o /tmp/zerospot-setup
 python3 tests/setup_server_test.py /tmp/zerospot-setup
+
+# Helper supervisor: start, restart, Soloist download, key file and keyring,
+# setup page on demand, sign-out, stop, and helpers dying with the app
+g++ -std=c++17 -Isrc/app -Isrc/view/player tests/helpers_test.cpp src/app/helpers.cpp -lpthread -o /tmp/ht && /tmp/ht
+
+# Gh0st OS rules
+python3 .claude/skills/gh0st-app/tools/gh0st-app-check .
 ```
 
 (The headless harness expects LVGL v9.5.0 and fmt 10.1.1 checked out under
@@ -459,17 +440,17 @@ layout and its release contract, and is published with the `czdev` CLI from
    (package name and version match `project()`, 320x170 screenshots, square
    128-512 px icon, 1-2 store categories, all 7 permissions, 4-character share
    code, summary of 80 characters or less, no placeholders) plus the store's
-   preflight (a `.desktop` file, no systemd service running as root, arm64,
+   preflight (a `.desktop` file, no systemd services, arm64,
    maintainer set). Run it locally the same way.
 2. Download the `.deb` from the `latest` release and give it a versioned
-   name such as `ZeroSpot_1.0.0_rev1+ciNN_arm64.deb` (our validator wants the
+   name such as `ZeroSpot_1.1.0_rev1+ciNN_arm64.deb` (our validator wants the
    version in the name; `czdev publish` uploads it as
    `zerospot_<Debian version>_arm64.deb`, the name the store expects).
 3. From this directory, with AppBuilder checked out next to it:
 
    ```bash
    ../AppBuilder/czdev login                     # once (GitHub device flow)
-   ../AppBuilder/czdev publish --deb ZeroSpot_1.0.0_rev1+ciNN_arm64.deb
+   ../AppBuilder/czdev publish --deb ZeroSpot_1.1.0_rev1+ciNN_arm64.deb
    ../AppBuilder/czdev publish --meta-only       # store text / screenshots only
    ```
 
@@ -501,11 +482,13 @@ covers and lyrics) and redraws the icon.
 
 ```text
 src/spotify/            engine client: HTTP over POSIX sockets, JSON, models, album-art cache
+src/app/helpers.*       starts and stops the helper programs (children of the app)
+src/app/gh0st_link.*    the Gh0st OS shell link
 src/setup/              zerospot-setup: phone page for the Soloist API key
-src/queue/              zerospot-queue: Up Next service (list order, queue, shuffle, repeat -> Soloist)
+src/queue/              zerospot-queue: Up Next (list order, queue, shuffle, repeat -> Soloist)
 src/view/player/        UI: shell (title/hint bars, tabs, key routing), screens, virtual list
-packaging/              engine.yml, engine launcher (audio card detection)
-cmake/templates/        systemd units, Debian maintainer scripts
+packaging/              engine.yml, helper launchers, the Soloist download script
+cmake/templates/        .desktop entry, Debian maintainer scripts
 tools/build-engine.sh   pinned go-librespot cross build
 tools/mock_engine.py    fake go-librespot API for development and tests
 tests/                  engine client test, headless UI harness
@@ -519,6 +502,5 @@ its own license (GPL-3.0), shipped as `/usr/share/doc/zerospot/go-librespot-LICE
 its corresponding source is the commit recorded in `go-librespot-VERSION`
 (pinned in `tools/build-engine.sh`) at https://github.com/devgianlu/go-librespot.
 Spotify Soloist is not included: it is downloaded from Spotify on the device
-and is subject to Spotify's terms. The Soloist Pulse-to-ALSA shim is MIT
-(`/usr/share/doc/zerospot/soloist-shim-LICENSE`).
+and is subject to Spotify's terms.
 Icon font: Phosphor (MIT), see `assets/fonts/LICENSE.txt`.
