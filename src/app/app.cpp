@@ -34,6 +34,9 @@
 #include <string>
 
 #include <fcntl.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <poll.h>
 #include <pthread.h>
 #include <sys/file.h>
@@ -347,7 +350,19 @@ int Application::run() {
     // Sleep in poll() until LVGL's next timer is due, a key arrives, the
     // Gh0st shell writes, or a quit signal comes. No fixed tick.
     bool paused = false; // Gh0st OS: behind another app or the screen is dark
+    // Hand freed memory inside the heap back to the system once a minute
+    // (and when going behind); malloc only returns what is at its top.
+    auto trim_memory = [] {
+#ifdef __GLIBC__
+        malloc_trim(0);
+#endif
+    };
+    uint32_t last_trim = lv_tick_get();
     while (running) {
+        if (lv_tick_elaps(last_trim) >= 60000) {
+            trim_memory();
+            last_trim = lv_tick_get();
+        }
         int timeout_ms = -1;
         if (!paused) {
             const uint32_t idle_ms = lv_timer_handler();
@@ -391,6 +406,7 @@ int Application::run() {
                     paused = true;
                     platform::suspend_key_input();
                     link.send({"paused"});
+                    trim_memory();
                 } else if (verb == "pause") {
                     link.send({"paused"});
                 } else if (verb == "resume" && paused) {

@@ -43,8 +43,9 @@ grep -v '^[[:space:]]*\(audio_backend\|audio_device\|audio_output_pipe\|audio_bu
 printf '\naudio_backend: pipe\naudio_output_pipe: /dev/null\n' >> "$tmp"
 mv "$tmp" "$STATE_DIR/config.yml"
 
-# Go returns memory sooner: collect at 1.5x the live heap, aim for 64 MiB.
-export GOGC=50 GOMEMLIMIT=64MiB
+# Less memory for a little more CPU: collect garbage at 1.2x the live heap,
+# aim for 32 MiB, and two Go threads running at once (fewer per-thread caches).
+export GOGC=20 GOMEMLIMIT=32MiB GOMAXPROCS=2
 # Soloist is the one "Cardputer Zero" in Spotify's device list
 # (packaging/engine-patches/0001-hide-connect-device.patch).
 export ZEROSPOT_HIDE_CONNECT_DEVICE=1

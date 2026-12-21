@@ -308,14 +308,19 @@ ZeroSpot does to stay small:
   about once a second; while nothing changed the answer is an empty 304
   instead of the whole list (about 34 KB of JSON for 84 songs), so the app
   doesn't download and parse it again.
+ZeroSpot trades a little CPU for memory wherever it can:
+
 - **The app** uses the C library's allocator for LVGL (freed memory, such as
   a decoded cover, goes back to the system), a 1 MB decoded-image cache (one
-  cover shows at a time), two malloc arenas for its threads, and no LVGL
-  drawing thread (`LV_OS_NONE`).
-- **The engine** (go-librespot) runs with `GOGC=50 GOMEMLIMIT=64MiB`: Go collects
-  garbage at 1.5x the live heap instead of 2x and returns memory sooner. It
-  keeps details of up to about 1,000 songs in memory, so playlists of up to
-  800 songs list in full.
+  cover shows at a time), one malloc arena for all its threads, its own pages
+  for blocks of 64 KB and more, `malloc_trim` once a minute and when it goes
+  behind, and no LVGL drawing thread (`LV_OS_NONE`).
+- **The engine** (go-librespot) runs with `GOGC=20 GOMEMLIMIT=32MiB GOMAXPROCS=2`:
+  Go collects garbage at 1.2x the live heap instead of 2x, returns memory
+  sooner and keeps fewer per-thread caches. It keeps details of up to about
+  1,000 songs in memory, so playlists of up to 800 songs list in full.
+- **Soloist, Up Next and the setup page** get glibc malloc settings through
+  `GLIBC_TUNABLES` (one or two arenas, freed memory returned sooner).
 - Nothing runs while ZeroSpot is closed. `tools/install.sh --check` lists
   the app's and each helper's resident memory.
 

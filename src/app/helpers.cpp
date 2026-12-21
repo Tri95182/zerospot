@@ -386,12 +386,20 @@ std::vector<std::string> Helpers::env_for(Kind kind, const std::string& key) con
         // The shell link is the app's own; the loader variables and a key
         // in the environment are never passed on.
         if (name == "GH0ST_SHELL_FD" || name == "LD_PRELOAD" || name == "LD_LIBRARY_PATH" || name == "LD_AUDIT" ||
-            name == "API_KEY" || name.rfind("ZEROSPOT_", 0) == 0) {
+            name == "API_KEY" || name == "GLIBC_TUNABLES" || name.rfind("ZEROSPOT_", 0) == 0) {
             continue;
         }
         env.push_back(entry);
     }
     const HelperPaths& p = options_.paths;
+    // glibc malloc in the C++ helpers (and Soloist, if it uses it): fewer
+    // per-thread heaps and freed memory returned sooner, for a little CPU.
+    if (kind == kQueue || kind == kSetup) {
+        env.push_back("GLIBC_TUNABLES=glibc.malloc.arena_max=1:glibc.malloc.trim_threshold=65536:"
+                      "glibc.malloc.mmap_threshold=65536");
+    } else if (kind == kSoloist) {
+        env.push_back("GLIBC_TUNABLES=glibc.malloc.arena_max=2:glibc.malloc.trim_threshold=131072");
+    }
     switch (kind) {
         case kEngine:
             env.push_back("ZEROSPOT_ENGINE_STATE=" + p.data + "/engine");

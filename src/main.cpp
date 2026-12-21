@@ -96,8 +96,13 @@ int main() {
     // glibc gives each thread that allocates its own heap ("arena"), each
     // keeping freed memory for itself. ZeroSpot's threads (UI, polling,
     // commands, Soloist, covers, lyrics, helpers) mostly pass small strings
-    // around: two shared arenas keep less memory idle.
-    mallopt(M_ARENA_MAX, 2);
+    // around: one shared arena keeps the least memory idle. Blocks of 64 KB
+    // and more (decoded covers, JSON of long lists) get their own pages and
+    // go back to the system when freed, and free memory at the top of the
+    // heap is returned from 64 KB on. Costs a little CPU; RAM is scarcer.
+    mallopt(M_ARENA_MAX, 1);
+    mallopt(M_MMAP_THRESHOLD, 64 * 1024);
+    mallopt(M_TRIM_THRESHOLD, 64 * 1024);
 #endif
     remove_old_cache();
     remove_old_sound_relay();
