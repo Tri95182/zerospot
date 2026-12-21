@@ -55,7 +55,8 @@ time_t parse_rfc3339(const std::string& text) {
 }
 
 // Talks to zerospot-setup on this device: the phone setup page for the
-// Spotify Soloist API key. Only the device itself can open it (loopback).
+// Spotify Soloist API key. ZeroSpot runs it only while the key page is open;
+// only ZeroSpot itself can open a setup window (loopback, same user).
 class SetupLink {
 public:
     struct Info {
@@ -75,10 +76,6 @@ public:
     Info open() { return parse(http_.post("/local/open")); }
     Info info() { return parse(http_.get("/local/info")); }
     void close() { http_.post("/local/close"); }
-    // zerospot-setup touches a marker; systemd restarts Soloist / signs the
-    // engine out (no root, no password). True if the request was taken.
-    bool restart_soloist() { return http_.post("/local/restart-soloist").ok(); }
-    bool sign_out() { return http_.post("/local/sign-out").ok(); }
 
 private:
     static Info parse(const spotify::HttpResponse& response) {
@@ -115,6 +112,7 @@ public:
 
     ~PairingScreen() override {
         if (window_wanted_) setup_.close();
+        if (setup_running_ && ctx_.helpers) ctx_.helpers->close_setup_page();
     }
 
     std::string title() const override {
@@ -131,7 +129,7 @@ public:
 
     std::string hints() const override {
         if (mode_ == Mode::Pair) {
-            return "Needs Spotify Premium  " + key_hint("Esc", "Hold to exit");
+            return "Needs Spotify Premium  " + key_hint("Esc", "Hold to close");
         }
         if (mode_ == Mode::Account) {
             if (relogin_at_) return key_hint("Esc", "Back");
@@ -139,17 +137,17 @@ public:
                              key_hint("K", "Close"), key_hint("Esc", "Back")});
         }
         if (mode_ == Mode::Key) {
-            const std::string restart = info_.key_file ? key_hint("R", "Restart Soloist") : "";
+            const std::string restart = has_key() ? key_hint("R", "Restart Soloist") : "";
             if (ctx_.shell && ctx_.shell->setup_requested()) {
                 return hint_bar({key_hint("Enter", "New code"), restart, key_hint("K", "Close"),
                                  key_hint("Esc", "Back")});
             }
-            return hint_bar({key_hint("Enter", "New code"), restart, key_hint("Esc", "Hold to exit")});
+            return hint_bar({key_hint("Enter", "New code"), restart, key_hint("Esc", "Hold to close")});
         }
         if (ctx_.engine.soloist_mode() && ctx_.engine.state() != EngineState::Unreachable) {
-            return hint_bar({key_hint("K", "Pair"), key_hint("Esc", "Hold to exit")});
+            return hint_bar({key_hint("K", "Pair"), key_hint("Esc", "Hold to close")});
         }
-        return key_hint("Esc", "Hold to exit");
+        return key_hint("Esc", "Hold to close");
     }
 
     bool handle_key(uint32_t key) override {
@@ -168,9 +166,13 @@ public:
                     relogin_armed_ = true; // ask once more: this signs the library out
                 } else if (ctx_.shell) {
                     relogin_armed_ = false;
-                    // systemd stops the engine, deletes its saved login and starts it again.
-                    if (setup_.sign_out()) relogin_at_ = std::time(nullptr);
-                    else ctx_.shell->toast("Not signed out: the setup service isn't running", true, 2500);
+                    // The engine stops, forgets its saved login and starts again.
+                    if (ctx_.helpers) {
+                        ctx_.helpers->sign_out_engine();
+                        relogin_at_ = std::time(nullptr);
+                    } else {
+                        ctx_.shell->toast("Not signed out: ZeroSpot doesn't run the engine here", true, 2500);
+                    }
                 }
                 render_account();
                 if (ctx_.shell) ctx_.shell->refresh_chrome();
@@ -191,7 +193,7 @@ public:
                 return true;
             }
             // R: restart Soloist with the key already saved.
-            if ((key == 'r' || key == 'R') && info_.key_file && ctx_.shell) {
+            if ((key == 'r' || key == 'R') && has_key() && ctx_.shell) {
                 restart_soloist(true);
                 return true;
             }
@@ -238,7 +240,18 @@ public:
             return;
         }
 
-        if (state == EngineState::PlaybackOffline) {
+        const HelperStatus helpers = helper_status();
+        if (state == EngineState::PlaybackOffline && helpers.soloist_downloading) {
+            lv_label_set_text(wait_icon_, view::ICON_LINK);
+            lv_label_set_text(wait_title_, "Downloading Spotify Soloist\xE2\x80\xA6");
+            lv_label_set_text(wait_detail_, "Spotify's player, about 50 MB, once.\n"
+                                            "It needs Wi-Fi and takes a minute or two.");
+        } else if (state == EngineState::PlaybackOffline && !helpers.soloist_problem.empty()) {
+            lv_label_set_text(wait_icon_, view::ICON_WARNING);
+            lv_label_set_text(wait_title_, "Spotify Soloist can't start");
+            lv_obj_set_style_text_color(wait_detail_, lv_color_hex(colors::kError), 0);
+            lv_label_set_text(wait_detail_, (helpers.soloist_problem + "\nCheck Wi-Fi, then press K and R to retry.").c_str());
+        } else if (state == EngineState::PlaybackOffline) {
             lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Starting Spotify Soloist\xE2\x80\xA6");
             lv_label_set_text(wait_detail_, saved_at_ ? "API key saved. This takes a few seconds."
@@ -269,9 +282,9 @@ public:
         } else if (state == EngineState::Unreachable) {
             lv_label_set_text(wait_icon_, view::ICON_WARNING);
             lv_label_set_text(wait_title_, "Starting the Spotify engine\xE2\x80\xA6");
-            lv_label_set_text(wait_detail_,
-                              "If this stays here, check the service:\n"
-                              "systemctl status zerospot-engine");
+            lv_label_set_text(wait_detail_, !helpers.engine_problem.empty()
+                                                ? helpers.engine_problem.c_str()
+                                                : "If this stays here, close ZeroSpot\n(hold Esc) and open it again.");
         } else {
             lv_label_set_text(wait_icon_, view::ICON_LINK);
             lv_label_set_text(wait_title_, "Connecting to Spotify\xE2\x80\xA6");
@@ -324,9 +337,15 @@ public:
     }
 
 private:
-    static std::string read_login_error() {
-        const char* path = std::getenv("ZEROSPOT_SOLOIST_LOGIN_ERROR");
-        std::ifstream in(path && *path ? path : "/run/zerospot-soloist/login-error");
+    HelperStatus helper_status() const { return ctx_.helpers ? ctx_.helpers->helper_status() : HelperStatus{}; }
+    bool has_key() const { return ctx_.helpers ? ctx_.helpers->helper_status().has_key : info_.key_file; }
+
+    // Soloist's last failed sign-in (ZeroSpot reads Soloist's output).
+    std::string read_login_error() const {
+        if (ctx_.helpers) return ctx_.helpers->helper_status().login_error;
+        const char* path = std::getenv("ZEROSPOT_SOLOIST_LOGIN_ERROR"); // tests
+        if (!path || !*path) return {};
+        std::ifstream in(path);
         std::string line;
         if (!in || !std::getline(in, line)) return {};
         if (line.size() > 120) line.resize(120);
@@ -486,6 +505,11 @@ private:
         if (!ctx_.engine.soloist_mode()) return Mode::Wait;
         // Give Soloist time to start with a key that was just saved.
         if (saved_at_ && now - saved_at_ < 25) return Mode::Wait;
+        if (ctx_.helpers && state == EngineState::PlaybackOffline) {
+            const HelperStatus helpers = ctx_.helpers->helper_status();
+            if (helpers.soloist_downloading || !helpers.soloist_problem.empty()) return Mode::Wait;
+            if (!helpers.has_key) return Mode::Key; // nothing to wait for
+        }
         if (state == EngineState::PlaybackOffline && now - offline_since_ >= 8) return Mode::Key;
         if (state == EngineState::PlaybackNeedsConnect && key_rejected()) return Mode::Key;
         return Mode::Wait;
@@ -500,12 +524,20 @@ private:
             setup_.close();
             window_wanted_ = false;
         }
+        if (old == Mode::Key && setup_running_ && ctx_.helpers) {
+            ctx_.helpers->close_setup_page(); // the phone page only runs while this is open
+            setup_running_ = false;
+        }
         set_hidden(pair_box_, mode_ != Mode::Pair);
         set_hidden(key_box_, mode_ != Mode::Key);
         set_hidden(wait_box_, mode_ != Mode::Wait && mode_ != Mode::Account);
         set_hidden(spinner_, mode_ == Mode::Account && !relogin_at_);
         if (mode_ == Mode::Key) {
             locked_ = false;
+            if (ctx_.helpers && !setup_running_) {
+                ctx_.helpers->open_setup_page();
+                setup_running_ = true;
+            }
             start_window();
         }
         if (ctx_.shell) ctx_.shell->refresh_chrome();
@@ -520,12 +552,14 @@ private:
         render_key();
     }
 
-    // Soloist reads the key only when it starts. zerospot-setup has systemd
-    // restart it after a phone save; R asks again (asked = true).
+    // Soloist reads the key only when it starts: start it again after a
+    // phone save, or when R asks (asked = true).
     void restart_soloist(bool asked) {
         if (!ctx_.shell) return;
-        if (asked && !setup_.restart_soloist()) {
-            ctx_.shell->toast("Couldn't restart Soloist: the setup service isn't running", true, 3000);
+        if (ctx_.helpers) {
+            ctx_.helpers->restart_soloist();
+        } else if (asked) {
+            ctx_.shell->toast("Couldn't restart Soloist here", true, 3000);
             return;
         }
         saved_at_ = std::time(nullptr); // give Soloist time to start
@@ -541,6 +575,9 @@ private:
             const SetupLink::Info info = setup_.info();
             if (!info.reachable) {
                 info_ = info;
+            } else if (!info_.reachable && !info.open && !locked_) {
+                start_window(); // the setup page just started: open a window
+                return;
             } else {
                 if (saved_seen_ < 0) saved_seen_ = info.saved;
                 if (info.saved > saved_seen_) {
@@ -588,7 +625,7 @@ private:
 #endif
         set_hidden(key_pin_caption_, !usable);
         if (!info_.reachable) {
-            lv_label_set_text(key_step_, "The setup service isn't running yet. Wait a moment, or restart the Cardputer.");
+            lv_label_set_text(key_step_, "Starting the setup page\xE2\x80\xA6");
             lv_label_set_text(key_address_, "");
             lv_label_set_text(key_pin_, "");
         } else if (locked_) {
@@ -663,6 +700,7 @@ private:
     SetupLink::Info info_;
     Mode mode_{Mode::None}; // None until the first update shows a panel
     bool window_wanted_{false};
+    bool setup_running_{false}; // we asked the helpers to run the phone page
     bool relogin_armed_{false};
     time_t relogin_at_{0};
     lv_obj_t* spinner_{nullptr};

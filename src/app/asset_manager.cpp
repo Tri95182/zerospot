@@ -33,8 +33,10 @@ namespace {
 #if !USE_DESKTOP
 constexpr const char* kNotoSansCjkRegular =
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
+// fonts-noto-cjk ships Regular and Bold (Medium is in fonts-noto-cjk-extra).
+// When a font can't load, the screens use the built-in Montserrat instead.
 constexpr const char* kNotoSansCjkBold =
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc";
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc";
 #endif
 
 bool path_exists(const std::filesystem::path& path) {

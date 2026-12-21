@@ -26,6 +26,7 @@ private:
     void refresh_time();
     void refresh_device_status();
     static void refresh_timer_cb(lv_timer_t* timer);
+    static uint32_t ms_to_next_minute();
 
     viewmodel::BaseViewModel& view_model_;
     app::AssetManager& assets_;
@@ -35,7 +36,6 @@ private:
     lv_obj_t* battery_icon_label_{nullptr};
     lv_obj_t* battery_percent_label_{nullptr};
     lv_timer_t* refresh_timer_{nullptr};
-    uint32_t refresh_tick_{0};
 };
 
 } // namespace view::widgets

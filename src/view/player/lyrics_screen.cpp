@@ -251,7 +251,7 @@ private:
             case Lyrics::Kind::Error:
                 show_message(view::ICON_WARNING, "Couldn't load lyrics",
                              ctx_.lyrics && ctx_.lyrics->available() ? "Check the Wi-Fi, then press R to retry."
-                                                                     : "Lyrics need curl: sudo apt install curl");
+                                                                     : "Lyrics need curl, which came with ZeroSpot.\nReinstall ZeroSpot.");
                 break;
         }
         refresh_hints();

@@ -7,12 +7,13 @@
 
 #if !USE_DESKTOP
 #include <cerrno>
-#include <dirent.h>
+#include <cstdlib>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <string>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <vector>
 #endif
 
 #ifndef APP_KEY_INPUT_DEVICE
@@ -29,6 +30,7 @@ bool nav_shortcut_mode = false;
 uint32_t pressed_key = 0;
 uint32_t press_started_at = 0;
 bool long_press_sent = false;
+bool close_hold_sent = false;
 bool pressed_key_consumed = false;
 lv_timer_t* long_press_timer = nullptr;
 KeyReleaseListener key_release_listener = nullptr;
@@ -37,10 +39,12 @@ GlobalKeyListener global_key_listener = nullptr;
 void* global_key_listener_user_data = nullptr;
 
 constexpr uint32_t kLongPressMs = 700;
+constexpr uint32_t kCloseHoldMs = 3000; // Esc held this long closes the app (as Gh0st OS does)
 
 #if !USE_DESKTOP
 struct EvdevKeypad {
     int fd{-1};
+    std::string path;
     lv_indev_state_t state{LV_INDEV_STATE_RELEASED};
     uint32_t key{0};
     bool router_event_pending{false};
@@ -104,7 +108,16 @@ bool emit_global_key(uint32_t key, bool long_pressed) {
 }
 
 void long_press_timer_cb(lv_timer_t*) {
-    if (!pressed_key || long_press_sent || lv_tick_elaps(press_started_at) < kLongPressMs) {
+    if (!pressed_key) {
+        return;
+    }
+    const uint32_t held = lv_tick_elaps(press_started_at);
+    if (pressed_key == LV_KEY_ESC && long_press_sent && !close_hold_sent && held >= kCloseHoldMs) {
+        close_hold_sent = true;
+        emit_global_key(kKeyCloseHold, false);
+        return;
+    }
+    if (long_press_sent || held < kLongPressMs) {
         return;
     }
 
@@ -130,6 +143,7 @@ void route_key_state(uint32_t key, bool pressed) {
         pressed_key = key;
         press_started_at = lv_tick_get();
         long_press_sent = false;
+        close_hold_sent = false;
         pressed_key_consumed = emit_global_key(key, false);
         ensure_long_press_timer();
         if (!pressed_key_consumed) {
@@ -190,7 +204,9 @@ bool fn_down = false;
 bool ctrl_down = false;
 bool alt_down = false;            // only if the keyboard reports Fn as a key
 bool text_entry_active = false;  // a text field (Search) has focus
+bool os_owns_system_keys = false; // Gh0st OS: volume, mute and screenshot keys are the OS's
 uint32_t pressed_as[KEY_MAX + 1] = {}; // key delivered for each held code
+std::vector<lv_indev_t*> keypads;
 
 bool is_fn_code(uint16_t code) {
     return code == KEY_FN;
@@ -228,6 +244,19 @@ uint32_t map_letter(char letter) {
 }
 
 uint32_t map_evdev_key(uint16_t code) {
+    if (os_owns_system_keys) {
+        switch (code) {
+            case KEY_VOLUMEUP:
+            case KEY_VOLUMEDOWN:
+            case KEY_MUTE:
+            case KEY_SYSRQ:
+            case KEY_BRIGHTNESSUP:
+            case KEY_BRIGHTNESSDOWN:
+                return 0;
+            default:
+                break;
+        }
+    }
     if (code == KEY_H && ctrl_down) return kKeyToggleHints; // Ctrl + H
     // The arrow legends: Z ◀, F ▲, X ▼, C ▶ are arrows without Fn. In a text
     // field (Search) they type their letters, and Fn + Z/F/X/C are the arrows.
@@ -352,8 +381,9 @@ bool has_nav_keys(int fd) {
 void evdev_read_cb(lv_indev_t* indev, lv_indev_data_t* data) {
     auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
     data->continue_reading = false;
-    if (!keypad) {
+    if (!keypad || keypad->fd < 0) {
         data->state = LV_INDEV_STATE_RELEASED;
+        if (keypad) data->key = keypad->key;
         return;
     }
 
@@ -431,12 +461,19 @@ void evdev_delete_cb(lv_event_t* event) {
     if (keypad->fd >= 0) {
         close(keypad->fd);
     }
+    for (auto it = keypads.begin(); it != keypads.end(); ++it) {
+        if (*it == indev) {
+            keypads.erase(it);
+            break;
+        }
+    }
     delete keypad;
 }
 
-lv_indev_t* create_keypad_from_fd(int fd) {
+lv_indev_t* create_keypad_from_fd(int fd, const char* path) {
     auto* keypad = new EvdevKeypad;
     keypad->fd = fd;
+    keypad->path = path;
 
     auto* indev = lv_indev_create();
     if (!indev) {
@@ -449,7 +486,10 @@ lv_indev_t* create_keypad_from_fd(int fd) {
     lv_indev_set_read_cb(indev, evdev_read_cb);
     lv_indev_set_driver_data(indev, keypad);
     lv_indev_add_event_cb(indev, evdev_delete_cb, LV_EVENT_DELETE, nullptr);
+    // Read only when the main loop's poll() says a key arrived (no timer).
+    lv_indev_set_mode(indev, LV_INDEV_MODE_EVENT);
     attach_key_router(indev);
+    keypads.push_back(indev);
     return indev;
 }
 
@@ -469,40 +509,29 @@ lv_indev_t* try_create_keypad(const char* path) {
         return nullptr;
     }
 
-    LV_LOG_INFO("using evdev key input %s", path);
-    return create_keypad_from_fd(fd);
+    std::fprintf(stderr, "zerospot: keyboard %s\n", path);
+    return create_keypad_from_fd(fd, path);
 }
 
+// The keyboard the launcher names ($LV_LINUX_KEYBOARD_DEVICE), else the
+// CardputerZero's own keyboard by its stable names. Never grabbed: the OS
+// keeps reading it too (Gh0st OS closes apps on a held Esc).
 void discover_keypads(lv_display_t* display) {
-    const char* configured_device = APP_KEY_INPUT_DEVICE;
-    if (configured_device[0] != '\0') {
-        auto* indev = try_create_keypad(configured_device);
-        if (indev) {
+    std::vector<std::string> candidates;
+    for (const char* name : {"LV_LINUX_KEYBOARD_DEVICE", "APPLAUNCH_LINUX_KEYBOARD_DEVICE"}) {
+        const char* value = std::getenv(name);
+        if (value && value[0] == '/') candidates.emplace_back(value);
+    }
+    if (APP_KEY_INPUT_DEVICE[0] != '\0') candidates.emplace_back(APP_KEY_INPUT_DEVICE);
+    candidates.emplace_back("/dev/input/cardputer-zero-internal");
+    candidates.emplace_back("/dev/input/by-path/platform-3f804000.i2c-event");
+    for (const auto& path : candidates) {
+        if (auto* indev = try_create_keypad(path.c_str())) {
             lv_indev_set_display(indev, display);
-        }
-        return;
-    }
-
-    auto* dir = opendir("/dev/input");
-    if (!dir) {
-        LV_LOG_WARN("failed to open /dev/input: %s", strerror(errno));
-        return;
-    }
-
-    while (auto* entry = readdir(dir)) {
-        if (std::strncmp(entry->d_name, "event", 5) != 0) {
-            continue;
-        }
-
-        std::string path = "/dev/input/";
-        path += entry->d_name;
-        auto* indev = try_create_keypad(path.c_str());
-        if (indev) {
-            lv_indev_set_display(indev, display);
+            return;
         }
     }
-
-    closedir(dir);
+    std::fprintf(stderr, "zerospot: no keyboard found (set LV_LINUX_KEYBOARD_DEVICE)\n");
 }
 #endif
 
@@ -526,6 +555,67 @@ void attach_key_router(lv_indev_t* indev) {
 
 void set_nav_shortcut_mode(bool enabled) {
     nav_shortcut_mode = enabled;
+}
+
+void set_os_owns_system_keys(bool owned) {
+#if !USE_DESKTOP
+    os_owns_system_keys = owned;
+#else
+    (void)owned;
+#endif
+}
+
+size_t key_input_fds(int* fds, size_t max) {
+    size_t n = 0;
+#if !USE_DESKTOP
+    for (lv_indev_t* indev : keypads) {
+        auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
+        if (keypad && keypad->fd >= 0 && n < max) fds[n++] = keypad->fd;
+    }
+#else
+    (void)fds;
+    (void)max;
+#endif
+    return n;
+}
+
+void read_key_input() {
+#if !USE_DESKTOP
+    for (lv_indev_t* indev : std::vector<lv_indev_t*>(keypads)) lv_indev_read(indev);
+#endif
+}
+
+void suspend_key_input() {
+#if !USE_DESKTOP
+    for (lv_indev_t* indev : keypads) {
+        auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
+        if (!keypad) continue;
+        if (keypad->fd >= 0) close(keypad->fd);
+        keypad->fd = -1;
+        keypad->state = LV_INDEV_STATE_RELEASED;
+        keypad->router_event_pending = false;
+    }
+    // Keys held when we went behind come back released.
+    shift_down = fn_down = ctrl_down = alt_down = false;
+    std::memset(pressed_as, 0, sizeof pressed_as);
+    pressed_key = 0;
+    last_key_pressed = false;
+    pressed_key_consumed = false;
+    if (long_press_timer) lv_timer_pause(long_press_timer);
+#endif
+}
+
+void resume_key_input() {
+#if !USE_DESKTOP
+    for (lv_indev_t* indev : keypads) {
+        auto* keypad = static_cast<EvdevKeypad*>(lv_indev_get_driver_data(indev));
+        if (!keypad || keypad->fd >= 0 || keypad->path.empty()) continue;
+        keypad->fd = open(keypad->path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (keypad->fd < 0) {
+            std::fprintf(stderr, "zerospot: can't reopen keyboard %s: %s\n", keypad->path.c_str(), strerror(errno));
+        }
+    }
+#endif
 }
 
 void set_text_entry_active(bool active) {

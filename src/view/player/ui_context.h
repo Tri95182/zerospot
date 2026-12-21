@@ -8,6 +8,8 @@
 
 #include "lvgl.h"
 
+#include "helper_control.h"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -73,8 +75,13 @@ struct UiContext {
     Fonts fonts;
     Shell* shell{nullptr};
     bool album_art{true};
-    int setup_port{8088};
-    spotify::LyricsService* lyrics{nullptr}; // null when lyrics are off // zerospot-setup.service (phone setup page)
+    int setup_port{8088}; // the phone setup page (zerospot-setup)
+    spotify::LyricsService* lyrics{nullptr}; // null when lyrics are off
+    HelperControl* helpers{nullptr};         // null in tests: nothing to start
+    // Gh0st OS: the OS owns the volume, mute and screenshot keys and closes
+    // apps on a held Esc. Called for a short Esc on the first page.
+    bool gh0st{false};
+    std::function<void()> close_hint{};
 };
 
 // Weak "is the screen still alive" token for async callbacks: screens hold

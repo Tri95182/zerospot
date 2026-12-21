@@ -42,7 +42,7 @@ public:
     lv_obj_t* root() const { return root_; }
 
     void switch_tab(Tab tab);
-    // 1 / 2 / Tab: open Up Next / Library / Search, or close it again.
+    // 1 / 2 / S (or Tab): open Up Next / Library / Search, or close it again.
     void toggle_section(Tab target);
     Tab current_tab() const { return tab_; }
     void push(std::unique_ptr<Screen> screen);
@@ -65,7 +65,6 @@ public:
     // found by searching artists for the name.
     void open_artist(const spotify::ArtistRef& artist);
     void find_album_or_artist(bool album, const spotify::Track& track);
-    void change_brightness(int direction); // U / I // 0 / + : add the song playing now to a playlist
     // Full-screen album cover (O on Now Playing; O or Esc close it).
     void show_cover(const std::string& image_src, uint32_t placeholder_color);
     void update_cover(const std::string& image_src, uint32_t placeholder_color, bool force = false);
@@ -117,8 +116,6 @@ private:
     lv_obj_t* cover_image_{nullptr};
     lv_obj_t* cover_icon_{nullptr};
     std::string cover_src_;
-    int last_brightness_{0};
-    bool screen_turned_off_{false};
     // Where 1 / 2 / Tab go back to when they close their section.
     std::array<Tab, kTabCount> return_to_{Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying, Tab::NowPlaying};
     std::unique_ptr<view::widgets::TitleBar> title_bar_;
@@ -135,13 +132,10 @@ private:
     bool setup_account_{false};
     Screen* setup_menu_{nullptr}; // K's Settings menu, while open
     bool was_ready_{false};
-    bool exit_armed_{false};
-    uint64_t exit_armed_at_ms_{0};
     bool quitting_{false};
-    // Esc at the top level: twice quickly exits (music keeps playing),
-    // holding it stops the music and exits.
+    // Esc at the top level says to hold Esc; held 3 s it closes ZeroSpot.
     bool esc_at_top();
-    void stop_and_quit();
+    void close_app();
     int volume_before_mute_{-1};
     uint64_t seen_soloist_errors_{0};
     std::string last_title_;

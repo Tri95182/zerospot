@@ -20,7 +20,6 @@
 namespace view::widgets {
 namespace {
 
-constexpr uint32_t kDeviceRefreshTicks = 5;
 
 const char* wifi_icon(int32_t strength_percent, bool connected) {
     if (!connected || strength_percent < 0) {
@@ -137,7 +136,15 @@ void TitleBar::build() {
 
     refresh_time();
     refresh_device_status();
-    refresh_timer_ = lv_timer_create(refresh_timer_cb, 1000, this);
+    // Once a minute, on the minute (the clock shows hours and minutes).
+    refresh_timer_ = lv_timer_create(refresh_timer_cb, ms_to_next_minute(), this);
+}
+
+uint32_t TitleBar::ms_to_next_minute() {
+    timespec now{};
+    clock_gettime(CLOCK_REALTIME, &now);
+    const long ms_into_minute = (now.tv_sec % 60) * 1000 + now.tv_nsec / 1000000;
+    return static_cast<uint32_t>(60000 - ms_into_minute + 50);
 }
 
 void TitleBar::refresh_time() {
@@ -179,10 +186,8 @@ void TitleBar::refresh_timer_cb(lv_timer_t* timer) {
         return;
     }
     title_bar->refresh_time();
-    if (++title_bar->refresh_tick_ >= kDeviceRefreshTicks) {
-        title_bar->refresh_tick_ = 0;
-        title_bar->refresh_device_status();
-    }
+    title_bar->refresh_device_status(); // Wi-Fi and battery, also once a minute
+    lv_timer_set_period(timer, ms_to_next_minute());
 }
 
 } // namespace view::widgets

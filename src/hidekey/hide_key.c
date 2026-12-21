@@ -1,10 +1,10 @@
 /*
- * libzerospot-hide-key.so: preloaded into Spotify Soloist when it plays
- * through PipeWire (the system libpulse, without the ALSA shim).
+ * libzerospot-hide-key.so: preloaded into Spotify Soloist by
+ * zerospot-soloist-launch.
  *
  * Soloist only takes its API key as a command-line argument, which every
- * local program can read in /proc/PID/cmdline. The ALSA shim overwrote it
- * two seconds after start; this does the same when the shim isn't used.
+ * local program can read in /proc/PID/cmdline. This overwrites it two
+ * seconds after start.
  * It must not run in the constructor itself: Soloist reads its arguments
  * in main(), after constructors. The real key is never logged.
  */

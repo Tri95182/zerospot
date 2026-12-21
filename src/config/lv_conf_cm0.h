@@ -22,9 +22,10 @@
    OS
  *====================*/
 
-#define LV_USE_OS                          LV_OS_PTHREAD
-
-#define LV_DRAW_THREAD_STACK_SIZE          (64U * 1024U)
+/* No drawing thread: LVGL draws in lv_timer_handler(), which the main loop
+ * calls only when a timer is due (it sleeps in poll() otherwise). One thread
+ * and its stack fewer, and nothing in LVGL ever waits on a lock. */
+#define LV_USE_OS                          LV_OS_NONE
 
 /*====================
    DATA BINDING
@@ -47,6 +48,10 @@
 #define LV_USE_ASSERT_NULL                 1
 #define LV_USE_ASSERT_MALLOC               1
 #define LV_USE_ASSERT_OBJ                  1
+/* A failed check ends the app (the launcher shows home again) instead of
+ * LVGL's default endless loop, which would freeze the screen. */
+#define LV_ASSERT_HANDLER_INCLUDE          <stdlib.h>
+#define LV_ASSERT_HANDLER                  abort();
 
 /*====================
    DRM/KMS

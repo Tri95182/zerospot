@@ -140,6 +140,19 @@ void shot(const std::string& name) {
     std::printf("  frame %s\n", file);
 }
 
+class FakeHelpers final : public player::HelperControl {
+public:
+    player::HelperStatus status;
+    player::HelperStatus helper_status() const override { return status; }
+    void restart_soloist() override {
+        status.has_key = true;
+        std::printf("helpers: restart Soloist\n");
+    }
+    void sign_out_engine() override { std::printf("helpers: sign the engine out\n"); }
+    void open_setup_page() override { std::printf("helpers: start the phone setup page\n"); }
+    void close_setup_page() override { std::printf("helpers: stop the phone setup page\n"); }
+};
+
 void mock_post(int port, const char* path, const char* body) {
     spotify::HttpClient http("127.0.0.1", static_cast<uint16_t>(port));
     http.post(path, body);
@@ -200,11 +213,13 @@ int main(int argc, char** argv) {
     context.album_art = std::getenv("ZEROSPOT_HEADLESS_ART") != nullptr;
     if (context.album_art) art.start();
     context.setup_port = setup_port;
-    // Fake backlight for U / I.
-    std::filesystem::create_directories(out_dir + "/backlight");
-    if (std::FILE* f = std::fopen((out_dir + "/backlight/max_brightness").c_str(), "w")) { std::fputs("100", f); std::fclose(f); }
-    if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "w")) { std::fputs("50", f); std::fclose(f); }
-    ::setenv("ZEROSPOT_BACKLIGHT_DIR", (out_dir + "/backlight").c_str(), 1);
+    // The app's helpers (engine, Soloist, setup page) are started by the
+    // test scripts here; this records what the screens ask of them.
+    FakeHelpers fake_helpers;
+    fake_helpers.status.has_key = scenario != "setup";
+    context.helpers = &fake_helpers;
+    context.gh0st = std::getenv("ZEROSPOT_HEADLESS_GH0ST") != nullptr;
+    context.close_hint = [] { std::printf("gh0st link: close-hint\n"); };
     // Key-bar preference goes to the output dir, not the real ~/.config.
     ::setenv("XDG_CONFIG_HOME", (out_dir + "/config").c_str(), 1);
     // Lyrics from the mock LRCLIB in mock_engine.py (made-up lyrics).
@@ -413,6 +428,11 @@ int main(int argc, char** argv) {
         shot("fn_h_closed");
         press(LV_KEY_NEXT); // Tab closes Search (1 would type in the box)
         std::printf("Tab again closes Search: %s\n", shell.title_text().c_str());
+        press('s'); // S opens Search too (Gh0st OS keeps Tab)
+        run_for(300);
+        std::printf("S opens: %s\n", shell.title_text().c_str());
+        press(LV_KEY_NEXT);
+        run_for(300);
         press('1');
         run_for(1200);
         shot("soloist_queue");
@@ -521,24 +541,6 @@ int main(int argc, char** argv) {
         run_for(300);
         press(platform::kKeyToggleHints);
         run_for(300);
-        // U / I: brightness down to off and back up (fake backlight dir).
-        for (int i = 0; i < 12; ++i) press('u');
-        run_for(200);
-        int bl_value = -1;
-        if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "r")) {
-            if (std::fscanf(f, "%d", &bl_value) != 1) bl_value = -1;
-            std::fclose(f);
-        }
-        std::printf("brightness after 12x U: %d\n", bl_value);
-        press('i');
-        press('i');
-        run_for(200);
-        if (std::FILE* f = std::fopen((out_dir + "/backlight/brightness").c_str(), "r")) {
-            if (std::fscanf(f, "%d", &bl_value) != 1) bl_value = -1;
-            std::fclose(f);
-        }
-        std::printf("brightness after 2x I: %d\n", bl_value);
-        shot("brightness_toast");
         // Pair menu from Library: K, K to the account page, sign out (Enter twice).
         shell.switch_tab(player::Tab::Library);
         press('k');
@@ -572,13 +574,23 @@ int main(int argc, char** argv) {
         run_for(1500);
         shell.switch_tab(player::Tab::NowPlaying);
         run_for(500);
-        const bool playing_before = !engine.status().paused;
+        // Esc twice no longer closes; holding Esc 3 s does.
         press(LV_KEY_ESC);
         run_for(150);
         press(LV_KEY_ESC);
         run_for(300);
-        std::printf("esc twice: quit=%s playing_before=%s still_playing=%s\n", quit ? "yes" : "no",
-                    playing_before ? "yes" : "no", engine.status().paused ? "no" : "yes");
+        shot("esc_hold_hint");
+        std::printf("esc twice: quit=%s\n", quit ? "yes" : "no");
+        pending_keys.emplace_back(LV_KEY_ESC, true);
+        lv_indev_read(keypad);
+        run_for(1000);
+        shot("esc_keep_holding");
+        std::printf("esc held 1 s: quit=%s\n", quit ? "yes" : "no");
+        run_for(2300);
+        pending_keys.emplace_back(LV_KEY_ESC, false);
+        lv_indev_read(keypad);
+        run_for(400);
+        std::printf("esc held 3.3 s: quit=%s\n", quit ? "yes" : "no");
     } else if (scenario == "cover_scale") {
         // A 300x300 cover must be scaled down to fit, not cropped to a corner.
         mock_post(port, "/mock/approve", "{}");
@@ -761,7 +773,7 @@ int main(int argc, char** argv) {
         shot("clear_up_next");
         std::printf("clear: Del, hold Del 10 s -> up next %d, playing %s\n", engine.queue_state().upcoming_total,
                     engine.status().has_track ? "yes" : "no");
-        // Esc: hold pauses and closes but keeps Up Next.
+        // Esc held 3 s closes ZeroSpot.
         press('1');
         run_for(300);
         press('p'); // nothing selected-specific: queue something back first
@@ -769,14 +781,11 @@ int main(int argc, char** argv) {
         run_for(500);
         pending_keys.emplace_back(LV_KEY_ESC, true);
         lv_indev_read(keypad);
-        run_for(950);
+        run_for(3300);
         pending_keys.emplace_back(LV_KEY_ESC, false);
         lv_indev_read(keypad);
         run_for(300);
-        shot("esc_hold_keeps_up_next");
-        run_for(800);
-        std::printf("hold Esc: paused=%s quit=%s mode=%s\n", engine.status().paused ? "yes" : "no",
-                    quit ? "yes" : "no", engine.queue_state().mode.c_str());
+        std::printf("hold Esc: quit=%s\n", quit ? "yes" : "no");
     } else if (scenario == "q_playlist") {
         // A playlist played with P from Your Library, on a Soloist that
         // leaves the context out of its events: Q still opens it.
@@ -1300,17 +1309,15 @@ int main(int argc, char** argv) {
         press(LV_KEY_ESC);
         run_for(200);
         shot("esc_once_popup");
-        run_for(1700); // the 1.5 s double-press window passes
+        run_for(1700);
         std::printf("single Esc kept running: %s\n", quit ? "no" : "yes");
         pending_keys.emplace_back(LV_KEY_ESC, true);
         lv_indev_read(keypad);
-        run_for(950); // reaches the long press
+        run_for(3300); // Esc held 3 s
         pending_keys.emplace_back(LV_KEY_ESC, false);
         lv_indev_read(keypad);
-        run_for(200);
-        shot("hold_esc_stops_music");
-        run_for(800);
-        std::printf("hold Esc: paused=%s quit=%s\n", engine.status().paused ? "yes" : "no", quit ? "yes" : "no");
+        run_for(400);
+        std::printf("hold Esc: quit=%s\n", quit ? "yes" : "no");
     }
 
     std::printf("frames flushed: %d in %.1fs\n", frames_flushed,

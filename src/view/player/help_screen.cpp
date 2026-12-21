@@ -22,7 +22,8 @@ struct Tip {
 // Keys that work on every screen (not while typing in Search, unless said).
 constexpr Tip kEverywhere[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
-    {"Tab / 1 / 2", "Search / Up Next / Your Library. The same key again closes it."},
+    {"S / 1 / 2", "Search / Up Next / Your Library. The same key again closes it. "
+                  "Tab opens Search too, except on Gh0st OS."},
     {"3 \xE2\x80\x93 9", "The playback row: 3 Add To, 4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, "
                      "9 like. The digits on Now Playing show which is which."},
     {"Space", "Play / pause. On a song, album or playlist in a list: play it next."},
@@ -32,18 +33,18 @@ constexpr Tip kEverywhere[] = {
     {"- / = +", "Volume down / up."},
     {"K", "Settings: Soloist API key, Spotify account, key bar."},
     {"H", "This help (Fn + H while typing)."},
-    {"Esc", "Back. On Now Playing: Esc twice closes ZeroSpot and the music keeps playing; hold Esc to "
-            "pause the music and close. Up Next is always kept."},
-    {"U / I", "Screen brightness down / up. The lowest step turns the screen off; I turns it back on."},
+    {"Esc", "Back. Hold Esc for 3 seconds to close ZeroSpot: the music stops and Up Next is cleared. "
+            "Switching to another app (Fn + Tab on Gh0st OS) keeps the music playing."},
     {"Ctrl + H", "Hide / show the key bar at the bottom."},
     {"Fn + Q W E", "Media keys: play/pause, previous, next."},
-    {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing."},
-    {"Fn + J", "PrtSc: save a screenshot."},
+    {"Fn + A S D", "Mute, volume down, volume up. Media keys also work while typing. "
+                   "On Gh0st OS these set the system volume."},
+    {"Fn + J", "PrtSc: save a screenshot (on Gh0st OS the system takes it)."},
 };
 
 constexpr Tip kTips[] = {
-    {"Up Next", "Keeps playing when ZeroSpot is closed (Esc twice). In Up Next, press Del once, then "
-                "hold Del for 10 seconds to clear it; the song playing now finishes."},
+    {"Up Next", "In Up Next, press Del once, then hold Del for 10 seconds to clear it; the song "
+                "playing now finishes."},
     {"R", "Refresh or retry. It never deletes anything."},
     {"Lyrics", "From LRCLIB, a free lyrics database: newer or rare songs may have none."},
 };

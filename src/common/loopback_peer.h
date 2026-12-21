@@ -7,7 +7,7 @@
  * connection? The kernel lists every TCP socket with its owner's uid in
  * /proc/net/tcp (and tcp6 for dual-stack clients). The client's socket is the
  * one whose local port is the peer's port and whose remote port is ours.
- * Used by zerospot-setup (its /local routes) and zerospot-pulse-relay.
+ * Used by zerospot-setup: its /local routes answer only its own user.
  */
 #pragma once
 
@@ -55,10 +55,5 @@ inline bool peer_uid(unsigned peer_port, unsigned server_port, uid_t& uid,
     return false;
 }
 
-// Regular login accounts (Debian: 1000-59999) and root. Not system or
-// service accounts (other packages' daemons, nobody, systemd DynamicUser).
-inline bool is_login_user(uid_t uid) {
-    return uid == 0 || (uid >= 1000 && uid < 60000);
-}
 
 } // namespace loopback_peer

@@ -17,6 +17,8 @@ constexpr uint32_t kKeyMediaNext = kSpecialKeyBase | 21U;
 constexpr uint32_t kKeyMediaMute = kSpecialKeyBase | 22U;
 // Ctrl + H: show or hide the key legend bar.
 constexpr uint32_t kKeyToggleHints = kSpecialKeyBase | 23U;
+// Esc held 3 s: close the app (sent once per hold).
+constexpr uint32_t kKeyCloseHold = kSpecialKeyBase | 24U;
 
 using KeyReleaseListener = void (*)(uint32_t key, const char* key_name, void* user_data);
 using GlobalKeyListener = bool (*)(uint32_t key,
@@ -25,6 +27,15 @@ using GlobalKeyListener = bool (*)(uint32_t key,
                                    void* user_data);
 
 void init_key_input(lv_display_t* display);
+// The keyboard's file descriptors, for the main loop's poll(); then
+// read_key_input() when one is readable (the keypads are in event mode).
+size_t key_input_fds(int* fds, size_t max);
+void read_key_input();
+// Gh0st OS pause / resume: close the keyboard while behind, open it again.
+void suspend_key_input();
+void resume_key_input();
+// Gh0st OS acts on the volume, mute, brightness and screenshot keys itself.
+void set_os_owns_system_keys(bool owned);
 void attach_key_router(lv_indev_t* indev);
 void set_nav_shortcut_mode(bool enabled);
 // CardputerZero arrow keys: Z/F/X/C (the ◀ ▲ ▼ ▶ legends) are arrows on their

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 ZeroSpot contributors
 # SPDX-License-Identifier: MIT
-"""Tests zerospot-setup end to end: python3 tests/setup_server_test.py ./zerospot-setup"""
+"""Tests zerospot-setup end to end: python3 tests/setup_server_test.py ./zerospot-setup
+
+Run it as a normal user (ZeroSpot runs zerospot-setup as you). With
+passwordless sudo, it also checks that other accounts, root included, can't
+use the /local routes, and that zerospot-setup refuses to run as root."""
 
 import hashlib
 import hmac
@@ -80,11 +84,28 @@ def seal(code, text, nonce=None):
     return {"nonce": nonce.hex(), "ct": bytes(ct).hex(), "tag": tag.hex()}
 
 
-with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as run_dir:
-    restart_marker = os.path.join(run_dir, "soloist-restart")
-    signout_marker = os.path.join(run_dir, "sign-out")
-    proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--runtime-dir", run_dir,
-                             "--window", "3"],
+def sudo_prefix():
+    if os.geteuid() == 0:
+        return []
+    if shutil.which("sudo") and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
+        return ["sudo", "-n"]
+    return None
+
+
+if os.geteuid() == 0:
+    print("run this as a normal user: zerospot-setup refuses root")
+    sys.exit(2)
+
+check("needs --state-dir", subprocess.run([BINARY, "--port", str(PORT + 1)], capture_output=True).returncode == 2)
+SUDO = sudo_prefix()
+if SUDO is not None:
+    with tempfile.TemporaryDirectory() as d:
+        out = subprocess.run(SUDO + [os.path.abspath(BINARY), "--port", str(PORT + 1), "--state-dir", d],
+                             capture_output=True, text=True, timeout=10)
+        check("refuses to run as root", out.returncode == 1 and "root" in out.stderr)
+
+with tempfile.TemporaryDirectory() as state:
+    proc = subprocess.Popen([BINARY, "--port", str(PORT), "--state-dir", state, "--window", "3"],
                             stderr=subprocess.PIPE, text=True)
     code = "0000000000"
     try:
@@ -148,12 +169,9 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
         status, body = call("POST", "/api/key", seal(code, 'abc"def$ghijklmnopqrstu'))
         check("key with quotes rejected", status == 400)
 
-        check("no Soloist restart before a key is saved", not os.path.exists(restart_marker))
+        check("no key file before a key is saved", not os.path.exists(key_file))
         status, body = call("POST", "/api/key", seal(code, "  " + KEY + "\n"))
         check("good key saved", status == 200 and body.get("ok") is True)
-        check("saving the key asks systemd to restart Soloist (marker)", os.path.exists(restart_marker))
-        with open(restart_marker) as f:
-            check("marker holds no key", KEY not in f.read())
         with open(key_file) as f:
             content = f.read()
         check("key file content", f"API_KEY={KEY}\n" in content)
@@ -182,15 +200,10 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
         status, info = call("GET", "/local/info")
         check("window times out", info["open"] is False)
 
-        os.unlink(restart_marker)
-        status, body = call("POST", "/local/restart-soloist")
-        check("R on the key screen: restart marker", status == 200 and os.path.exists(restart_marker))
-        status, body = call("GET", "/local/sign-out")
-        check("sign-out needs POST", status == 404 and not os.path.exists(signout_marker))
-        status, body = call("POST", "/local/sign-out")
-        check("sign out: marker for zerospot-engine-signout.path", status == 200 and os.path.exists(signout_marker))
-        status, body = call("POST", "/local/relogin")
-        check("old sudo-era endpoint name unknown", status == 404)
+        # The app restarts Soloist and signs out itself now (no systemd).
+        for old in ("restart-soloist", "sign-out", "relogin"):
+            status, body = call("POST", "/local/" + old)
+            check("old route /local/%s is gone" % old, status == 404)
 
         status, body = call("POST", "/api/key", {"ct": "x" * 5000})
         check("oversized body rejected", status == 413)
@@ -248,26 +261,21 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
             check("other devices get the page while setup is open", status == 200)
             status, body = call("POST", "/local/open", host=ip)
             check("local endpoints refuse non-loopback peers", status == 403)
-            os.unlink(signout_marker)
-            status, body = call("POST", "/local/sign-out", host=ip)
-            check("other devices can't sign the Cardputer out", status == 403 and not os.path.exists(signout_marker))
-            status, body = call("POST", "/local/restart-soloist", host=ip)
-            check("other devices can't restart Soloist", status == 403)
+            status, body = call("GET", "/local/info", host=ip)
+            check("other devices can't read the setup code", status == 403 and "code" not in body)
             call("POST", "/local/close")
         else:
             print("skip non-loopback checks (no LAN address)")
 
         # Web pages (a browser on the Cardputer) can't drive the local routes.
-        if os.path.exists(signout_marker):
-            os.unlink(signout_marker)
-        status, body = call("POST", "/local/sign-out", headers={"Origin": "http://evil.example"})
-        check("web pages can't sign the Cardputer out", status == 403 and not os.path.exists(signout_marker))
+        status, body = call("POST", "/local/open", headers={"Origin": "http://evil.example"})
+        check("web pages can't open a setup window", status == 403 and "code" not in body)
         status, body = call("GET", "/local/info", headers={"Origin": "null"})
         check("web pages can't read the setup code", status == 403 and "code" not in body)
 
-        # Only login users' programs: not other services' accounts.
-        import shutil
-        if os.geteuid() == 0 and shutil.which("setpriv"):
+        # Only programs of the user zerospot-setup runs as (ZeroSpot itself):
+        # not other accounts, root included.
+        if SUDO is not None and shutil.which("setpriv"):
             probe = ("import urllib.request,sys\n"
                      "r=urllib.request.Request('http://127.0.0.1:%d/local/'+sys.argv[1],method=sys.argv[2],"
                      "data=b'' if sys.argv[2]=='POST' else None)\n"
@@ -275,18 +283,19 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as ru
                      "except urllib.error.HTTPError as e:\n print(e.code)\n" % PORT)
 
             def as_uid(uid, route, method):
-                out = subprocess.run(["setpriv", "--reuid=%d" % uid, "--regid=%d" % uid, "--clear-groups",
-                                      sys.executable, "-I", "-c", probe, route, method],
+                out = subprocess.run(SUDO + ["setpriv", "--reuid=%d" % uid, "--regid=%d" % uid, "--clear-groups",
+                                             sys.executable, "-I", "-c", probe, route, method],
                                      capture_output=True, text=True, timeout=10)
                 return out.stdout.strip()
 
-            check("service accounts (nobody) can't read the setup code", as_uid(65534, "info", "GET") == "403")
-            check("service accounts (DynamicUser range) can't sign out", as_uid(61200, "sign-out", "POST") == "403"
-                  and not os.path.exists(signout_marker))
-            check("system accounts (uid 100) can't restart Soloist", as_uid(100, "restart-soloist", "POST") == "403")
-            check("a login user's program (uid 1000) can", as_uid(1000, "info", "GET") == "200")
+            me = os.geteuid()
+            other = 1000 if me != 1000 else 1001
+            check("another login user can't read the setup code", as_uid(other, "info", "GET") == "403")
+            check("root's programs can't open a window", as_uid(0, "open", "POST") == "403")
+            check("service accounts (nobody) can't either", as_uid(65534, "info", "GET") == "403")
+            check("this user's programs can", as_uid(me, "info", "GET") == "200")
         else:
-            print("skip uid checks (needs root and setpriv)")
+            print("skip other-account checks (needs passwordless sudo and setpriv)")
     finally:
         proc.terminate()
         _, log = proc.communicate(timeout=5)

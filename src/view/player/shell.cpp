@@ -9,7 +9,6 @@
 #include "art_cache.h"
 #include "base_viewmodel.h"
 #include "engine_client.h"
-#include "backlight.h"
 #include "lyrics.h"
 #include "ui_const.h"
 #include <cstdlib>
@@ -39,8 +38,6 @@ Shell::~Shell() {
         lv_timer_delete(timer_);
         timer_ = nullptr;
     }
-    // Never leave the launcher with a dark screen.
-    if (screen_turned_off_) platform::backlight::write(last_brightness_ > 0 ? last_brightness_ : 50);
     if (cover_ && lv_obj_is_valid(cover_)) lv_obj_delete(cover_); // on the top layer
     cover_ = nullptr;
     // Screens own LVGL objects under root_: destroy them before the root.
@@ -194,36 +191,6 @@ void Shell::pop() {
     if (stack_.back().get() == setup_menu_) setup_menu_ = nullptr;
     stack_.pop_back();
     show_visible();
-}
-
-void Shell::change_brightness(int direction) {
-    int value = 0, max = 0;
-    if (!platform::backlight::read(value, max)) {
-        toast("Can't change the screen brightness here", true);
-        return;
-    }
-    // 10 steps; the lowest step is off.
-    const int step = std::max(1, max / 10);
-    int next = direction > 0 ? value + step : value - step;
-    if (direction > 0 && value == 0) next = step;
-    next = std::clamp(next, 0, max);
-    if (next < step) next = 0;
-    if (next == value) {
-        toast(next == 0 ? "Screen is off" : "Brightness 100%", false, 900);
-        return;
-    }
-    if (!platform::backlight::write(next)) {
-        toast("Can't change the screen brightness (no permission)", true);
-        return;
-    }
-    if (next > 0) last_brightness_ = next;
-    if (next == 0) {
-        screen_turned_off_ = true;
-        toast("Screen off. Press I to turn it on", false, 1200);
-    } else {
-        screen_turned_off_ = false;
-        toast("Brightness " + std::to_string((next * 100 + max / 2) / max) + "%", false, 900);
-    }
 }
 
 void Shell::open_album_or_artist(bool album, Screen* screen) {
@@ -661,7 +628,8 @@ void Shell::timer_cb(lv_timer_t* timer) {
 
 bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     const bool typing = screen && screen->wants_text_input();
-    // Tab opens Search; Tab again closes it (also while typing).
+    // Tab (stock firmware; Gh0st OS keeps Tab) or S opens Search; the same
+    // key closes it again (Tab also while typing).
     if (key == LV_KEY_NEXT || key == LV_KEY_PREV || key == '\t') {
         toggle_section(Tab::Search);
         return true;
@@ -706,6 +674,10 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         return true;
     }
     const bool captured = screen && screen->captures_key(key);
+    if ((key == 's' || key == 'S') && !captured) {
+        toggle_section(Tab::Search);
+        return true;
+    }
     // H: Keys & tips, from any screen (Fn + H works while typing too).
     if ((key == 'h' || key == 'H') && !captured) {
         push(make_help_screen(ctx_, screen));
@@ -736,11 +708,6 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         if (&now_playing != screen) now_playing.on_status();
         if (!now_playing.handle_key(key)) toast("Nothing playing");
         if (Screen* visible = visible_screen()) visible->on_status();
-        return true;
-    }
-    // U / I: screen brightness down / up (down to off).
-    if (key == 'u' || key == 'U' || key == 'i' || key == 'I') {
-        change_brightness(key == 'i' || key == 'I' ? +1 : -1);
         return true;
     }
     // K: Settings (Soloist API key, Spotify account, key bar), from any screen.
@@ -782,15 +749,19 @@ bool Shell::handle_key(uint32_t key, bool long_pressed) {
 }
 
 bool Shell::route_key(uint32_t key, bool long_pressed) {
-    // Full-screen cover: O or Esc close it; playback and brightness keys still work.
+    // Esc held 3 s closes ZeroSpot. On Gh0st OS the OS does that itself.
+    if (key == platform::kKeyCloseHold) {
+        if (!ctx_.gh0st) close_app();
+        return true;
+    }
+    // Full-screen cover: O or Esc close it; playback keys still work.
     if (cover_open()) {
         if (key == 'o' || key == 'O' || key == LV_KEY_ESC) {
             if (!long_pressed) hide_cover();
             return true;
         }
         const bool playback = (key >= '4' && key <= '9') || key == ' ' || key == '-' || key == '=' ||
-                              key == '+' || key == 'u' || key == 'U' || key == 'i' || key == 'I' ||
-                              key == platform::kKeyMediaPrev || key == platform::kKeyMediaNext ||
+                              key == '+' || key == platform::kKeyMediaPrev || key == platform::kKeyMediaNext ||
                               key == platform::kKeyMediaMute;
         if (!playback || long_pressed) return true;
     }
@@ -812,7 +783,10 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
 
     if (long_pressed) {
         if (key == LV_KEY_ESC) {
-            stop_and_quit(); // hold Esc anywhere
+            // Gh0st OS shows its own "closing" strip while Esc is held.
+            if (!ctx_.gh0st && !quitting_) {
+                toast_->show("Keep holding Esc to close ZeroSpot\nThe music stops.", ToastTone::Warning, 2600);
+            }
         } else if (!overlay_active_) {
             if (Screen* screen = visible_screen()) screen->handle_long_press(key);
         }
@@ -847,34 +821,28 @@ bool Shell::route_key(uint32_t key, bool long_pressed) {
     return false;
 }
 
+// Esc on the first page: say how to close (hold Esc). Gh0st OS shows its
+// own hint for that.
 bool Shell::esc_at_top() {
-    const uint64_t now = spotify::monotonic_ms();
-    if (exit_armed_ && now - exit_armed_at_ms_ <= 1500) {
-        // Second Esc: close ZeroSpot, Spotify keeps playing.
-        exit_armed_ = false;
-        toast_->hide();
-        ctx_.view_model.request_quit();
+    if (ctx_.gh0st) {
+        if (ctx_.close_hint) ctx_.close_hint();
         return true;
     }
-    exit_armed_ = true;
-    exit_armed_at_ms_ = now;
-    toast_->show("Esc again: exit, music keeps playing\nHold Esc: pause the music and exit", ToastTone::Warning, 1500);
+    toast_->show("Hold Esc to close ZeroSpot", ToastTone::Default, 1500);
     return true;
 }
 
-void Shell::stop_and_quit() {
+// Closing ZeroSpot stops its helpers, and with them the music.
+void Shell::close_app() {
     if (quitting_) return;
     quitting_ = true;
-    exit_armed_ = false;
-    ctx_.engine.stop_all(); // pause; Up Next stays for next time
-    toast_->show("Music paused. Closing ZeroSpot\xE2\x80\xA6\nUp Next is kept.", ToastTone::Warning, 2000);
-    // Give the pause command and the message a moment before exiting.
+    toast_->show("Closing ZeroSpot\xE2\x80\xA6", ToastTone::Default, 2000);
     lv_timer_t* timer = lv_timer_create(
         [](lv_timer_t* t) {
             // repeat count 1: LVGL deletes the timer after this call
             static_cast<Shell*>(lv_timer_get_user_data(t))->ctx_.view_model.request_quit();
         },
-        700, this);
+        150, this);
     lv_timer_set_repeat_count(timer, 1);
 }
 
@@ -883,7 +851,6 @@ void Shell::handle_key_release(uint32_t key) {
     if (!overlay_active_) {
         if (Screen* screen = visible_screen()) screen->handle_key_release(key);
     }
-    // Esc stays armed after release: a second press within 1.5 s exits.
 }
 
 } // namespace player
