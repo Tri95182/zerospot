@@ -107,6 +107,11 @@ lv_obj_t* make_label(lv_obj_t* parent,
                      uint32_t color,
                      const char* text = "",
                      lv_label_long_mode_t mode = LV_LABEL_LONG_DOT);
+// Makes a fixed-width label exactly one line tall. LVGL only cuts with "…"
+// (LV_LABEL_LONG_DOT) when the text overflows the label's height; with the
+// default content height a long title wraps onto the line below instead.
+// Same height as one line of content, so short text doesn't move.
+void set_single_line(lv_obj_t* label);
 void set_hidden(lv_obj_t* obj, bool hidden);
 // Positions a label so its text baseline sits at `baseline_y` in the parent.
 // Font line heights differ a lot (Noto CJK ~1.45em vs Montserrat ~1.15em),

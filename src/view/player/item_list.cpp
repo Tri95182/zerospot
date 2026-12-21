@@ -81,9 +81,11 @@ void ItemList::build_rows() {
         lv_obj_add_flag(row.box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
         row.title = make_label(row.box, fonts_.body, colors::kText);
         lv_obj_set_width(row.title, w - 10 - 28 - 46);
+        set_single_line(row.title);
 
         row.subtitle = make_label(row.box, fonts_.small, colors::kTextDim);
         lv_obj_set_width(row.subtitle, w - 10 - 28 - 46);
+        set_single_line(row.subtitle);
         place_baseline(row.subtitle, 28, row_h_ - 4);
     }
     // Keep the scrollbar and message above the rows.

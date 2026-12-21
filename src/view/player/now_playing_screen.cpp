@@ -331,6 +331,7 @@ protected:
         context_label_ = make_label(context_, f.tiny, colors::kAccent, "", LV_LABEL_LONG_CLIP);
         context_name_ = make_label(context_, f.tiny, colors::kText, "", LV_LABEL_LONG_DOT);
         lv_obj_set_flex_grow(context_name_, 1);
+        set_single_line(context_name_);
 
         title_ = make_label(player_, f.title, colors::kText, "", LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_set_width(title_, kTextW);
@@ -338,10 +339,12 @@ protected:
 
         artist_ = make_label(player_, f.body_regular, colors::kTextDim, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(artist_, kTextW);
+        set_single_line(artist_);
         lv_obj_set_pos(artist_, kTextX, 50);
 
         album_ = make_label(player_, f.small, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(album_, kTextW);
+        set_single_line(album_);
         lv_obj_set_pos(album_, kTextX, 70);
 
         // Volume: a vertical green bar along the right edge, as tall as the

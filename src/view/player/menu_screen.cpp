@@ -104,9 +104,11 @@ protected:
             lv_obj_set_style_bg_opa(row.box, LV_OPA_COVER, 0);
             row.title = make_label(row.box, f.body, colors::kText, items_[i].title.c_str(), LV_LABEL_LONG_DOT);
             lv_obj_set_width(row.title, kWidth - 60);
+            set_single_line(row.title);
             lv_obj_set_pos(row.title, 10, 1);
             row.subtitle = make_label(row.box, f.small, colors::kTextDim, items_[i].subtitle.c_str(), LV_LABEL_LONG_DOT);
             lv_obj_set_width(row.subtitle, kWidth - 60);
+            set_single_line(row.subtitle);
             lv_obj_set_pos(row.subtitle, 10, 18);
             if (items_[i].shortcut) {
                 const char k[2] = {static_cast<char>(std::toupper(static_cast<int>(items_[i].shortcut))), '\0'};

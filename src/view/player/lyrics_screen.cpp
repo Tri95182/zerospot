@@ -179,6 +179,7 @@ protected:
         const Fonts& f = ctx_.fonts;
         header_ = make_label(root, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(header_, kTextW - 44);
+        set_single_line(header_);
         place_baseline(header_, kTextX, 11);
         lv_obj_t* source = make_label(root, f.tiny, colors::kTextFaint, "LRCLIB", LV_LABEL_LONG_CLIP);
         lv_obj_set_width(source, 40);
@@ -197,12 +198,14 @@ protected:
                 sync_rows_[i] = make_label(root, f.small, i < kCurrentRow ? colors::kTextFaint : colors::kTextDim, "",
                                            LV_LABEL_LONG_DOT);
                 lv_obj_set_width(sync_rows_[i], kTextW);
+                set_single_line(sync_rows_[i]);
                 place_baseline(sync_rows_[i], kTextX, baselines[static_cast<size_t>(i)]);
             }
         }
         for (int i = 0; i < kPlainRows; ++i) {
             plain_rows_[i] = make_label(root, f.small, colors::kText, "", LV_LABEL_LONG_DOT);
             lv_obj_set_width(plain_rows_[i], kTextW);
+            set_single_line(plain_rows_[i]);
             place_baseline(plain_rows_[i], kTextX, 32 + i * 19);
         }
 
@@ -210,6 +213,7 @@ protected:
         lv_obj_align(msg_icon_, LV_ALIGN_TOP_MID, 0, 26);
         msg_title_ = make_label(root, f.body, colors::kText, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(msg_title_, kTextW);
+        set_single_line(msg_title_);
         lv_obj_set_style_text_align(msg_title_, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(msg_title_, LV_ALIGN_TOP_MID, 0, 64);
         msg_detail_ = make_label(root, f.small, colors::kTextDim, "", LV_LABEL_LONG_WRAP);

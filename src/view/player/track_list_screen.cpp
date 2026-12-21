@@ -151,6 +151,7 @@ protected:
         lv_obj_align(icon, LV_ALIGN_LEFT_MID, 10, 0);
         name_label_ = make_label(header, f.body, colors::kText, name_.c_str());
         lv_obj_set_width(name_label_, kWidth - 110);
+        set_single_line(name_label_);
         lv_obj_align(name_label_, LV_ALIGN_LEFT_MID, 30, 0);
         count_label_ = make_label(header, f.tiny, colors::kTextDim, "", LV_LABEL_LONG_CLIP);
         lv_obj_set_width(count_label_, 70);

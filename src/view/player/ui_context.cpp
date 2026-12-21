@@ -65,6 +65,12 @@ lv_obj_t* make_label(lv_obj_t* parent,
     return label;
 }
 
+void set_single_line(lv_obj_t* label) {
+    if (!label) return;
+    const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    lv_obj_set_height(label, lv_font_get_line_height(font));
+}
+
 void set_hidden(lv_obj_t* obj, bool hidden) {
     if (!obj) return;
     if (hidden) {

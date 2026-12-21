@@ -100,6 +100,7 @@ protected:
         const Fonts& f = ctx_.fonts;
         header_ = make_label(root, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(header_, kWidth - 16);
+        set_single_line(header_);
         place_baseline(header_, 8, 11);
         const std::string song =
             create_only() ? std::string("Your Library") : track_.name + "  \xC2\xB7  " + track_.artists;

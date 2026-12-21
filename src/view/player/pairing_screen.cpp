@@ -427,6 +427,7 @@ protected:
 
         key_heading_ = make_label(key_box_, f.body, colors::kText, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_heading_, text_w);
+        set_single_line(key_heading_);
         lv_obj_set_pos(key_heading_, text_x, 6);
 
         key_step_ = make_label(key_box_, f.small, colors::kTextDim, "", LV_LABEL_LONG_WRAP);
@@ -435,10 +436,12 @@ protected:
 
         key_address_ = make_label(key_box_, f.body, colors::kAccent, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_address_, text_w);
+        set_single_line(key_address_);
         lv_obj_set_pos(key_address_, text_x, 56);
 
         key_pin_caption_ = make_label(key_box_, f.small, colors::kTextDim, "CODE", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_pin_caption_, text_w);
+        set_single_line(key_pin_caption_);
         lv_obj_set_pos(key_pin_caption_, text_x, 72);
 
         // Two lines of two 5-character groups.
@@ -450,6 +453,7 @@ protected:
 
         key_status_ = make_label(key_box_, f.tiny, colors::kTextFaint, "", LV_LABEL_LONG_DOT);
         lv_obj_set_width(key_status_, text_w);
+        set_single_line(key_status_);
         lv_obj_set_pos(key_status_, text_x, 121);
 
         // --- Waiting -------------------------------------------------------------
