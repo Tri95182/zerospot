@@ -238,9 +238,11 @@ def main():
 
         # Sleep timer, end of this song: nothing is preloaded, and the music
         # pauses when the song ends instead of going on.
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "clear_queue": True})  # no songs left from before
         q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
                     "start": {"uri": atracks[0], "title": "first"}, "start_index": 0})
         check(wait_for(lambda: now()["uri"] == atracks[0] and now()["status"] == "playing"), "sleep timer: song plays")
+        time.sleep(0.5)
         st = q("/sleep", {"end_of_song": True})
         check(st.get("sleep_end_of_song") is True and not st.get("sleep_at"), "sleep timer: end of song set (%s)" % st)
         http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 1200})

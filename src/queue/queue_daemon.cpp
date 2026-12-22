@@ -693,6 +693,13 @@ void QueueService::tick_sleep() {
         return;
     }
     if (!sleep_end_song_) return;
+    if (mode_ == Mode::Ours && core_.has_current()) {
+        // Up Next plays: its own song moving on means the song ended (songs
+        // you pick update sleep_song_uri_ in play_current).
+        if (sleep_song_uri_.empty()) sleep_song_uri_ = core_.current().item.uri;
+        else if (core_.current().item.uri != sleep_song_uri_) sleep_now();
+        return;
+    }
     const SoloistState& s = soloist_.state();
     if (!s.has_item) return;
     if (!requested_.empty() && s.item.uri != sleep_song_uri_) {
@@ -704,7 +711,7 @@ void QueueService::tick_sleep() {
     if (sleep_song_uri_.empty()) {
         sleep_song_uri_ = s.item.uri; // set while nothing played yet
     } else if (s.item.uri != sleep_song_uri_) {
-        sleep_now(); // the next song started (Spotify's own list, or a preload): stop it
+        sleep_now(); // the next song started (Spotify's own list): stop it
     }
 }
 
@@ -1105,7 +1112,12 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         const int64_t minutes = body["minutes"].i64();
         sleep_at_ms_ = minutes > 0 && minutes <= 24 * 60 ? epoch_ms() + minutes * 60000 : 0;
         sleep_end_song_ = body["end_of_song"].boolean();
-        sleep_song_uri_ = sleep_end_song_ && soloist_.state().has_item ? soloist_.state().item.uri : "";
+        // The song playing: Up Next's own when it plays (Soloist's state can
+        // lag a moment behind a song just started), else Soloist's.
+        sleep_song_uri_ = !sleep_end_song_                              ? std::string()
+                          : mode_ == Mode::Ours && core_.has_current() ? core_.current().item.uri
+                          : soloist_.state().has_item                 ? soloist_.state().item.uri
+                                                                      : std::string();
         if (sleep_end_song_) sleep_at_ms_ = 0;
         if (sleep_end_song_) preloaded_for_.clear();
         log_line(sleep_end_song_ ? "sleep timer: end of this song (" + sleep_song_uri_ + ")"
