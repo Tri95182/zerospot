@@ -40,7 +40,7 @@ struct MenuItem {
     // the key that does it elsewhere; the menu itself doesn't take it).
     std::string key_label;
 };
-// K: Settings (volume levelling, sleep timer, output, USB bit depth, album
+// K: Settings (volume levelling, output, USB bit depth, album
 // art, lyrics, key bar, account, storage, versions).
 std::unique_ptr<Screen> make_settings_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_menu_screen(UiContext& ctx, std::string title, std::vector<MenuItem> items,

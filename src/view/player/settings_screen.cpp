@@ -264,33 +264,6 @@ private:
         }
     }
 
-    std::string sleep_value() const {
-        const auto& q = ctx_.engine.queue_state();
-        if (q.sleep_end_of_song) return "End of song";
-        const int64_t left = q.sleep_at_epoch_ms > 0 ? q.sleep_at_epoch_ms - epoch_ms() : 0;
-        if (left > 0) return std::to_string((left + 59999) / 60000) + " min left";
-        return "Off";
-    }
-
-    void change_sleep(int dir) {
-        // Off, end of song, 15, 30, 60 min.
-        static const int kChoices[] = {0, -1, 15, 30, 60};
-        const auto& q = ctx_.engine.queue_state();
-        int at = 0;
-        if (q.sleep_end_of_song) {
-            at = 1;
-        } else if (q.sleep_at_epoch_ms > epoch_ms()) {
-            const int64_t left = (q.sleep_at_epoch_ms - epoch_ms() + 59999) / 60000;
-            at = left > 30 ? 4 : left > 15 ? 3 : 2;
-        }
-        at = (at + (dir < 0 ? 4 : 1)) % 5;
-        const int pick = kChoices[at];
-        Shell* shell = ctx_.shell;
-        ctx_.engine.set_sleep_timer(pick > 0 ? pick : 0, pick < 0, [shell](const spotify::HttpResponse& r) {
-            if (!r.ok()) shell->toast("Could not set the sleep timer", true);
-        });
-    }
-
     const audio::Sink* sink_of(audio::OutputKind kind) const {
         for (const auto& sink : audio_.sinks) {
             if (sink.kind == kind) return &sink;
@@ -452,13 +425,6 @@ private:
                          {},
                          [] { return std::string("Evens out loud and quiet songs. Soloist restarts to apply"); },
                          [soloist] { return soloist; }});
-        rows_.push_back({"PLAYBACK", "Sleep timer", [this] { return sleep_value(); },
-                         [this](int dir) { change_sleep(dir); }, {},
-                         [this] {
-                             return ctx_.engine.queue_available() ? std::string("Pauses the music (also in M\x27s menu)")
-                                                                  : std::string("Needs Up Next running");
-                         },
-                         [this] { return ctx_.engine.queue_available(); }});
         // SOUND
         rows_.push_back({"SOUND", "Output", [this] { return output_value(); },
                          [this](int dir) { change_output(dir); }, {}, [this] { return output_note(); },

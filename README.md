@@ -255,7 +255,7 @@ search results, Up Next):
 | `-` / `=` `+` | Volume down / up |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists**, and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
-| `M` | **More**: what you can do with the selected song, album or playlist (or the song playing): like, Add To, play next, add to queue, go to, lyrics, playing from, **sleep timer**. Each row shows the key that does it directly |
+| `M` | **More**: what you can do with the selected song, album or playlist (or the song playing): like, Add To, play next, add to queue, go to, lyrics, playing from, and the **sleep timer** (off, end of this song, 15, 30 or 60 min; Up Next pauses the music). Each row shows the key that does it directly |
 | `K` | **Settings** (see below). `▲` `▼` pick, `◀` `▶` change a value (saved at once), **Enter** opens a row's page, **K** or **Esc** closes |
 | `H` | Help: this screen's keys, then everything else |
 | `R` | Refresh / retry. Never deletes anything |
@@ -282,7 +282,6 @@ results; there, the plain arrows work again and **Esc** goes back to typing.
 | Setting | Values | Notes |
 | --- | --- | --- |
 | Volume levelling | Off / Quiet / Normal / Loud / Auto | Soloist's `--volume-normalization`. Soloist restarts to apply it (the music stops for a moment); Soloist also remembers it |
-| Sleep timer | Off / End of song / 15 / 30 / 60 min | Up Next pauses the music. Also in the **M** menu. Needs Up Next running |
 | Output | Auto / USB-C / Speaker / 3.5 mm / HDMI | Moves only ZeroSpot's sound (Soloist's stream) with `pactl`; outputs that aren't connected are skipped. **Auto** follows the system (Gh0st OS switches when you plug something in). A picked output is kept while playing |
 | USB bit depth | Auto / 16-bit / 24-bit | Writes `~/.config/wireplumber/wireplumber.conf.d/zerospot-usb-format.conf` (`audio.format` for every USB output, so it is for every app), after a confirm. **It takes effect after you restart the Cardputer**: WirePlumber reads it when it starts, and an app on Gh0st OS can't restart the sound system (no `systemctl`). **Auto** removes the file |
 | Album art / Lyrics | On / Off | Saved as `ui.album_art` / `ui.lyrics`; apply at once |
