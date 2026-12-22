@@ -78,6 +78,17 @@ private:
     QueueEntry context_entry(int track_index) const;
     void push_history();
     void rebuild_order(int anchor);
+    // A song plays once: playing it from a list or on its own drops its
+    // queued copies, and a queued song takes the place of its next turn in
+    // the list (that turn is skipped, and comes back if you unqueue it).
+    void drop_queued(const std::string& uri);
+    void skip_in_context(const std::string& uri, const std::string& queue_id);
+    void unskip_entry(const std::string& queue_id);
+    void unskip_track(int track_index);
+    void reapply_skips();
+    bool skipped(int track_index) const;
+    // Next place in order_ after `from` that isn't skipped; -1 at the end.
+    int next_pos(int from) const;
 
     std::mt19937 rng_;
     std::string context_uri_;
@@ -85,6 +96,11 @@ private:
     std::vector<ListItem> tracks_;
     std::vector<int> order_; // indexes into tracks_, play order
     std::vector<bool> removed_; // taken out of Up Next (stay out when shuffling)
+    struct Skip {
+        int track_index; // into tracks_
+        std::string queue_id; // the queued copy that plays instead
+    };
+    std::vector<Skip> skip_once_;
     int pos_{-1};            // where in order_ the list is (last list song played)
     bool loaded_{false};
     bool pending_start_{false}; // current came from begin_context(start) before the list loaded

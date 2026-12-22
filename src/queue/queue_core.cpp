@@ -54,6 +54,63 @@ void QueueCore::push_history() {
     while (history_.size() > kHistoryLimit) history_.pop_front();
 }
 
+void QueueCore::drop_queued(const std::string& uri) {
+    if (uri.empty()) return;
+    const auto before = queue_.size();
+    for (const auto& e : queue_) {
+        if (e.item.uri == uri) unskip_entry(e.id);
+    }
+    queue_.erase(std::remove_if(queue_.begin(), queue_.end(), [&](const QueueEntry& e) { return e.item.uri == uri; }),
+                 queue_.end());
+    if (queue_.size() != before) ++generation_;
+}
+
+void QueueCore::skip_in_context(const std::string& uri, const std::string& queue_id) {
+    if (uri.empty() || !loaded_) return;
+    for (const auto& s : skip_once_) {
+        if (s.queue_id == queue_id) return; // already has its place
+    }
+    for (int p = pos_ + 1; p < static_cast<int>(order_.size()); ++p) {
+        const int idx = order_[p];
+        if (skipped(idx)) continue;
+        if (idx >= 0 && idx < static_cast<int>(tracks_.size()) && tracks_[idx].uri == uri) {
+            skip_once_.push_back({idx, queue_id});
+            return;
+        }
+    }
+}
+
+void QueueCore::unskip_entry(const std::string& queue_id) {
+    skip_once_.erase(std::remove_if(skip_once_.begin(), skip_once_.end(),
+                                    [&](const Skip& s) { return s.queue_id == queue_id; }),
+                     skip_once_.end());
+}
+
+void QueueCore::unskip_track(int track_index) {
+    skip_once_.erase(std::remove_if(skip_once_.begin(), skip_once_.end(),
+                                    [&](const Skip& s) { return s.track_index == track_index; }),
+                     skip_once_.end());
+}
+
+void QueueCore::reapply_skips() {
+    skip_once_.clear();
+    if (has_current_ && current_.queued) skip_in_context(current_.item.uri, current_.id);
+    for (const auto& e : queue_) skip_in_context(e.item.uri, e.id);
+}
+
+bool QueueCore::skipped(int track_index) const {
+    return std::any_of(skip_once_.begin(), skip_once_.end(),
+                       [&](const Skip& s) { return s.track_index == track_index; });
+}
+
+int QueueCore::next_pos(int from) const {
+    const int n = static_cast<int>(order_.size());
+    for (int p = from + 1; p < n; ++p) {
+        if (!skipped(order_[p])) return p;
+    }
+    return -1;
+}
+
 void QueueCore::rebuild_order(int anchor) {
     order_.clear();
     const int n = static_cast<int>(tracks_.size());
@@ -86,6 +143,7 @@ void QueueCore::begin_context(const std::string& uri, const std::string& name, c
     tracks_.clear();
     order_.clear();
     removed_.clear();
+    skip_once_.clear();
     pos_ = -1;
     loaded_ = false;
     shuffle_ = shuffle;
@@ -96,6 +154,7 @@ void QueueCore::begin_context(const std::string& uri, const std::string& name, c
         current_.item = *start;
         has_current_ = true;
         pending_start_ = true;
+        drop_queued(start->uri);
     } else {
         has_current_ = false;
         pending_start_ = false;
@@ -113,6 +172,7 @@ bool QueueCore::load_context(const std::vector<ListItem>& tracks) {
             tracks_[idx].uri == current_.item.uri && !tracks_[idx].placeholder) {
             current_.item = tracks_[idx];
         }
+        reapply_skips(); // placeholders may have had no URI yet
         ++generation_;
         return false;
     }
@@ -140,8 +200,11 @@ bool QueueCore::load_context(const std::vector<ListItem>& tracks) {
         pos_ = 0;
         current_ = context_entry(order_[0]);
         has_current_ = true;
+        drop_queued(current_.item.uri);
+        reapply_skips();
         return true;
     }
+    reapply_skips(); // songs queued before the list loaded take their turn in it
     return false;
 }
 
@@ -152,6 +215,7 @@ void QueueCore::play_single(const ListItem& item) {
     tracks_.clear();
     order_.clear();
     removed_.clear();
+    skip_once_.clear();
     pos_ = -1;
     loaded_ = false;
     pending_start_ = false;
@@ -159,6 +223,7 @@ void QueueCore::play_single(const ListItem& item) {
     current_.id = "s";
     current_.item = item;
     has_current_ = true;
+    drop_queued(item.uri);
     ++generation_;
 }
 
@@ -168,6 +233,7 @@ void QueueCore::clear() {
     tracks_.clear();
     order_.clear();
     removed_.clear();
+    skip_once_.clear();
     pos_ = -1;
     loaded_ = false;
     pending_start_ = false;
@@ -182,8 +248,8 @@ std::optional<QueueEntry> QueueCore::peek_next(bool natural_end) const {
     if (natural_end && repeat_ == Repeat::Track && has_current_) return current_;
     if (!queue_.empty()) return queue_.front();
     if (loaded_ && !order_.empty()) {
-        const int p = pos_ + 1;
-        if (p < static_cast<int>(order_.size())) return context_entry(order_[p]);
+        const int p = next_pos(pos_);
+        if (p >= 0) return context_entry(order_[p]);
         if (repeat_ == Repeat::Context) return context_entry(order_[0]);
     }
     return std::nullopt;
@@ -200,17 +266,25 @@ bool QueueCore::advance(bool natural_end) {
         current_ = queue_.front();
         queue_.pop_front();
         has_current_ = true;
+        drop_queued(current_.item.uri); // other queued copies
+        skip_in_context(current_.item.uri, current_.id);
         return true;
     }
     if (loaded_ && !order_.empty()) {
-        int p = pos_ + 1;
-        if (p >= static_cast<int>(order_.size())) {
+        int p = next_pos(pos_);
+        if (p < 0) {
+            skip_once_.clear(); // a skip lasts one pass through the list
             if (repeat_ != Repeat::Context) {
                 pos_ = static_cast<int>(order_.size()) - 1;
                 has_current_ = false;
                 return false;
             }
             p = 0;
+        } else {
+            // The songs stepped over have had their (one) skip.
+            for (int q = pos_ + 1; q < p; ++q) {
+                unskip_track(order_[q]);
+            }
         }
         pos_ = p;
         current_ = context_entry(order_[p]);
@@ -248,6 +322,8 @@ bool QueueCore::jump(const std::string& id) {
         push_history();
         current_ = entry;
         has_current_ = true;
+        drop_queued(entry.item.uri);
+        skip_in_context(entry.item.uri, entry.id);
         ++generation_;
         return true;
     }
@@ -265,6 +341,8 @@ bool QueueCore::jump(const std::string& id) {
     pos_ = found;
     current_ = context_entry(idx);
     has_current_ = true;
+    unskip_track(idx);
+    drop_queued(current_.item.uri);
     ++generation_;
     return true;
 }
@@ -274,6 +352,7 @@ void QueueCore::enqueue(const ListItem& item, bool front) {
     entry.id = "q" + std::to_string(next_queue_id_++);
     entry.item = item;
     entry.queued = true;
+    skip_in_context(entry.item.uri, entry.id);
     if (front) {
         queue_.push_front(std::move(entry));
     } else {
@@ -284,6 +363,7 @@ void QueueCore::enqueue(const ListItem& item, bool front) {
 
 void QueueCore::clear_upcoming() {
     queue_.clear();
+    skip_once_.clear();
     if (loaded_) {
         const int idx = has_current_ ? context_index(current_.id) : -1;
         order_.clear();
@@ -300,6 +380,7 @@ bool QueueCore::remove(const std::string& id) {
     const auto queued = std::find_if(queue_.begin(), queue_.end(), [&](const QueueEntry& e) { return e.id == id; });
     if (queued != queue_.end()) {
         queue_.erase(queued);
+        unskip_entry(id); // the list's copy plays again
         ++generation_;
         return true;
     }
@@ -336,6 +417,7 @@ void QueueCore::set_shuffle(bool shuffle) {
     }
     if (anchor < 0 && pos_ >= 0 && pos_ < static_cast<int>(order_.size())) anchor = order_[pos_];
     rebuild_order(anchor);
+    reapply_skips();
 }
 
 std::vector<QueueEntry> QueueCore::upcoming(size_t limit, int* total) const {
@@ -348,6 +430,7 @@ std::vector<QueueEntry> QueueCore::upcoming(size_t limit, int* total) const {
     if (loaded_) {
         const int n = static_cast<int>(order_.size());
         for (int p = pos_ + 1; p < n; ++p) {
+            if (skipped(order_[p])) continue; // already played from the queue
             ++count;
             if (out.size() < limit) out.push_back(context_entry(order_[p]));
         }

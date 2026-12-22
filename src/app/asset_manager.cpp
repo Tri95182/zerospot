@@ -37,6 +37,11 @@ constexpr const char* kNotoSansCjkRegular =
 // When a font can't load, the screens use the built-in Montserrat instead.
 constexpr const char* kNotoSansCjkBold =
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc";
+// fonts-dejavu-core: symbols Noto CJK lacks (IPA letters, dice, ◊, ☠, some
+// smileys), tried after Noto. Color emoji have no font LVGL can draw at
+// this size; LV_USE_FONT_PLACEHOLDER 0 leaves them out instead of boxes.
+constexpr const char* kDejaVuSans = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+constexpr const char* kDejaVuSansBold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 #endif
 
 bool path_exists(const std::filesystem::path& path) {
@@ -180,7 +185,13 @@ lv_font_t* AssetManager::load_standard_font(uint32_t size, StandardFontWeight we
                            : kNotoSansCjkBold;
     auto* font = load_font(path, size);
     if (font) {
-        font->fallback = fallback_font(size);
+        lv_font_t* symbols = load_font(weight == StandardFontWeight::Regular ? kDejaVuSans : kDejaVuSansBold, size);
+        if (symbols) {
+            symbols->fallback = fallback_font(size);
+            font->fallback = symbols;
+        } else {
+            font->fallback = fallback_font(size);
+        }
     }
     return font;
 #endif

@@ -109,7 +109,8 @@
 #define LV_FONT_MONTSERRAT_20              1
 #define LV_FONT_MONTSERRAT_24              1
 #define LV_FONT_MONTSERRAT_28              1
-#define LV_USE_FONT_PLACEHOLDER            1
+// Characters no font has (color emoji) are left out instead of drawn as boxes.
+#define LV_USE_FONT_PLACEHOLDER            0
 
 /*====================
    IMAGES

@@ -39,7 +39,7 @@ public:
                 {"\xE2\x97\x80 \xE2\x96\xB6", "Seek 5 s back / ahead (hold to keep going)."},
                 {"Enter / 6 / Space", "Play / pause."},
                 {"L / O", "Lyrics / full-screen cover (the same key closes them)."},
-                {"Q", "Open the playlist you're playing from."},
+                {"Q", "Open the playlist, album or artist you're playing from."},
                 {"3 / 9", "Add To (Liked Songs or a playlist) / like."}};
     }
 
@@ -55,8 +55,14 @@ public:
                              key_hint("H", "Help")});
         }
         // The controls carry their keys (3-9) on screen; the bar lists what
-        // has no icon.
-        return hint_bar({key_hint("L", "Lyrics"), key_hint("0", "Go to"), key_hint("Q", "Playlist"),
+        // has no icon. Q opens what the song plays from.
+        const auto& status = ctx_.engine.status();
+        const auto kind = status.context_uri.empty() ? spotify::ItemKind::Track
+                                                     : spotify::kind_from_uri(status.context_uri);
+        const char* from = kind == spotify::ItemKind::Album    ? "Album"
+                           : kind == spotify::ItemKind::Artist ? "Artist"
+                                                               : "Playlist";
+        return hint_bar({key_hint("L", "Lyrics"), key_hint("0", "Go to"), key_hint("Q", from),
                          key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("S", "Search"),
                          key_hint("H", "Help")});
     }
@@ -67,7 +73,7 @@ public:
         if (!status.has_track) {
             return false;
         }
-        if (key == 'q' || key == 'Q') { // the playlist you're playing from
+        if (key == 'q' || key == 'Q') { // the playlist / album / artist you're playing from
             ctx_.shell->open_playing_context();
             return true;
         }

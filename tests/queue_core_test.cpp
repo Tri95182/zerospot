@@ -210,6 +210,87 @@ int main() {
         q.load_context(songs(4));
         CHECK(q.peek_next(true)->item.uri == song(1).uri);
     }
+    {
+        // A queued song that's also later in the list plays once: in the
+        // queue's place, and its list turn is skipped.
+        QueueCore q(1);
+        q.begin_context("spotify:playlist:p", "P", song(0), 0, false);
+        q.load_context(songs(6));
+        q.enqueue(song(3), false);
+        int total = 0;
+        auto up = q.upcoming(10, &total);
+        CHECK(total == 5);
+        CHECK(up[0].item.uri == song(3).uri && up[0].queued);
+        CHECK(up[1].item.uri == song(1).uri && up[2].item.uri == song(2).uri && up[3].item.uri == song(4).uri);
+        std::vector<std::string> played;
+        while (q.advance(true)) played.push_back(cur(q));
+        CHECK((played == std::vector<std::string>{song(3).uri, song(1).uri, song(2).uri, song(4).uri, song(5).uri}));
+    }
+    {
+        // Unqueueing it gives the list its turn back.
+        QueueCore q(1);
+        q.begin_context("spotify:playlist:p", "P", song(0), 0, false);
+        q.load_context(songs(6));
+        q.enqueue(song(3), false);
+        CHECK(q.remove(q.upcoming(1)[0].id));
+        int total = 0;
+        auto up = q.upcoming(10, &total);
+        CHECK(total == 5);
+        CHECK(up[2].item.uri == song(3).uri && !up[2].queued);
+    }
+    {
+        // Playing a song from the list (or on its own) drops its queued copies.
+        QueueCore q(1);
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        q.load_context(songs(6));
+        q.enqueue(song(4), false);
+        q.enqueue(song(50), false);
+        CHECK(q.jump("c4"));
+        int total = 0;
+        auto up = q.upcoming(10, &total);
+        CHECK(total == 2);
+        CHECK(up[0].item.uri == song(50).uri && up[1].item.uri == song(5).uri);
+        // Starting another list at a queued song: same.
+        q.enqueue(song(20), false);
+        q.begin_context("spotify:album:b", "B", song(20), 0, false);
+        up = q.upcoming(10, &total);
+        CHECK(total == 1 && up[0].item.uri == song(50).uri);
+        q.play_single(song(50));
+        CHECK(q.upcoming(10).empty());
+    }
+    {
+        // Songs queued before the list loads still take its turn.
+        QueueCore q(1);
+        q.begin_context("spotify:playlist:p", "P", song(0), 0, false);
+        q.enqueue(song(3), false);
+        q.load_context(songs(5));
+        int total = 0;
+        auto up = q.upcoming(10, &total);
+        CHECK(total == 4);
+        CHECK(up[0].item.uri == song(3).uri && up[3].item.uri == song(4).uri);
+    }
+    {
+        // With repeat-all the song is back in the next round.
+        QueueCore q(1);
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        q.load_context(songs(3));
+        q.set_repeat(Repeat::Context);
+        q.enqueue(song(2), false);
+        std::vector<std::string> played;
+        for (int i = 0; i < 5 && q.advance(true); ++i) played.push_back(cur(q));
+        CHECK((played == std::vector<std::string>{song(2).uri, song(1).uri, song(0).uri, song(1).uri, song(2).uri}));
+    }
+    {
+        // The same song queued twice plays once.
+        QueueCore q(1);
+        q.play_single(song(1));
+        q.enqueue(song(9), false);
+        q.enqueue(song(9), false);
+        q.enqueue(song(10), false);
+        CHECK(q.advance(true) && cur(q) == song(9).uri);
+        CHECK(q.advance(true) && cur(q) == song(10).uri);
+        CHECK(!q.advance(true));
+    }
     if (failures) {
         std::printf("QUEUE CORE: %d failure(s)\n", failures);
         return 1;

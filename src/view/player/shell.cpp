@@ -159,8 +159,16 @@ void Shell::show_visible() {
 
 // Up Next (1), Library (2) and Search (Tab) open over the section you're in;
 // the same key again goes back there (Now Playing if there's nowhere to go).
+// From a screen opened inside the section (an album reached from Up Next),
+// the key shows the section itself first.
 void Shell::toggle_section(Tab target) {
     const auto at = static_cast<size_t>(target);
+    if (tab_ == target && !stack_.empty()) {
+        stack_.clear();
+        setup_menu_ = nullptr;
+        show_visible();
+        return;
+    }
     if (tab_ == target) {
         Tab back = return_to_[at];
         return_to_[at] = Tab::NowPlaying; // one step back only: no ping-pong
@@ -275,16 +283,23 @@ void Shell::open_playing_context() {
         toast("Nothing playing");
         return;
     }
-    // Only a playlist (or Liked Songs): not an album, artist or single song.
+    // The playlist, Liked Songs, album or artist the song plays from; not a
+    // song played on its own.
     spotify::ListItem context;
     context.uri = status.context_uri;
     context.kind = spotify::kind_from_uri(status.context_uri);
+    using spotify::ItemKind;
     if (status.context_uri.empty() ||
-        (context.kind != spotify::ItemKind::Playlist && context.kind != spotify::ItemKind::Liked)) {
-        toast("Not playing from a playlist");
+        (context.kind != ItemKind::Playlist && context.kind != ItemKind::Liked && context.kind != ItemKind::Album &&
+         context.kind != ItemKind::Artist)) {
+        toast("Not playing from a playlist or album");
         return;
     }
     context.title = status.context_name.empty() ? "Playing from" : status.context_name;
+    if (context.kind == ItemKind::Artist) {
+        open_item(ctx_, context);
+        return;
+    }
     open_item(ctx_, context, status.track.uri, status.track.name);
 }
 

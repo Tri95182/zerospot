@@ -229,7 +229,8 @@ the screen you're on first. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as
 printed on them); **; . , /** also work as up, down, left, right.
 
 **Screens.** **S** Search · **1** Up Next · **2** Your Library. The same key
-again closes it (**Tab** also opens Search, except on Gh0st OS, which keeps
+again closes it; from a screen opened inside it (an album from Up Next), the key
+shows the section first (**Tab** also opens Search, except on Gh0st OS, which keeps
 Tab). **K** opens Settings from anywhere.
 
 **The playback row.** On Now Playing the controls sit right above the keys
@@ -264,9 +265,9 @@ search results, Up Next):
 
 | Screen | Its own keys |
 | --- | --- |
-| Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist you're playing from |
+| Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist, album or artist you're playing from |
 | Your Library | `◀` `▶` shelf (Playlists, Albums, Artists), `N` new playlist |
-| Up Next | Scroll up for songs already played; `P` moves a song to the end of your queued songs; **`Del`, then hold `Del` for 10 seconds, clears Up Next** (the song playing finishes) |
+| Up Next | Scroll up for songs already played; a song you queue plays once (its later turn in the list is skipped, and playing it from a list drops the queued copy); `P` moves a song to the end of your queued songs; **`Del`, then hold `Del` for 10 seconds, clears Up Next** (the song playing finishes) |
 | Lyrics | `▲` `▼` scroll, `◀` `▶` seek 5 s, `P` follow the song again, `Enter` play / pause |
 | Add To (`3`) | `Enter` adds the song to Liked Songs, a new playlist or one of yours; `Del` `Del` takes it out |
 
