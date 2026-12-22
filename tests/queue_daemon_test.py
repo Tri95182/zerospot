@@ -188,10 +188,12 @@ def main():
               "Space on an album: all its songs next, in album order")
         check(q("/state")["upcoming"][len(atracks)]["item"]["uri"] == uris[60], "...before the song queued earlier")
         # Enter on a played song in Up Next: plays again now, Up Next goes on.
-        before = [e["id"] for e in q("/state")["upcoming"]]
+        # (A song plays once: a queued copy of it, e.g. in the album above, goes.)
+        before = [e["id"] for e in q("/state")["upcoming"] if e["item"]["uri"] != uris[10]]
         q("/queue", {"item": {"uri": uris[10], "title": tracks[10]["track"]["name"]}, "now": True})
         check(wait_for(lambda: now()["uri"] == uris[10]), "play now: the song plays")
-        check([e["id"] for e in q("/state")["upcoming"]] == before, "...and Up Next stays as it was")
+        # (/state lists 100: a song dropped lets one more in at the end.)
+        check([e["id"] for e in q("/state")["upcoming"]][:len(before)] == before, "...and Up Next stays as it was")
         q("/clear")
 
         # The end of the list stops, or goes on into Spotify's own autoplay
