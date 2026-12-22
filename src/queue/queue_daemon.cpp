@@ -24,6 +24,7 @@
 #include "json.h"
 #include "queue_api.h"
 #include "queue_core.h"
+#include "song_match.h"
 #include "soloist_client.h"
 
 #include <arpa/inet.h>
@@ -154,17 +155,16 @@ private:
     void start_fetch();
     void on_fetch(const FetchResult& result);
     void on_soloist();
-    void on_track_changed(const std::string& uri, const std::string& title);
+    void on_track_changed(const Track& played);
     void hand_over(const std::string& uri);
     void skip_past_end();
     void play_current();
     void maybe_preload();
-    // Soloist plays Up Next's current song (same id, or same name: relinked).
+    // Soloist plays Up Next's current song (same id; or relinked: see song_match.h).
     bool soloist_on_current() const {
         const SoloistState& s = soloist_.state();
         if (!core_.has_current() || !s.has_item) return false;
-        const ListItem& item = core_.current().item;
-        return s.item.uri == item.uri || (!s.item.name.empty() && s.item.name == item.title);
+        return same_song(core_.current().item, s.item);
     }
     void prune_added();
     bool in_added(const std::string& uri) const;
@@ -216,7 +216,7 @@ private:
     // starts.
     bool start_after_current_{false};
     std::string waiting_uri_;
-    std::string waiting_title_;
+    ListItem waiting_item_;
     // A song we didn't ask for that started while our own request was still
     // on its way: often a late event from before it (e.g. the phone's last
     // skip), followed at once by ours. Decided within kForeignWaitMs: ours
@@ -274,7 +274,7 @@ void QueueService::on_fetch(const FetchResult& result) {
     if (started && start_after_current_) {
         // After Spotify's current song: its first song into Spotify's queue.
         waiting_uri_ = core_.current().item.uri;
-        waiting_title_ = core_.current().item.title;
+        waiting_item_ = core_.current().item;
         if (soloist_.add_to_queue(waiting_uri_)) {
             added_.push_back({waiting_uri_, now_ms()});
             soloist_.request_queue(10);
@@ -382,10 +382,11 @@ void QueueService::maybe_preload() {
     }
 }
 
-void QueueService::on_track_changed(const std::string& uri, const std::string& title) {
+void QueueService::on_track_changed(const Track& played) {
+    const std::string& uri = played.uri;
     if (std::getenv("ZEROSPOT_QUEUE_DEBUG")) log_line("track -> " + uri);
     if (start_after_current_ && !waiting_uri_.empty() &&
-        (uri == waiting_uri_ || (!title.empty() && title == waiting_title_))) {
+        (uri == waiting_uri_ || same_song(waiting_item_, played))) {
         take_over_waiting_list(); // the list's first song, from Spotify's queue
         return;
     }
@@ -405,12 +406,10 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
     }
     if (mode_ != Mode::Ours) return;
     if (core_.has_current() && uri == core_.current().item.uri) return;
-    // Spotify can play a song under another id than the list's (the same
-    // song relinked for this market): match by name too.
-    const auto same_song = [&](const QueueEntry& e) {
-        return e.item.uri == uri || (!title.empty() && e.item.title == title);
-    };
-    if (!requested_.empty() && core_.has_current() && same_song(core_.current())) {
+    // By id; Spotify can play a song under another id than the list's (the
+    // same recording relinked for this market): see song_match.h.
+    const auto is_played = [&](const QueueEntry& e) { return same_song(e.item, played); };
+    if (!requested_.empty() && core_.has_current() && is_played(core_.current())) {
         requested_.clear();
         skipping_uri_.clear();
         foreign_uri_.clear();
@@ -419,7 +418,7 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
 
     const bool ended = last_remaining_ms_ >= 0 && last_remaining_ms_ < 4000;
     const auto next = core_.peek_next(true);
-    if (next && same_song(*next)) {
+    if (next && is_played(*next)) {
         // The preloaded song started (end of the last one), or the phone skipped.
         erase_added(uri);
         erase_added(next->item.uri);
@@ -440,7 +439,7 @@ void QueueService::on_track_changed(const std::string& uri, const std::string& t
         }
         return;
     }
-    if (!core_.history().empty() && same_song(core_.history().back())) {
+    if (!core_.history().empty() && is_played(core_.history().back())) {
         core_.back(); // previous, from the phone
         preloaded_for_.clear();
         ++version_;
@@ -489,9 +488,9 @@ void QueueService::on_soloist() {
     const SoloistState& s = soloist_.state();
     prune_added();
     if (s.has_item && s.item.uri != last_item_uri_) {
-        const std::string uri = s.item.uri;
-        on_track_changed(uri, s.item.name);
-        last_item_uri_ = uri;
+        const Track played = s.item;
+        on_track_changed(played);
+        last_item_uri_ = played.uri;
     }
 }
 

@@ -8,6 +8,7 @@
 // g++ -std=c++17 -Isrc/spotify -Isrc/queue tests/queue_core_test.cpp src/queue/queue_core.cpp src/spotify/*.cpp -lpthread
 
 #include "queue_core.h"
+#include "song_match.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -46,6 +47,32 @@ std::string cur(const QueueCore& q) { return q.has_current() ? q.current().item.
 } // namespace
 
 int main() {
+    {
+        // song_match.h: what Soloist plays vs. a list entry.
+        ListItem ours = song(7);
+        ours.title = "Intro";
+        ours.artist_name = "Band A";
+        ours.duration_ms = 61000;
+        spotify::Track played;
+        played.uri = ours.uri;
+        CHECK(spotify::same_song(ours, played)); // same id: nothing else needed
+        played.uri = "spotify:track:relinked";
+        played.name = "Intro";
+        played.artist_list = {{"", "Band A"}};
+        played.duration_ms = 62500;
+        CHECK(spotify::same_song(ours, played)); // relinked: name, artist, length agree
+        played.artist_list = {{"", "Band B"}};
+        CHECK(!spotify::same_song(ours, played)); // another band's Intro
+        played.artist_list.clear();
+        played.artists = "";
+        played.duration_ms = 0;
+        CHECK(!spotify::same_song(ours, played)); // the name alone
+        played.duration_ms = 200000;
+        CHECK(!spotify::same_song(ours, played)); // same name, other length
+        played.artists = "Band A, Guest";
+        played.duration_ms = 61000;
+        CHECK(spotify::same_song(ours, played)); // first artist from the joined names
+    }
     {
         // Start in the middle: plays on through the whole list (not 16 songs).
         QueueCore q(1);
@@ -180,6 +207,49 @@ int main() {
         more[1].title = "Named";
         q.load_context(more);
         CHECK(q.peek_next(true)->item.uri == song(0).uri);
+    }
+    {
+        // Two songs called "Intro" (different artists): the one started is
+        // found by its id, never by the name alone.
+        auto list = songs(6);
+        list[1].title = "Intro";
+        list[1].artist_name = "Band A";
+        list[1].duration_ms = 61000;
+        list[4].title = "Intro";
+        list[4].artist_name = "Band B";
+        list[4].duration_ms = 95000;
+        QueueCore q(1);
+        q.begin_context("spotify:playlist:p", "P", list[4], -1, false);
+        q.load_context(list);
+        CHECK(q.current().id == "c4");
+        CHECK(q.peek_next(true)->item.uri == list[5].uri);
+
+        // Relinked (another id, same recording): found by its details.
+        ListItem relinked = list[4];
+        relinked.uri = "spotify:track:relinked";
+        QueueCore r(1);
+        r.begin_context("spotify:playlist:p", "P", relinked, -1, false);
+        r.load_context(list);
+        CHECK(r.current().id == "c4");
+
+        // Another artist's "Intro" (not in the list): not mistaken for one.
+        ListItem other = list[1];
+        other.uri = "spotify:track:other";
+        other.artist_name = "Band C";
+        QueueCore o(1);
+        o.begin_context("spotify:playlist:p", "P", other, -1, false);
+        o.load_context(list);
+        CHECK(o.current().id != "c1" && o.current().id != "c4");
+        CHECK(o.peek_next(true)->item.uri == list[0].uri);
+
+        // Only a name to go on: no match.
+        ListItem bare;
+        bare.uri = "spotify:track:bare";
+        bare.title = "Intro";
+        QueueCore b(1);
+        b.begin_context("spotify:playlist:p", "P", bare, -1, false);
+        b.load_context(list);
+        CHECK(b.current().id != "c1" && b.current().id != "c4");
     }
     {
         // One song on its own, then the queue; clear forgets everything.

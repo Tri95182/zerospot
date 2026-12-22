@@ -5,6 +5,7 @@
  */
 
 #include "queue_core.h"
+#include "song_match.h"
 
 #include <algorithm>
 
@@ -188,7 +189,7 @@ bool QueueCore::load_context(const std::vector<ListItem>& tracks) {
             if (tracks_[i].uri == current_.item.uri) anchor = i;
         }
         for (int i = 0; i < n && anchor < 0; ++i) {
-            if (!current_.item.title.empty() && tracks_[i].title == current_.item.title) anchor = i;
+            if (spotify::same_song(tracks_[i], current_.item)) anchor = i; // relinked: same recording, never the name alone
         }
         if (anchor >= 0) current_.id = "c" + std::to_string(anchor);
     }
