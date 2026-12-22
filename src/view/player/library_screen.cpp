@@ -48,6 +48,7 @@ public:
 
     // Space plays the selected playlist / album / artist next (not play / pause).
     bool captures_key(uint32_t key) const override { return key == ' ' && list_ && list_->selected_item(); }
+    const ListItem* selected_item() const override { return list_ ? list_->selected_item() : nullptr; }
 
     bool handle_key(uint32_t key) override {
         if (is_left_key(key) || is_right_key(key)) {

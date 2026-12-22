@@ -31,7 +31,10 @@ constexpr Tip kEverywhere[] = {
     {"Del", "Twice: remove the song from your playlist, Liked Songs or Up Next."},
     {"0 / A", "Go to menu for the selected song (or the one playing) / its album."},
     {"- / = +", "Volume down / up."},
-    {"K", "Settings: Soloist API key, Spotify account, key bar."},
+    {"M", "More: what you can do with the selected song or list (or the song playing), each with its key, "
+          "and the sleep timer."},
+    {"K", "Settings: volume levelling, sleep timer, output, USB bit depth, album art, lyrics, key bar, account, "
+          "storage, versions. \xE2\x97\x80 \xE2\x96\xB6 change a value."},
     {"H", "This help (Fn + H while typing)."},
     {"Esc", "Back. Hold Esc for 3 seconds to close ZeroSpot: the music stops and Up Next is cleared. "
             "Switching to another app (Fn + Tab on Gh0st OS) keeps the music playing."},

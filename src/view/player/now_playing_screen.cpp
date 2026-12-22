@@ -54,17 +54,10 @@ public:
             return hint_bar({key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("Tab", "Search"),
                              key_hint("H", "Help")});
         }
-        // The controls carry their keys (3-9) on screen; the bar lists what
-        // has no icon. Q opens what the song plays from.
-        const auto& status = ctx_.engine.status();
-        const auto kind = status.context_uri.empty() ? spotify::ItemKind::Track
-                                                     : spotify::kind_from_uri(status.context_uri);
-        const char* from = kind == spotify::ItemKind::Album    ? "Album"
-                           : kind == spotify::ItemKind::Artist ? "Artist"
-                                                               : "Playlist";
-        return hint_bar({key_hint("L", "Lyrics"), key_hint("0", "Go to"), key_hint("Q", from),
-                         key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("Tab", "Search"),
-                         key_hint("H", "Help")});
+        // The controls carry their keys (3-9) on screen; M lists the rest
+        // (Go to, the list it plays from, sleep timer...) with their keys.
+        return hint_bar({key_hint("M", "More"), key_hint("L", "Lyrics"), key_hint("1", "Up Next"),
+                         key_hint("2", "Library"), key_hint("Tab", "Search"), key_hint("H", "Help")});
     }
 
     bool handle_key(uint32_t key) override {

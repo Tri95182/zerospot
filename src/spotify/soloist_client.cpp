@@ -147,6 +147,11 @@ void SoloistClient::apply_event(SoloistState& state, const json::Value& event) {
         state.volume = event["volume"].i32(state.volume);
         state.is_active = event["is_active"].boolean(state.is_active);
         apply_options(state, event["options"]);
+        const json::Value& quality = event["audio_quality"];
+        if (quality.is_object()) {
+            state.quality_tier = quality["tier"].str();
+            state.quality_bits = quality["source_bit_depth"].i32(0);
+        }
         apply_actions(state, event["available_actions"]);
     } else if (type == "track_changed") {
         apply_item(state, event["item"]);

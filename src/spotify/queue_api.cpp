@@ -78,6 +78,8 @@ json::Value snapshot_to_json(const QueueSnapshot& s) {
     v.set("repeat", json::Value::make_string(s.repeat));
     v.set("generation", json::Value::make_number(static_cast<double>(s.generation)));
     if (!s.instance.empty()) v.set("instance", json::Value::make_string(s.instance));
+    if (s.sleep_at_epoch_ms > 0) v.set("sleep_at", json::Value::make_number(static_cast<double>(s.sleep_at_epoch_ms)));
+    if (s.sleep_end_of_song) v.set("sleep_end_of_song", json::Value::make_bool(true));
     if (s.resume) {
         v.set("resume", json::Value::make_bool(true));
         v.set("resume_position_ms", json::Value::make_number(static_cast<double>(s.resume_position_ms)));
@@ -106,6 +108,8 @@ QueueSnapshot snapshot_from_json(const json::Value& v) {
     s.generation = static_cast<uint64_t>(v["generation"].i64());
     s.instance = v["instance"].str();
     s.resume = v["resume"].boolean();
+    s.sleep_at_epoch_ms = v["sleep_at"].i64();
+    s.sleep_end_of_song = v["sleep_end_of_song"].boolean();
     s.resume_position_ms = v["resume_position_ms"].i64();
     s.has_current = v["current"].is_object();
     if (s.has_current) s.current = entry_from_json(v["current"]);

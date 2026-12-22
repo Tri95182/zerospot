@@ -36,7 +36,13 @@ struct MenuItem {
     std::function<void()> action;
     uint32_t shortcut{0};
     bool keep_menu{false};
+    // Shown at the right of the row instead of the shortcut (e.g. "Space":
+    // the key that does it elsewhere; the menu itself doesn't take it).
+    std::string key_label;
 };
+// K: Settings (volume levelling, sleep timer, output, USB bit depth, album
+// art, lyrics, key bar, account, storage, versions).
+std::unique_ptr<Screen> make_settings_screen(UiContext& ctx);
 std::unique_ptr<Screen> make_menu_screen(UiContext& ctx, std::string title, std::vector<MenuItem> items,
                                          uint32_t close_key = 0);
 

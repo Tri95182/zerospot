@@ -80,6 +80,8 @@ public:
         return item && (is_song(item) || item->kind == ItemKind::PlayAll || item->kind == ItemKind::Shuffle);
     }
 
+    const ListItem* selected_item() const override { return list_ ? list_->selected_item() : nullptr; }
+
     const ListItem* selected_song() const override {
         const ListItem* item = list_ ? list_->selected_item() : nullptr;
         return item && (item->kind == ItemKind::Track || item->kind == ItemKind::Episode) ? item : nullptr;

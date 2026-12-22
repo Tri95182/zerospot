@@ -151,6 +151,10 @@ public:
     void sign_out_engine() override { std::printf("helpers: sign the engine out\n"); }
     void open_setup_page() override { std::printf("helpers: start the phone setup page\n"); }
     void close_setup_page() override { std::printf("helpers: stop the phone setup page\n"); }
+    void set_volume_normalization(const std::string& level) override {
+        std::printf("helpers: volume levelling %s\n", level.c_str());
+    }
+    std::string soloist_version() const override { return "Soloist 2.1.1.4"; }
 };
 
 void mock_post(int port, const char* path, const char* body) {

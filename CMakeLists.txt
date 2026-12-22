@@ -635,9 +635,16 @@ target_include_directories(${PROJECT_NAME}_core
         ${CMAKE_CURRENT_SOURCE_DIR}/src/platform
 )
 
+if(APP_DEBIAN_REVISION)
+    set(ZEROSPOT_VERSION_TEXT "${PROJECT_VERSION}-${APP_DEBIAN_REVISION}")
+else()
+    set(ZEROSPOT_VERSION_TEXT "${PROJECT_VERSION}")
+endif()
+
 target_compile_definitions(${PROJECT_NAME}_core
     PUBLIC
         APP_NAME="${APP_NAME}"
+        APP_VERSION_TEXT="${ZEROSPOT_VERSION_TEXT}"
         APP_CONFIG_FILE="${APP_CONFIG_FILE}"
         APP_CMAKE_ASSETS_ROOT="${APP_ASSETS_ROOT}"
         APP_SOURCE_ASSETS_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets"

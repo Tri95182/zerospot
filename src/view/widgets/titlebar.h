@@ -21,6 +21,9 @@ public:
     ~TitleBar() override;
 
     void build() override;
+    // A small green note after the title (Now Playing: the stream's quality).
+    // Empty hides it.
+    void set_badge(const char* text);
 
 private:
     void refresh_time();
@@ -36,6 +39,8 @@ private:
     lv_obj_t* battery_icon_label_{nullptr};
     lv_obj_t* battery_percent_label_{nullptr};
     lv_timer_t* refresh_timer_{nullptr};
+    lv_obj_t* title_label_{nullptr};
+    lv_obj_t* badge_label_{nullptr};
 };
 
 } // namespace view::widgets

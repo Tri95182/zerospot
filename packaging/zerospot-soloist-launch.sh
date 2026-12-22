@@ -81,4 +81,5 @@ exec env LD_PRELOAD="$preload" PULSE_PROP="$PULSE_PROP" \
     --cache-dir "$CACHE_DIR" \
     --ws "127.0.0.1:$WS_PORT" \
     --initial-volume "${INITIAL_VOLUME:-60}" \
-    --cache-size "${CACHE_SIZE:-512}"
+    --cache-size "${CACHE_SIZE:-512}" \
+    ${VOLUME_NORMALIZATION:+--volume-normalization "$VOLUME_NORMALIZATION"}

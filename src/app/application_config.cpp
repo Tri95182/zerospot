@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -140,6 +141,14 @@ bool load_application_config(const std::string& path,
                 error = "invalid album_art value at line " + std::to_string(line_number);
                 return false;
             }
+        } else if (section == "audio" && key == "volume_normalization") {
+            const std::string level = lowercase(value);
+            if (level == "off" || level == "quiet" || level == "normal" || level == "loud" || level == "auto") {
+                config.volume_normalization = level;
+            }
+        } else if (section == "audio" && key == "output") {
+            const std::string where = lowercase(value);
+            if (where == "auto" || where == "usb" || where == "builtin" || where == "hdmi") config.output = where;
         }
     }
 
@@ -221,6 +230,79 @@ bool save_application_config(const std::string& path,
         return false;
     }
 
+    return true;
+}
+
+
+bool save_config_value(const std::string& path, const std::string& section, const std::string& key,
+                       const std::string& value, std::string& error) {
+    error.clear();
+    const std::filesystem::path config_path(path);
+    if (config_path.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(config_path.parent_path(), ec);
+        if (ec) {
+            error = "could not create parent directory: " + ec.message();
+            return false;
+        }
+    }
+    std::vector<std::string> lines;
+    {
+        std::ifstream input(path);
+        std::string line;
+        while (std::getline(input, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            lines.push_back(line);
+        }
+    }
+    const std::string wanted = lowercase(section);
+    const std::string entry = key + "=" + value;
+    std::vector<std::string> updated;
+    bool in_section = false, found_section = false, written = false;
+    for (const auto& line : lines) {
+        const auto t = trim(line);
+        const bool header = t.size() >= 2 && t.front() == '[' && t.back() == ']';
+        if (header) {
+            if (in_section && !written) {
+                // Before the blank lines that end the section.
+                size_t at = updated.size();
+                while (at > 0 && trim(updated[at - 1]).empty()) --at;
+                updated.insert(updated.begin() + static_cast<long>(at), entry);
+                written = true;
+            }
+            in_section = is_section(line, wanted);
+            found_section = found_section || in_section;
+        } else if (in_section && is_key(line, lowercase(key))) {
+            if (!written) updated.push_back(entry);
+            written = true;
+            continue;
+        }
+        updated.push_back(line);
+    }
+    if (!written) {
+        if (!found_section) {
+            if (!updated.empty() && !trim(updated.back()).empty()) updated.emplace_back();
+            updated.push_back("[" + wanted + "]");
+        }
+        updated.push_back(entry);
+    }
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream output(tmp, std::ios::trunc);
+        if (!output) {
+            error = "could not open file for writing";
+            return false;
+        }
+        for (const auto& line : updated) output << line << '\n';
+        if (!output) {
+            error = "failed while writing file";
+            return false;
+        }
+    }
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        error = "could not replace the file";
+        return false;
+    }
     return true;
 }
 

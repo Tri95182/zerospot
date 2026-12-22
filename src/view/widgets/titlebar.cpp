@@ -84,6 +84,39 @@ TitleBar::~TitleBar() {
     }
 }
 
+void TitleBar::set_badge(const char* text) {
+    if (!badge_label_ || !title_label_) return;
+    const bool show = text && text[0];
+    lv_obj_remove_flag(title_label_, LV_OBJ_FLAG_HIDDEN);
+    if (!show) {
+        lv_obj_add_flag(badge_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_width(title_label_, 142);
+        return;
+    }
+    // Room up to the Wi-Fi and battery icons (about x = 186).
+    constexpr int kLeft = 8;
+    constexpr int kRight = 186;
+    constexpr int kGap = 6;
+    lv_label_set_long_mode(badge_label_, LV_LABEL_LONG_CLIP);
+    lv_obj_set_width(badge_label_, LV_SIZE_CONTENT);
+    lv_label_set_text(badge_label_, text);
+    lv_obj_set_width(title_label_, LV_SIZE_CONTENT);
+    lv_obj_update_layout(core_obj_);
+    const int badge_w = lv_obj_get_width(badge_label_);
+    const int title_w = lv_obj_get_width(title_label_);
+    if (kLeft + title_w + kGap + badge_w <= kRight) {
+        // "Now Playing  Lossless · 24-bit"
+        lv_obj_align_to(badge_label_, title_label_, LV_ALIGN_OUT_RIGHT_MID, kGap, 1);
+    } else {
+        // Too long for both: the quality alone.
+        lv_obj_add_flag(title_label_, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_long_mode(badge_label_, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(badge_label_, std::min(badge_w, kRight - kLeft));
+        lv_obj_align(badge_label_, LV_ALIGN_LEFT_MID, kLeft, 0);
+    }
+    lv_obj_remove_flag(badge_label_, LV_OBJ_FLAG_HIDDEN);
+}
+
 void TitleBar::build() {
     if (core_obj_) {
         return;
@@ -104,6 +137,14 @@ void TitleBar::build() {
     lv_obj_set_style_text_font(title, title_font ? title_font : &lv_font_montserrat_14, 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 8, 0);
     reactive::bind_theme(title, view_model_.dark_mode_subject(), reactive::ThemeRole::Text);
+    title_label_ = title;
+
+    badge_label_ = lv_label_create(core_obj_);
+    const lv_font_t* badge_font = assets_.load_standard_font(12, app::StandardFontWeight::Regular);
+    lv_obj_set_style_text_font(badge_label_, badge_font ? badge_font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(badge_label_, lv_color_hex(0x1ed760), 0);
+    lv_label_set_text(badge_label_, "");
+    lv_obj_add_flag(badge_label_, LV_OBJ_FLAG_HIDDEN);
 
     auto* status = lv_obj_create(core_obj_);
     lv_obj_remove_style_all(status);

@@ -16,6 +16,7 @@
 #include "linux_input.h"
 #include "logger.h"
 #include "shell.h"
+#include "system_audio.h"
 #include "theme.h"
 #include "ui_context.h"
 
@@ -291,6 +292,7 @@ int Application::run() {
     helper_options.engine_port = static_cast<uint16_t>(config.engine_port);
     helper_options.soloist_port = static_cast<uint16_t>(config.soloist_port);
     helper_options.setup_port = static_cast<uint16_t>(config.setup_port);
+    helper_options.volume_normalization = config.volume_normalization;
     Helpers helpers(helper_options);
     helpers.start();
 #endif
@@ -322,6 +324,21 @@ int Application::run() {
         context.lyrics = &lyrics;
         if (!lyrics.available()) LOG_WARN("lyrics unavailable: curl not found");
     }
+    context.config_path = user_config_path;
+    context.volume_normalization = config.volume_normalization;
+    context.output = config.output;
+    context.lyrics_on = config.lyrics;
+    context.set_lyrics = [&context, &lyrics](bool on) {
+        if (on) lyrics.start();
+        context.lyrics = on ? &lyrics : nullptr;
+        context.lyrics_on = on;
+    };
+    context.set_album_art = [&context, &art](bool on) {
+        if (on) art.start();
+        context.album_art = on;
+    };
+    player::audio::SystemAudio system_audio;
+    context.audio = &system_audio;
 
     player::Shell shell(context);
     shell.build();

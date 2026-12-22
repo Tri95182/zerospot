@@ -40,6 +40,7 @@ struct HelperOptions {
     std::string device_name = "Cardputer Zero";
     int initial_volume = 60;
     int soloist_cache_mb = 512;
+    std::string volume_normalization; // Soloist --volume-normalization (empty: its own)
     bool use_keyring = true; // store the Soloist key with secret-tool when a keyring answers
     std::string secret_tool = "/usr/bin/secret-tool";
 };
@@ -65,6 +66,8 @@ public:
     void sign_out_engine() override;
     void open_setup_page() override;
     void close_setup_page() override;
+    void set_volume_normalization(const std::string& level) override;
+    std::string soloist_version() const override;
 
 private:
     enum Kind { kEngine = 0, kSoloist, kQueue, kSetup, kFetch, kKindCount };
@@ -123,6 +126,7 @@ private:
     uint64_t fetch_retry_at_ms_{0};
     // Soloist said its build expired (exit 10): a fetch looks for a newer one.
     bool soloist_expired_{false};
+    std::string soloist_version_;
     int64_t fetch_bin_mtime_{-1}; // the program's mtime when the fetch started (-1: none)
 };
 

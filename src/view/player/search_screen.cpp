@@ -60,6 +60,8 @@ public:
 
     bool wants_text_input() const override { return editing_; }
 
+    const ListItem* selected_item() const override { return editing_ || !list_ ? nullptr : list_->selected_item(); }
+
     const ListItem* selected_song() const override {
         if (editing_ || !list_) return nullptr;
         const ListItem* item = list_->selected_item();

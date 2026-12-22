@@ -153,7 +153,9 @@ set(CPACK_DEBIAN_PACKAGE_REPLACES "zerotune")
 # font (also Japanese, Chinese and Korean titles). fonts-dejavu-core: the
 # symbols Noto CJK lacks (IPA letters, dice, ◊). libsecret-tools: keeps
 # the Soloist API key in the keyring where one runs (Gh0st OS).
-set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, libpulse0, curl, fonts-noto-cjk, fonts-dejavu-core, libsecret-tools")
+# pulseaudio-utils: pactl, for Settings > Output (lists outputs, moves
+# ZeroSpot's own stream). A client tool only; no sound server.
+set(APP_DEBIAN_DEPENDS "libc6, libstdc++6, libgcc-s1, libfreetype6, libpng16-16, libjpeg62-turbo, zlib1g, libpulse0, curl, fonts-noto-cjk, fonts-dejavu-core, libsecret-tools, pulseaudio-utils")
 if(FMT_INCLUDE_DIR AND FMT_LIBRARY)
     string(APPEND APP_DEBIAN_DEPENDS ", libfmt10")
 endif()

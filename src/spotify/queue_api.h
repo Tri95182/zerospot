@@ -51,6 +51,10 @@ struct QueueSnapshot {
     // paused at resume_position_ms, and play sends /resume.
     bool resume{false};
     int64_t resume_position_ms{0};
+    // Sleep timer: music pauses at this time (Unix ms, 0 = none), or at the
+    // end of the song playing (sleep_end_of_song).
+    int64_t sleep_at_epoch_ms{0};
+    bool sleep_end_of_song{false};
 
     bool driving() const { return reachable && mode == "zerospot"; }
 };

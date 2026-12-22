@@ -26,6 +26,12 @@ struct ApplicationConfig {
 
     // [ui]
     bool album_art = true; // download covers with the system curl binary
+
+    // [audio] Soloist's volume levelling: off | quiet | normal | loud | auto
+    // (empty: leave Soloist's own saved choice). output: auto | usb | builtin |
+    // hdmi (where ZeroSpot's sound goes; auto follows the system).
+    std::string volume_normalization;
+    std::string output = "auto";
 };
 
 bool load_application_config(const std::string& path,
@@ -34,5 +40,10 @@ bool load_application_config(const std::string& path,
 bool save_application_config(const std::string& path,
                              const ApplicationConfig& config,
                              std::string& error);
+
+// Sets one `key=value` in `[section]` of the config file, keeping the rest
+// of the file as it is (Settings saves each change this way).
+bool save_config_value(const std::string& path, const std::string& section, const std::string& key,
+                       const std::string& value, std::string& error);
 
 } // namespace app

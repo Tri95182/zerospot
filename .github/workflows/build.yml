@@ -38,6 +38,10 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined -Isrc/app -Isrc/view/player tests/helpers_test.cpp src/app/helpers.cpp -lpthread -o helpers_test
           ./helpers_test
           for script in packaging/*.sh cmake/templates/postinst.in cmake/templates/postrm.in; do sh -n "$script"; done
+      - name: Settings tests (quality label, config writer, outputs, USB format rule)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/app -Isrc/view/player tests/settings_test.cpp src/view/player/system_audio.cpp src/app/application_config.cpp src/spotify/*.cpp -lpthread -o settings_test
+          ./settings_test
       - name: Up Next service tests
         run: |
           set -o pipefail
