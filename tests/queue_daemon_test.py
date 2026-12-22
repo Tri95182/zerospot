@@ -208,6 +208,25 @@ def main():
         check(wait_for(lambda: not q("/state").get("current")), "end of the list: nothing current (%s, Soloist %s)"
               % (q("/state").get("mode"), now()))
 
+        # Pausing a second before a song's end stays paused (Soloist says
+        # "paused" at the end too; that must not count as the song ending).
+        q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                    "start": {"uri": atracks[0], "title": "first"}, "start_index": 0})
+        check(wait_for(lambda: now()["uri"] == atracks[0]), "pause near the end: first album song plays")
+        time.sleep(0.4)
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 1200})
+        check(wait_for(lambda: atracks[1] in now()["queue"], 3),
+              "pause near the end: the next song is preloaded (%s)" % now()["queue"])
+        http(ENGINE, "/mock/soloist/pause", {})
+        time.sleep(1.5)
+        check(now()["uri"] == atracks[0] and now()["status"] == "paused",
+              "pause 1 s before the end: stays paused on the same song (%s)" % now())
+        # ...and when it really plays to the end, Up Next goes on.
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: now()["uri"] == atracks[1], 6),
+              "...played to the end: the next song (%s)" % now())
+        q("/clear")
+
         # Next right after starting an album, while its list still loads:
         # the next song once the list is there (not the album's first song).
         q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",

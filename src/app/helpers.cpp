@@ -37,9 +37,11 @@ constexpr uint64_t kFetchRetryMs = 5 * 60 * 1000;
 constexpr int kStopGraceMs = 1500;          // Gh0st OS kills the app 3 s after SIGTERM
 constexpr size_t kMaxLine = 400;
 
-// Exit codes of zerospot-soloist-launch.
-constexpr int kExitNotDownloaded = 10;
-constexpr int kExitNoKey = 11;
+// Exit codes of zerospot-soloist-launch (20, 21: its own; Soloist itself
+// exits with 10 when its build has expired).
+constexpr int kExitSoloistExpired = 10;
+constexpr int kExitNotDownloaded = 20;
+constexpr int kExitNoKey = 21;
 
 uint64_t now_ms() {
     timespec ts{};
@@ -285,6 +287,12 @@ std::string Helpers::soloist_bin() const { return soloist_dir() + "/soloist"; }
 
 bool Helpers::soloist_installed() const { return ::access(soloist_bin().c_str(), X_OK) == 0; }
 
+int64_t Helpers::soloist_mtime() const {
+    struct stat st {};
+    if (::stat(soloist_bin().c_str(), &st) != 0) return -1;
+    return static_cast<int64_t>(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec;
+}
+
 // Soloist builds expire after 90 days: look for a newer one once a day,
 // when the app opens.
 bool Helpers::soloist_check_due() const {
@@ -489,6 +497,7 @@ void Helpers::start_fetch() {
     Child& f = children_[kFetch];
     if (f.pid > 0) return;
     if (!make_private_dir(soloist_dir())) return;
+    fetch_bin_mtime_ = soloist_mtime();
     if (spawn(kFetch)) {
         std::lock_guard<std::mutex> lock(mutex_);
         status_.soloist_downloading = !soloist_installed();
@@ -574,14 +583,26 @@ void Helpers::on_exit(Kind kind, int status) {
         status_.soloist_downloading = false;
         if (code == 0 && soloist_installed()) {
             std::ofstream(soloist_dir() + "/checked").put('\n'); // rewritten: a new date
-            status_.soloist_problem.clear();
+            const bool changed = soloist_mtime() != fetch_bin_mtime_;
             Child& s = children_[kSoloist];
-            if (s.pid < 0) s.restart_at_ms = 0; // start it now
             fetch_retry_at_ms_ = 0;
+            if (soloist_expired_ && !changed) {
+                // Spotify has nothing newer yet: try again later, not in a loop.
+                status_.soloist_problem =
+                    "Spotify Soloist has expired and no newer version is out yet. Trying again in 5 minutes.";
+                if (s.pid < 0) s.restart_at_ms = now + kFetchRetryMs;
+            } else {
+                soloist_expired_ = false;
+                status_.soloist_problem.clear();
+                if (s.pid < 0) s.restart_at_ms = 0; // start it now
+            }
         } else {
-            if (!soloist_installed()) {
-                status_.soloist_problem = "Couldn't download Spotify Soloist" +
-                                          (c.last_line.empty() ? std::string(".") : ": " + c.last_line);
+            if (!soloist_installed() || soloist_expired_) {
+                status_.soloist_problem = std::string(soloist_expired_ ? "Spotify Soloist has expired and the new "
+                                                                         "version couldn't be downloaded"
+                                                                       : "Couldn't download Spotify Soloist") +
+                                          (c.last_line.empty() ? std::string(".") : ": " + c.last_line) +
+                                          (soloist_expired_ ? " Trying again in 5 minutes." : "");
             }
             fetch_retry_at_ms_ = now + kFetchRetryMs;
         }
@@ -595,7 +616,18 @@ void Helpers::on_exit(Kind kind, int status) {
     c.restart_at_ms = now + delay;
 
     if (kind == kSoloist) {
-        if (code == kExitNotDownloaded) {
+        if (code == kExitSoloistExpired) {
+            // Soloist builds expire (about 90 days): get the new one, then
+            // start again (the fetch's end does that); try again in 5 minutes
+            // if the fetch can't run.
+            soloist_expired_ = true;
+            c.restart_at_ms = now + kFetchRetryMs;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                status_.soloist_problem = "Updating Spotify Soloist (this version has expired)...";
+            }
+            start_fetch();
+        } else if (code == kExitNotDownloaded) {
             c.restart_at_ms = 0; // ensure_running fetches it first
         } else if (code == kExitNoKey) {
             c.restart_at_ms = kNever; // until a key is saved

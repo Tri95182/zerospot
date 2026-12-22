@@ -410,6 +410,12 @@ class Handler(BaseHTTPRequestHandler):
                         SOLOIST.position, SOLOIST.started = max(0, cur["duration"] - int(b.get("left_ms", 8000))), time.time()
                         SOLOIST.broadcast({"type": "position_sync", "position": SOLOIST.position_obj()})
                 return self.send_json(200, {})
+            if p == "/mock/soloist/pause":  # tests: you pause (the phone or the app)
+                with SOLOIST.lock:
+                    SOLOIST.position, SOLOIST.status = SOLOIST.pos(), "paused"
+                    SOLOIST.broadcast({"type": "playback_changed", "status": "paused"},
+                                      {"type": "position_sync", "position": SOLOIST.position_obj()})
+                return self.send_json(200, {})
             if p == "/mock/soloist/next":  # tests: the song ends, the next one starts
                 with SOLOIST.lock:
                     if SOLOIST.queue:

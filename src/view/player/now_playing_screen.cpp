@@ -176,13 +176,7 @@ public:
             lv_label_set_text(album_, track.album.c_str());
             liked_ = false;
             like_known_ = false;
-            ctx_.engine.is_liked(track.uri, guarded(alive_, [this, uri = track.uri](bool ok, bool liked) {
-                if (ok && uri == shown_uri_) {
-                    liked_ = liked;
-                    like_known_ = true;
-                    refresh_like();
-                }
-            }));
+            check_like();
             refresh_like();
             update_art(track);
         }
@@ -261,10 +255,17 @@ public:
         on_status();
     }
 
+    void on_show() override {
+        // Back on Now Playing: the heart may have changed elsewhere (the phone).
+        if (!shown_uri_.empty() && lv_tick_elaps(like_checked_at_) > kLikeRecheckOnShowMs) check_like();
+    }
+
     void on_tick() override {
         const PlayerStatus& status = ctx_.engine.status();
         if (!status.has_track) return;
         verify_change(status);
+        // Keep the heart up to date while you look at it (a like on the phone).
+        if (!shown_uri_.empty() && lv_tick_elaps(like_checked_at_) > kLikeRecheckMs) check_like();
         const int64_t position = ctx_.engine.estimated_position_ms();
         const int64_t duration = std::max<int64_t>(status.track.duration_ms, 1);
         lv_label_set_text(elapsed_, spotify::format_duration(position).c_str());
@@ -491,7 +492,10 @@ private:
         like_known_ = true;
         refresh_like();
         Shell* shell = ctx_.shell;
+        ++like_saving_;
         ctx_.engine.set_liked(uri, target, guarded(alive_, [this, shell, uri](bool ok, bool value) {
+            --like_saving_;
+            like_checked_at_ = lv_tick_get(); // what we just saved is current
             if (!ok) {
                 if (uri == shown_uri_) {
                     liked_ = !value;
@@ -569,8 +573,31 @@ private:
         int share; // thirds of the extra height this object moves down
     };
     std::vector<Placed> base_y_;
+    // Asks Spotify whether the shown song is liked (on a new song, every
+    // 30 s while Now Playing is open, and when you come back to it). A
+    // check never overrides a like you just made.
+    void check_like() {
+        like_checked_at_ = lv_tick_get();
+        if (shown_uri_.empty() || like_checking_uri_ == shown_uri_) return;
+        like_checking_uri_ = shown_uri_;
+        const int saving_before = like_saving_;
+        ctx_.engine.is_liked(shown_uri_, guarded(alive_, [this, uri = shown_uri_, saving_before](bool ok, bool liked) {
+            if (like_checking_uri_ == uri) like_checking_uri_.clear();
+            if (!ok || uri != shown_uri_ || like_saving_ > 0 || saving_before > 0) return;
+            if (like_known_ && liked == liked_) return;
+            liked_ = liked;
+            like_known_ = true;
+            refresh_like();
+        }));
+    }
+
+    static constexpr uint32_t kLikeRecheckMs = 30000;
+    static constexpr uint32_t kLikeRecheckOnShowMs = 3000;
     bool liked_{false};
     bool like_known_{false};
+    std::string like_checking_uri_; // a check for this song is on its way
+    int like_saving_{0};
+    uint32_t like_checked_at_{0};
 };
 
 } // namespace

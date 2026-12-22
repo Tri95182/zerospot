@@ -99,6 +99,7 @@ private:
     std::string soloist_dir() const;
     std::string soloist_bin() const;
     bool soloist_installed() const;
+    int64_t soloist_mtime() const; // -1 if not there
     bool soloist_check_due() const;
     void start_fetch();
     std::string load_key();   // file first (moved into the keyring), then the keyring
@@ -120,6 +121,9 @@ private:
     player::HelperStatus status_;
     std::string pending_key_; // loaded for the next Soloist start only
     uint64_t fetch_retry_at_ms_{0};
+    // Soloist said its build expired (exit 10): a fetch looks for a newer one.
+    bool soloist_expired_{false};
+    int64_t fetch_bin_mtime_{-1}; // the program's mtime when the fetch started (-1: none)
 };
 
 } // namespace app

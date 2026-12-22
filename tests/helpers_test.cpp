@@ -112,13 +112,14 @@ int main() {
     write_script(lib + "/zerospot-setup", fake_loop("setup"));
     // Soloist: reports the key's length (never the key) and a failed sign-in.
     write_script(lib + "/zerospot-soloist-launch",
-                 "[ -x \"$ZEROSPOT_SOLOIST_BIN\" ] || exit 10\n"
-                 "[ -n \"$API_KEY\" ] || exit 11\n"
+                 "[ -e \"$HOME/expired\" ] && exit 10\n" // Soloist: this build has expired
+                 "[ -x \"$ZEROSPOT_SOLOIST_BIN\" ] || exit 20\n"
+                 "[ -n \"$API_KEY\" ] || exit 21\n"
                  "echo \"soloist key-length ${#API_KEY}\" >> \"$HT_LOG\"\n"
                  "echo 'login failed: invalid API key'\n" +
                      fake_loop("soloist"));
     write_script(lib + "/zerospot-soloist-fetch",
-                 "echo \"fetch $1\" >> \"$HT_LOG\"\nsleep 0.3\nmkdir -p \"$1\"\n"
+                 "echo \"fetch $1\" >> \"$HT_LOG\"\nsleep 0.3\nmkdir -p \"$1\"\nrm -f \"$HOME/expired\"\n"
                  "printf '#!/bin/sh\\n' > \"$1/soloist\"; chmod 700 \"$1/soloist\"\necho Installed test\n");
 
     // The key from the phone page.
@@ -177,12 +178,21 @@ int main() {
         helpers.restart_soloist();
         check("restart Soloist", wait_for([&] { return count_lines(log, "start soloist") == 2; }, 4000));
 
+        // Soloist's build expired (it exits with 10): the new one is fetched,
+        // then Soloist starts again (not a restart loop, not "not downloaded").
+        std::ofstream(home + "/expired") << "1";
+        helpers.restart_soloist();
+        check("expired Soloist: a new one is fetched", wait_for([&] { return count_lines(log, "fetch ") == 2; }, 4000));
+        check("expired Soloist: then it starts again",
+              wait_for([&] { return count_lines(log, "start soloist") == 3; }, 4000));
+        check("expired Soloist: no problem left", helpers.helper_status().soloist_problem.empty());
+
         // No key at all: Soloist waits for one.
         ::unlink((config + "/soloist.env").c_str());
         helpers.restart_soloist();
         check("no key: Soloist waits", wait_for([&] { return !helpers.helper_status().has_key; }, 3000));
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        check("and doesn't start", count_lines(log, "start soloist") == 2);
+        check("and doesn't start", count_lines(log, "start soloist") == 3);
 
         const auto t0 = std::chrono::steady_clock::now();
         helpers.stop();

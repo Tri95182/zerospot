@@ -223,6 +223,9 @@ private:
     // started -> ignored; otherwise, if Soloist still plays it, the phone
     // took over.
     static constexpr uint64_t kForeignWaitMs = 1500;
+    // How close to the end a stop must be to count as the song ending
+    // (the tick runs every 100 ms; Soloist's events lag a little).
+    static constexpr int64_t kEndedSlackMs = 400;
     std::string foreign_uri_;
     uint64_t foreign_at_ms_{0};
     struct Added {
@@ -558,8 +561,14 @@ void QueueService::tick() {
         const int64_t duration = s.item.duration_ms;
         const int64_t remaining = duration > 0 ? duration - soloist_.position_ms() : -1;
         // Soloist stopped at the end without starting anything (the preload
-        // was missed): go on ourselves.
-        if (duration > 0 && remaining < 1500 && s.status != "playing" && s.status != "buffering" &&
+        // was missed): go on ourselves. A pause looks the same to us (Soloist
+        // says "paused" either way), so it only counts as the end when the
+        // song really got there: the stopped position is at the end, or our
+        // last look while it played was a moment before it. Pausing 1 s
+        // before the end stays paused.
+        const bool reached_end =
+            remaining <= kEndedSlackMs || (last_remaining_ms_ >= 0 && last_remaining_ms_ <= kEndedSlackMs);
+        if (duration > 0 && reached_end && s.status != "playing" && s.status != "buffering" &&
             was_playing_) {
             last_remaining_ms_ = -1;
             was_playing_ = false;

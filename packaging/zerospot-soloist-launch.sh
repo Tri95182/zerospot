@@ -9,7 +9,8 @@
 #   ZEROSPOT_SOLOIST_BIN    the downloaded Soloist (~/.local/share/zerospot/soloist/soloist)
 #   ZEROSPOT_SOLOIST_DATA   its sign-in data;  ZEROSPOT_SOLOIST_CACHE  its cache
 #   API_KEY                 your Soloist API key (never printed)
-# Exit 10: Soloist isn't downloaded. Exit 11: no API key.
+# Exit 20: Soloist isn't downloaded. Exit 21: no API key. (Soloist itself
+# exits with 10 when its build has expired; ZeroSpot then downloads the new one.)
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -26,11 +27,11 @@ if [ -z "$BIN" ] || [ -z "$DATA_DIR" ] || [ -z "$CACHE_DIR" ]; then
 fi
 if [ ! -x "$BIN" ]; then
     echo "zerospot-soloist: Soloist is not downloaded yet" >&2
-    exit 10
+    exit 20
 fi
 if [ -z "${API_KEY:-}" ]; then
     echo "zerospot-soloist: no API key yet; add it from a phone (ZeroSpot shows a QR code)" >&2
-    exit 11
+    exit 21
 fi
 
 # Soloist restores the saved Spotify login once, right at startup; a restore
