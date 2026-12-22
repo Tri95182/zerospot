@@ -43,7 +43,7 @@ std::string read_file(const std::string& path) {
     return ss.str();
 }
 
-const char* kSinks = R"([
+const char* kSinks = R"json([
  {"index":56,"state":"RUNNING","name":"alsa_output.usb-Apple__Inc._EarPods_DP9-00.analog-stereo",
   "description":"EarPods Analog Stereo","sample_specification":"s24le 2ch 48000Hz",
   "active_port":"analog-output","ports":[{"name":"analog-output","availability":"availability unknown"}]},
@@ -52,12 +52,12 @@ const char* kSinks = R"([
  {"index":58,"state":"SUSPENDED","name":"alsa_output.platform-fef00700.hdmi.hdmi-stereo",
   "description":"HDMI","sample_specification":"s16le 2ch 44100Hz",
   "active_port":"hdmi-output-0","ports":[{"name":"hdmi-output-0","availability":"not available"}]}
-])";
+])json";
 
-const char* kStreams = R"([
+const char* kStreams = R"json([
  {"index":90,"sink":57,"properties":{"application.name":"Firefox","application.process.binary":"firefox"}},
  {"index":91,"sink":56,"properties":{"application.name":"Spotify (ZeroSpot)","application.process.binary":"soloist"}}
-])";
+])json";
 
 void test_quality_label() {
     check(spotify::quality_label("lossless", 24) == "Lossless \xC2\xB7 24-bit", "lossless 24-bit label");
