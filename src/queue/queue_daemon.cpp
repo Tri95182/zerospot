@@ -278,6 +278,7 @@ private:
     int64_t sleep_at_ms_{0}; // Unix ms, 0 = off
     bool sleep_end_song_{false};
     std::string sleep_song_uri_; // the song to finish (end of song)
+    bool in_command_{false};     // handling a request from the app
     void tick_sleep();
     void sleep_now();
 };
@@ -372,6 +373,15 @@ void QueueService::sync_repeat() {
 void QueueService::play_current() {
     if (!core_.has_current()) return;
     const std::string uri = core_.current().item.uri;
+    if (sleep_end_song_) {
+        if (!in_command_) {
+            // Up Next would go on by itself (a stale preload started, the list
+            // moved on): the sleep timer stops here instead.
+            sleep_now();
+            return;
+        }
+        sleep_song_uri_ = uri; // you picked it: end of this song now
+    }
     const SoloistState& s = soloist_.state();
     requested_.push_back({uri, now_ms(), core_.current().item.title});
     if (requested_.size() > 8) requested_.erase(requested_.begin());
@@ -685,6 +695,11 @@ void QueueService::tick_sleep() {
     if (!sleep_end_song_) return;
     const SoloistState& s = soloist_.state();
     if (!s.has_item) return;
+    if (!requested_.empty() && s.item.uri != sleep_song_uri_) {
+        // A song you just picked is starting (maybe as another ID of it).
+        sleep_song_uri_ = s.item.uri;
+        return;
+    }
     if (sleep_song_uri_.empty()) {
         sleep_song_uri_ = s.item.uri; // set while nothing played yet
     } else if (s.item.uri != sleep_song_uri_) {
@@ -913,6 +928,13 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         status = 404;
         return "{\"error\":\"not found\"}";
     }
+    // Songs this command plays are yours: the sleep timer's "end of song"
+    // follows them (play_current).
+    in_command_ = true;
+    struct CommandDone {
+        bool& flag;
+        ~CommandDone() { flag = false; }
+    } command_done{in_command_};
     const bool external = mode_ == Mode::External;
     // Restored Up Next (paused since the last run): anything that plays
     // something now replaces the pending resume.
