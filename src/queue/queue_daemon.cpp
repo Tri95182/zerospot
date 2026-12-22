@@ -697,6 +697,7 @@ void QueueService::tick_sleep() {
     if (!s.has_item) return;
     if (!requested_.empty() && s.item.uri != sleep_song_uri_) {
         // A song you just picked is starting (maybe as another ID of it).
+        log_line("sleep timer: follows " + s.item.uri);
         sleep_song_uri_ = s.item.uri;
         return;
     }
@@ -1107,7 +1108,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         sleep_song_uri_ = sleep_end_song_ && soloist_.state().has_item ? soloist_.state().item.uri : "";
         if (sleep_end_song_) sleep_at_ms_ = 0;
         if (sleep_end_song_) preloaded_for_.clear();
-        log_line(sleep_end_song_ ? "sleep timer: end of this song"
+        log_line(sleep_end_song_ ? "sleep timer: end of this song (" + sleep_song_uri_ + ")"
                  : sleep_at_ms_   ? "sleep timer: " + std::to_string(minutes) + " min"
                                   : "sleep timer off");
     } else if (path == "/remove") {

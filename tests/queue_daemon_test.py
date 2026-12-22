@@ -245,9 +245,9 @@ def main():
         check(st.get("sleep_end_of_song") is True and not st.get("sleep_at"), "sleep timer: end of song set (%s)" % st)
         http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 1200})
         time.sleep(1.5)
-        check(atracks[1] not in now()["queue"], "sleep timer: the next song isn't preloaded (%s)" % now()["queue"])
+        check(atracks[1] not in now()["queue"], "sleep timer: the next song isn't preloaded (%s; next in the album %s, after %s)" % (now()["queue"], atracks[1], atracks[2]))
         http(ENGINE, "/mock/soloist/end", {})
-        check(wait_for(lambda: now()["status"] != "playing", 6), "sleep timer: paused at the end (%s)" % now())
+        check(wait_for(lambda: now()["status"] != "playing", 6), "sleep timer: paused at the end (%s; Up Next %s)" % (now(), {k: q("/state").get(k) for k in ("mode", "sleep_end_of_song")}))
         check(wait_for(lambda: not q("/state").get("sleep_end_of_song")), "sleep timer: off once used")
         # Minutes: a time to pause at; {} turns it off.
         before_ms = time.time() * 1000
