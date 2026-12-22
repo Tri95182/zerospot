@@ -191,7 +191,11 @@ bool QueueCore::load_context(const std::vector<ListItem>& tracks) {
         for (int i = 0; i < n && anchor < 0; ++i) {
             if (spotify::same_song(tracks_[i], current_.item)) anchor = i; // relinked: same recording, never the name alone
         }
-        if (anchor >= 0) current_.id = "c" + std::to_string(anchor);
+        if (anchor >= 0) {
+            current_.id = "c" + std::to_string(anchor);
+            // The list's entry has the song's details (artist, length, links).
+            if (!tracks_[anchor].placeholder) current_.item = tracks_[anchor];
+        }
     }
     pending_start_ = false;
     rebuild_order(anchor);

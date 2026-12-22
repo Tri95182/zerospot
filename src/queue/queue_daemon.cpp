@@ -174,7 +174,7 @@ private:
     bool soloist_on_current() const {
         const SoloistState& s = soloist_.state();
         if (!core_.has_current() || !s.has_item) return false;
-        return same_song(core_.current().item, s.item);
+        return is_song(core_.current().item, s.item);
     }
     void prune_added();
     bool in_added(const std::string& uri) const;
@@ -216,7 +216,24 @@ private:
     struct Requested {
         std::string uri;
         uint64_t at_ms;
+        std::string title;
     };
+    // Relinked songs: Spotify played <first> when we asked for <second> (the
+    // same recording under another id). Learned from our own requests, so
+    // later events match by id.
+    std::vector<std::pair<std::string, std::string>> relinked_;
+    std::string relinked_to(const std::string& played_uri) const {
+        for (const auto& r : relinked_) {
+            if (r.first == played_uri) return r.second;
+        }
+        return "";
+    }
+    // Is `played` (Soloist) this song of ours? Id, learned relink, or the
+    // same recording by its details (song_match.h).
+    bool is_song(const ListItem& ours, const Track& played) const {
+        if (ours.uri.empty() || played.uri.empty()) return false;
+        return same_song(ours, played) || relinked_to(played.uri) == ours.uri;
+    }
     std::vector<Requested> requested_;
     std::string skipping_uri_;   // a stale preload we skip through on the way
     uint64_t repeat_one_quiet_until_ms_{0}; // tick_repeat_one: once per song end
@@ -350,7 +367,7 @@ void QueueService::play_current() {
     if (!core_.has_current()) return;
     const std::string uri = core_.current().item.uri;
     const SoloistState& s = soloist_.state();
-    requested_.push_back({uri, now_ms()});
+    requested_.push_back({uri, now_ms(), core_.current().item.title});
     if (requested_.size() > 8) requested_.erase(requested_.begin());
     preloaded_for_.clear();
     last_remaining_ms_ = -1;
@@ -408,7 +425,7 @@ void QueueService::on_track_changed(const Track& played) {
     // last song) changes nothing; tick_resume() follows it once it plays.
     if (resume_pending_) return;
     if (start_after_current_ && !waiting_uri_.empty() &&
-        (uri == waiting_uri_ || same_song(waiting_item_, played))) {
+        (uri == waiting_uri_ || is_song(waiting_item_, played))) {
         take_over_waiting_list(); // the list's first song, from Spotify's queue
         return;
     }
@@ -416,21 +433,36 @@ void QueueService::on_track_changed(const Track& played) {
         skipping_uri_.clear();
         return;
     }
+    // A song we just asked for, under another id: relinked. Remember it.
+    if (!played.name.empty() && kind_from_uri(uri) == ItemKind::Track && relinked_to(uri).empty()) {
+        for (auto r = requested_.rbegin(); r != requested_.rend(); ++r) {
+            if (r->uri != uri && !r->title.empty() && r->title == played.name) {
+                log_line("relinked: " + uri + " for " + r->uri);
+                relinked_.push_back({uri, r->uri});
+                if (relinked_.size() > 64) relinked_.erase(relinked_.begin());
+                break;
+            }
+        }
+    }
+    const std::string ours = relinked_to(uri);
     const auto asked = std::find_if(requested_.rbegin(), requested_.rend(),
-                                    [&](const Requested& r) { return r.uri == uri; });
+                                    [&](const Requested& r) { return r.uri == uri || (!ours.empty() && r.uri == ours); });
     if (asked != requested_.rend()) {
         // A song we asked for (maybe an earlier request arriving late).
         requested_.erase(requested_.begin(), asked.base());
         skipping_uri_.clear();
         foreign_uri_.clear();
-        if (mode_ != Mode::Ours && core_.has_current() && core_.current().item.uri == uri) mode_ = Mode::Ours;
+        if (mode_ != Mode::Ours && core_.has_current() &&
+            (core_.current().item.uri == uri || core_.current().item.uri == ours)) {
+            mode_ = Mode::Ours;
+        }
         return;
     }
     if (mode_ != Mode::Ours) return;
     if (core_.has_current() && uri == core_.current().item.uri) return;
     // By id; Spotify can play a song under another id than the list's (the
     // same recording relinked for this market): see song_match.h.
-    const auto is_played = [&](const QueueEntry& e) { return same_song(e.item, played); };
+    const auto is_played = [&](const QueueEntry& e) { return is_song(e.item, played); };
     if (!requested_.empty() && core_.has_current() && is_played(core_.current())) {
         requested_.clear();
         skipping_uri_.clear();
