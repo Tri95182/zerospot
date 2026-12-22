@@ -70,6 +70,8 @@ public:
     }
 
     bool handle_key(uint32_t key) override {
+        blink_start_ms_ = lv_tick_get(); // typing: the cursor shows at once
+        cursor_on_ = true;
         // Arrow keys switch the result type in both modes (while typing, the
         // arrows are Fn + Z / C: plain Z F X C type letters). The other
         // legends (, /) do so only while browsing results.
@@ -92,7 +94,11 @@ public:
 
     void on_tick() override {
         if (!editing_) return; // blink the cursor only while typing
-        cursor_on_ = !cursor_on_;
+        // One blink a second (500 ms on, 500 ms off), timed by the clock, not
+        // by how often ticks come; a key press shows it again from the start.
+        const bool on = ((lv_tick_get() - blink_start_ms_) / 500) % 2 == 0;
+        if (on == cursor_on_) return;
+        cursor_on_ = on;
         refresh_input();
     }
 
@@ -263,6 +269,7 @@ private:
     int generation_{0};
     bool editing_{true};
     bool cursor_on_{true};
+    uint32_t blink_start_ms_{0};
 };
 
 class QueueScreen final : public Screen {
