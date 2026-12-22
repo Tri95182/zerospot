@@ -396,6 +396,7 @@ def main():
               "the slow client is cut off (after %.1fs)" % cut.get("after", -1))
         # While a slow client is connected, the song's end still hands over
         # on time (requests are read on their own thread).
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "clear_queue": True})
         q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
         wait_for(lambda: now()["uri"] == uris[30])
         slow = _socket.create_connection(("127.0.0.1", QUEUE))

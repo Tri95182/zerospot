@@ -443,6 +443,10 @@ class Handler(BaseHTTPRequestHandler):
                     # sends other updates (queue) meanwhile, as in Spotify's
                     # autoplay; a held seek must not fall back to older spots.
                     SOLOIST.seek_lag_ms = int(b.get("seek_lag_ms", 0))
+                    # tests: start from an empty Spotify queue (leftovers of
+                    # earlier checks would change what plays next).
+                    if b.get("clear_queue"):
+                        SOLOIST.queue = []
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
