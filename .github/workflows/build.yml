@@ -40,8 +40,12 @@ jobs:
           for script in packaging/*.sh cmake/templates/postinst.in cmake/templates/postrm.in; do sh -n "$script"; done
       - name: Settings tests (quality label, config writer, outputs, USB format rule)
         run: |
-          g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/app -Isrc/view/player tests/settings_test.cpp src/view/player/system_audio.cpp src/app/application_config.cpp src/spotify/*.cpp -lpthread -o settings_test
-          ./settings_test
+          set -o pipefail
+          if ! { g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/app -Isrc/view/player tests/settings_test.cpp src/view/player/system_audio.cpp src/app/application_config.cpp src/spotify/*.cpp -lpthread -o settings_test && ./settings_test; } 2>&1 | tee settings.log; then
+            msg=$( { grep -E "FAIL|error|runtime error" settings.log | head -30; echo ...; tail -8 settings.log; } | sed -e 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Settings tests::${msg}"
+            exit 1
+          fi
       - name: Up Next service tests
         run: |
           set -o pipefail
