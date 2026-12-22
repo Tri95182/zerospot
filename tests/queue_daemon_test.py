@@ -3,10 +3,13 @@
 # SPDX-License-Identifier: MIT
 """End-to-end test of the queue service against the mock engine + mock Soloist.
 
-    python3 tests/queue_daemon_test.py ./zerospot-queue
+    python3 tests/queue_daemon_test.py ./zerospot-queue [./queue_push_test]
 Starts its own mock engine (tools/mock_engine.py) and the queue service.
 """
 import json
+import shutil
+import tempfile
+import threading
 import os
 import subprocess
 import sys
@@ -81,11 +84,17 @@ def list_tracks(uri):
 
 def main():
     binary = sys.argv[1]
+    push_test = sys.argv[2] if len(sys.argv) > 2 else None  # tests/queue_push_test.cpp
     mock = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools/mock_engine.py"), "--port", str(ENGINE),
                              "--soloist-port", str(SOLOIST)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
-    daemon = subprocess.Popen([binary, "--port", str(QUEUE), "--engine-port", str(ENGINE),
-                               "--soloist-port", str(SOLOIST)])
+    cache = tempfile.mkdtemp(prefix="zs-queue-test-")
+    env = dict(os.environ, XDG_CACHE_HOME=cache)
+
+    def start_daemon():
+        return subprocess.Popen([binary, "--port", str(QUEUE), "--engine-port", str(ENGINE),
+                                 "--soloist-port", str(SOLOIST), "--wait-ms", "2000"], env=env)
+    daemon = start_daemon()
     try:
         time.sleep(0.8)
         http(ENGINE, "/mock/approve", {})
@@ -381,15 +390,99 @@ def main():
         time.sleep(0.3)
         started = time.time()
         status, _ = http(QUEUE, "/state")
-        check(status == 200 and time.time() - started < 5,
+        check(status == 200 and time.time() - started < 1.5,
               "a slow client doesn't stall Up Next (served after %.1fs)" % (time.time() - started))
         check(wait_for(lambda: "after" in cut, 10) and cut["after"] < 6,
               "the slow client is cut off (after %.1fs)" % cut.get("after", -1))
+        # While a slow client is connected, the song's end still hands over
+        # on time (requests are read on their own thread).
+        q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
+        wait_for(lambda: now()["uri"] == uris[30])
+        slow = _socket.create_connection(("127.0.0.1", QUEUE))
+        slow.send(b"GET /state HTTP/1.1\r\nX-Slow: a")
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 8000})
+        check(wait_for(lambda: now()["queue"] == [uris[31]], 3), "preload on time with a slow client connected")
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: q("/state")["current"]["item"]["uri"] == uris[31], 2),
+              "song end handled on time with a slow client connected")
+        slow.close()
+
+        # Push: GET /state?wait=<tag> answers as soon as Up Next changes,
+        # with 304 when nothing changed for the wait time (2 s here).
+        status, body = raw_state()
+        tag = fnv_tag(body)
+        started = time.time()
+        status, _ = raw_state("?wait=" + tag)
+        check(status == 304 and 1.5 < time.time() - started < 4,
+              "wait: unchanged -> 304 after the wait (%s, %.1fs)" % (status, time.time() - started))
+        got = {}
+
+        def waiter():
+            t0 = time.time()
+            got["status"], got["body"] = raw_state("?wait=" + tag)
+            got["after"] = time.time() - t0
+        th = threading.Thread(target=waiter, daemon=True)
+        th.start()
+        time.sleep(0.4)
+        q("/next")
+        th.join(5)
+        check(got.get("status") == 200 and got.get("after", 9) < 1.2,
+              "wait: answered when Up Next changed (%s after %.2fs)" % (got.get("status"), got.get("after", -1)))
+        check(json.loads(got.get("body") or b"{}").get("current", {}).get("item", {}).get("uri") == uris[32],
+              "wait: the answer is the new Up Next")
+        status, _ = raw_state("?wait=")
+        check(status == 200, "wait with no tag answers at once")
+
+        # Up Next survives a restart: saved when the service stops, restored
+        # paused (nothing plays by itself), and play goes on where it was.
+        q("/queue", {"item": {"uri": uris[3], "title": "Queued before restart"}})
+        wait_for(lambda: now()["uri"] == uris[32])
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 60000})
+        time.sleep(0.3)
+        http(ENGINE, "/mock/soloist/pause", {})
+        time.sleep(0.3)
+        saved_pos = now()["position_ms"]
+        daemon.terminate()
+        daemon.wait(5)
+        check(os.path.exists(os.path.join(cache, "zerospot", "up-next.json")), "Up Next saved on stop")
+        daemon = start_daemon()
+        time.sleep(1.0)
+        st = q("/state")
+        check(st.get("resume") and st["mode"] == "zerospot" and st["current"]["item"]["uri"] == uris[32],
+              "restored: same song, paused (%s, %s)" % (st.get("resume"), st.get("mode")))
+        check(abs(st.get("resume_position_ms", 0) - saved_pos) < 2000,
+              "restored: where it was (%s vs %s)" % (st.get("resume_position_ms"), saved_pos))
+        check(st["upcoming"][0]["item"]["uri"] == uris[3] and st["upcoming"][0]["queued"],
+              "restored: the queued song is still next")
+        check(wait_for(lambda: q("/state")["upcoming_total"] >= len(uris) - 33),
+              "restored: the rest of the list loaded")
+        time.sleep(0.5)
+        check(now()["status"] != "playing", "restored: nothing plays by itself")
+        if push_test:
+            r = subprocess.run([push_test, str(ENGINE), str(SOLOIST), str(QUEUE), "resume"], timeout=30)
+            check(r.returncode == 0, "the app shows the restored Up Next (queue_push_test resume)")
+        q("/resume")
+        check(wait_for(lambda: now()["uri"] == uris[32] and now()["status"] == "playing"), "resume: plays the song")
+        check(wait_for(lambda: now()["position_ms"] >= saved_pos - 2500, 4),
+              "resume: from where it was (%s, saved %s)" % (now()["position_ms"], saved_pos))
+        check(not q("/state").get("resume"), "resume: no longer pending")
+        if push_test:
+            r = subprocess.run([push_test, str(ENGINE), str(SOLOIST), str(QUEUE)], timeout=30)
+            check(r.returncode == 0, "Up Next pushes its changes to the app (queue_push_test)")
+        q("/stop")
+        daemon.terminate()
+        daemon.wait(5)
+        check(not os.path.exists(os.path.join(cache, "zerospot", "up-next.json")),
+              "nothing of ours playing: nothing saved")
+        daemon = start_daemon()
+        time.sleep(0.8)
+        check(q("/state")["mode"] == "idle", "...and the next start is empty")
     finally:
         daemon.terminate()
         mock.terminate()
         daemon.wait(5)
         mock.wait(5)
+        shutil.rmtree(cache, ignore_errors=True)
     if daemon.returncode not in (0, -15):
         check(False, "queue service exited with %s" % daemon.returncode)
     print("QUEUE SERVICE OK" if not failures else "QUEUE SERVICE: %d failure(s)" % failures)

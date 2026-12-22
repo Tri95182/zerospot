@@ -45,6 +45,12 @@ struct QueueSnapshot {
     std::vector<QueueEntry> upcoming; // what plays next, in order
     int upcoming_total{0};
     uint64_t generation{0};
+    // Changes when the queue service restarts (generation starts over).
+    std::string instance;
+    // Restored from the last run, not started yet: the app shows `current`
+    // paused at resume_position_ms, and play sends /resume.
+    bool resume{false};
+    int64_t resume_position_ms{0};
 
     bool driving() const { return reachable && mode == "zerospot"; }
 };

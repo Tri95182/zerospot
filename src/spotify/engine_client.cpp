@@ -7,7 +7,11 @@
 #include "engine_client.h"
 #include "song_match.h"
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <optional>
@@ -164,7 +168,12 @@ void EngineClient::start() {
     if (running_.exchange(true)) {
         return;
     }
+    if (::pipe(queue_cancel_fd_) == 0) {
+        ::fcntl(queue_cancel_fd_[0], F_SETFD, FD_CLOEXEC);
+        ::fcntl(queue_cancel_fd_[1], F_SETFD, FD_CLOEXEC);
+    }
     poller_ = std::thread([this] { poller_loop(); });
+    queue_watcher_ = std::thread([this] { queue_watch_loop(); });
     worker_ = std::thread([this] { worker_loop(); });
 }
 
@@ -176,9 +185,18 @@ void EngineClient::stop() {
         std::lock_guard<std::mutex> lock(poll_mutex_);
         poke_requested_ = true;
     }
+    if (queue_cancel_fd_[1] >= 0) {
+        const char one = 1;
+        (void)!::write(queue_cancel_fd_[1], &one, 1); // ends a waiting /state?wait=
+    }
     poll_cv_.notify_all();
     job_cv_.notify_all();
     if (poller_.joinable()) poller_.join();
+    if (queue_watcher_.joinable()) queue_watcher_.join();
+    for (int& fd : queue_cancel_fd_) {
+        if (fd >= 0) ::close(fd);
+        fd = -1;
+    }
     if (worker_.joinable()) worker_.join();
 }
 
@@ -213,6 +231,15 @@ EngineState EngineClient::state() const {
     return EngineState::Ready;
 }
 
+std::string EngineClient::soloist_other_account() const {
+    if (!soloist_ || soloist_account_.empty() || status_.username.empty()) return "";
+    const auto lower = [](std::string t) {
+        for (auto& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return t;
+    };
+    return lower(soloist_account_) == lower(status_.username) ? "" : soloist_account_;
+}
+
 bool EngineClient::soloist_ready() const {
     return soloist_ && soloist_->state().connected && soloist_->state().logged_in;
 }
@@ -220,6 +247,14 @@ bool EngineClient::soloist_ready() const {
 void EngineClient::merge_soloist() {
     if (!soloist_) return;
     const SoloistState& s = soloist_->state();
+    // Which account Soloist plays for: its Liked Songs context names it.
+    static const std::string kUserPrefix = "spotify:user:";
+    if (s.context_uri.compare(0, kUserPrefix.size(), kUserPrefix) == 0) {
+        const size_t end = s.context_uri.find(':', kUserPrefix.size());
+        if (end != std::string::npos && s.context_uri.compare(end, 11, ":collection") == 0) {
+            soloist_account_ = s.context_uri.substr(kUserPrefix.size(), end - kUserPrefix.size());
+        }
+    }
     status_.has_track = s.has_item;
     status_.track = s.item;
     status_.track.position_ms = soloist_->position_ms();
@@ -265,6 +300,28 @@ void EngineClient::merge_soloist() {
                 if (!item.artists.empty()) t.artist_list = item.artists;
             }
         }
+        const bool soloist_playing = s.status == "playing" || s.status == "buffering";
+        if (queue_.resume && queue_.has_current && !soloist_playing) {
+            // Up Next from the last time ZeroSpot was open: its song, paused
+            // where it was (play goes on from there).
+            Track t;
+            t.uri = item.uri;
+            t.name = item.title;
+            for (const auto& a : item.artists) t.artists += (t.artists.empty() ? "" : ", ") + a.name;
+            if (t.artists.empty()) t.artists = item.artist_name;
+            t.album = item.album_name;
+            t.album_uri = item.album_uri;
+            t.artist_uri = item.artist_uri;
+            t.artist_list = item.artists;
+            t.cover_url = item.image_url;
+            t.duration_ms = item.duration_ms;
+            t.position_ms = queue_.resume_position_ms;
+            status_.track = std::move(t);
+            status_.has_track = true;
+            status_.paused = true;
+            status_.stopped = false;
+            status_.buffering = false;
+        }
     }
     if (!s.device_name.empty()) status_.device_name = s.device_name;
 }
@@ -279,6 +336,11 @@ void EngineClient::post_result(DoneCallback done, bool sent) {
 
 int64_t EngineClient::estimated_position_ms() const {
     if (soloist_) {
+        // The restored song (Up Next from last time) isn't in Soloist yet.
+        if (queue_.resume && status_.has_track && status_.track.uri == queue_.current.item.uri &&
+            soloist_->state().item.uri != status_.track.uri) {
+            return status_.track.position_ms;
+        }
         return soloist_->position_ms();
     }
     if (!status_.has_track) {
@@ -292,6 +354,12 @@ int64_t EngineClient::estimated_position_ms() const {
         position = std::min(position, status_.track.duration_ms);
     }
     return std::max<int64_t>(position, 0);
+}
+
+void EngineClient::watch_engine(uint64_t ms) {
+    const uint64_t until = monotonic_ms() + ms;
+    if (until > watch_engine_until_ms_.load()) watch_engine_until_ms_ = until;
+    poke();
 }
 
 void EngineClient::poke() {
@@ -333,7 +401,6 @@ void EngineClient::poller_loop() {
     // Short timeouts: the engine is local, a slow answer means it is busy.
     HttpClient http(http_.host(), http_.port());
     http.set_timeout_ms(2500);
-    std::string queue_tag; // fingerprint of the last /state body we parsed
 
     while (running_) {
         EngineState state = EngineState::Unreachable;
@@ -372,30 +439,8 @@ void EngineClient::poller_loop() {
             error = "engine answered HTTP " + std::to_string(response.status);
         }
 
-        // The queue service (Soloist mode): Up Next, shuffle and repeat.
-        std::optional<QueueSnapshot> queue;
-        if (soloist_) {
-            HttpClient queue_http("127.0.0.1", queue_port_);
-            queue_http.set_timeout_ms(1500);
-            if (queue_refetch_.exchange(false)) queue_tag.clear();
-            const HttpResponse q = queue_http.get(queue_tag.empty() ? "/state" : "/state?if=" + queue_tag);
-            if (q.status == 304) {
-                // Unchanged: keep what we have (no download, no parse).
-            } else if (q.status == 200) {
-                queue = snapshot_from_json(json::parse(q.body));
-                queue_tag = state_tag(q.body);
-            } else {
-                queue = QueueSnapshot{};
-                queue_tag.clear();
-            }
-        }
-
         const bool playing = !soloist_ && state == EngineState::Ready && status.has_track && !status.paused;
-        post([this, state, status, pairing, error, request_started_ms, queue]() mutable {
-            // Not over a newer answer to a command sent meanwhile.
-            if (queue && request_started_ms >= last_queue_change_ms_) {
-                queue_ = std::move(*queue);
-            }
+        post([this, state, status, pairing, error, request_started_ms]() mutable {
             // A snapshot taken before the user's last command would undo the
             // optimistic update (e.g. flash "paused" again); the poke after
             // the command brings a fresh one right away.
@@ -417,15 +462,77 @@ void EngineClient::poller_loop() {
             ++status_generation_;
         });
 
+        // Soloist mode, signed in: go-librespot only answers questions (the
+        // library, search) and Soloist and Up Next push their changes, so no
+        // more polling. A failed library request or a sign-out has it look
+        // again for a while (watch_engine).
+        const bool settled =
+            soloist_ && state == EngineState::Ready && monotonic_ms() >= watch_engine_until_ms_.load();
         const auto interval = std::chrono::milliseconds(playing ? 1000 : 1500);
         std::unique_lock<std::mutex> lock(poll_mutex_);
-        poll_cv_.wait_for(lock, interval, [this] { return poke_requested_ || !running_; });
+        if (settled) {
+            poll_cv_.wait(lock, [this] { return poke_requested_ || !running_; });
+        } else {
+            poll_cv_.wait_for(lock, interval, [this] { return poke_requested_ || !running_; });
+        }
         if (poke_requested_) {
             poke_requested_ = false;
             lock.unlock();
             // Give the engine a moment to apply the command before re-reading.
             std::this_thread::sleep_for(std::chrono::milliseconds(150));
         }
+    }
+}
+
+void EngineClient::queue_watch_loop() {
+    // Up Next pushes its changes: GET /state?wait=<tag> returns as soon as
+    // they differ from <tag> (or 304 after ~25 s, then we ask again).
+    std::string tag; // fingerprint of the last /state body we have
+    bool reachable = false;
+    while (running_) {
+        if (!soloist_) {
+            std::unique_lock<std::mutex> lock(poll_mutex_);
+            poll_cv_.wait_for(lock, std::chrono::seconds(1), [this] { return !running_.load(); });
+            continue;
+        }
+        HttpClient http("127.0.0.1", queue_port_);
+        http.set_cancel_fd(queue_cancel_fd_[0]);
+        http.set_timeout_ms(reachable ? 35000 : 1500);
+        if (queue_refetch_.exchange(false)) tag.clear();
+        const HttpResponse q = http.get("/state?wait=" + tag);
+        if (!running_) break;
+        if (q.status == 304) continue; // unchanged for a while: ask again
+        if (q.status == 200) {
+            QueueSnapshot snapshot = snapshot_from_json(json::parse(q.body));
+            tag = state_tag(q.body);
+            reachable = true;
+            post([this, snapshot = std::move(snapshot)]() mutable {
+                // Not over a newer answer to a command sent meanwhile (the
+                // same run of the service counts up its generation).
+                if (queue_.reachable && snapshot.instance == queue_.instance &&
+                    snapshot.generation < queue_.generation) {
+                    queue_refetch_ = true;
+                    return;
+                }
+                queue_ = std::move(snapshot);
+                merge_soloist();
+                ++status_generation_;
+            });
+            continue;
+        }
+        // Not answering (starting, or gone): say so, try again shortly.
+        tag.clear();
+        if (reachable) {
+            post([this]() {
+                if (!queue_.reachable) return;
+                queue_ = QueueSnapshot{};
+                merge_soloist();
+                ++status_generation_;
+            });
+        }
+        reachable = false;
+        std::unique_lock<std::mutex> lock(poll_mutex_);
+        poll_cv_.wait_for(lock, std::chrono::seconds(1), [this] { return !running_.load(); });
     }
 }
 
@@ -623,6 +730,8 @@ void EngineClient::fetch_page(const std::string& path, ItemKind kind, PageCallba
         http.set_timeout_ms(15000); // library and search calls can take a while
         const HttpResponse response = http.get(path);
         Page page = parse_list(response, kind);
+        // The engine gone or signed out: have the poller look again.
+        if (response.transport_failed() || response.status == 204) watch_engine(15000);
         post([done, page = std::move(page)]() {
             if (done) done(page);
         });
@@ -799,6 +908,12 @@ void EngineClient::pause() {
 void EngineClient::play_pause() {
     if (soloist_) {
         const bool playing = soloist_->state().status == "playing" || soloist_->state().status == "buffering";
+        if (!playing && queue_available() && queue_.resume) {
+            // Up Next from the last time ZeroSpot was open: from where it was.
+            queue_.resume = false;
+            queue_command("/resume", json::Value::make_object());
+            return;
+        }
         if (playing) {
             soloist_->pause();
             soloist_->apply_local_status("paused");
@@ -819,8 +934,12 @@ void EngineClient::play_pause() {
 }
 
 void EngineClient::next(const std::string& uri) {
-    if (queue_available() && uri.empty()) {
-        queue_command("/next", json::Value::make_object());
+    if (queue_available()) {
+        // Up Next decides what plays next ({uri}: on to that song of
+        // Spotify's own list, when that is what plays).
+        json::Value body = json::Value::make_object();
+        if (!uri.empty()) body.set("uri", json::Value::make_string(uri));
+        queue_command("/next", body);
         return;
     }
     if (soloist_) {
@@ -909,7 +1028,7 @@ void EngineClient::set_volume(int volume, bool relative) {
 }
 
 void EngineClient::set_shuffle(bool enabled) {
-    if (queue_available() && queue_.mode != "idle") {
+    if (queue_available()) {
         json::Value body = json::Value::make_object();
         body.set("enabled", json::Value::make_bool(enabled));
         queue_.shuffle = enabled; // shown right away
@@ -974,7 +1093,9 @@ void EngineClient::queue_command(const std::string& path, const json::Value& bod
             queue_refetch_ = true;
             if (response.status == 200) {
                 QueueSnapshot snapshot = snapshot_from_json(json::parse(response.body));
-                if (snapshot.reachable) {
+                if (snapshot.reachable &&
+                    !(queue_.reachable && snapshot.instance == queue_.instance &&
+                      snapshot.generation < queue_.generation)) {
                     queue_ = std::move(snapshot);
                     last_queue_change_ms_ = monotonic_ms();
                     merge_soloist();

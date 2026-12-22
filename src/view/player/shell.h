@@ -132,6 +132,7 @@ private:
     bool setup_account_{false};
     Screen* setup_menu_{nullptr}; // K's Settings menu, while open
     bool was_ready_{false};
+    std::string warned_account_; // the other account we last warned about
     bool quitting_{false};
     // Esc at the top level says to hold Esc; held 3 s it closes ZeroSpot.
     bool esc_at_top();

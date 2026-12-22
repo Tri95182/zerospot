@@ -46,12 +46,19 @@ private:
     int fd_{-1};
 };
 
+// The calling request's cancel fd (HttpClient::set_cancel_fd), -1 for none.
+thread_local int t_cancel_fd = -1;
+
 bool wait_fd(int fd, short events, int timeout_ms) {
-    pollfd pfd{};
-    pfd.fd = fd;
-    pfd.events = events;
+    pollfd pfd[2]{};
+    pfd[0].fd = fd;
+    pfd[0].events = events;
+    pfd[1].fd = t_cancel_fd;
+    pfd[1].events = POLLIN;
+    const nfds_t count = t_cancel_fd >= 0 ? 2 : 1;
     for (;;) {
-        const int rc = ::poll(&pfd, 1, timeout_ms);
+        const int rc = ::poll(pfd, count, timeout_ms);
+        if (rc > 0 && count == 2 && pfd[1].revents) return false; // cancelled
         if (rc > 0) return true;
         if (rc == 0) return false;
         if (errno != EINTR) return false;
@@ -202,6 +209,10 @@ HttpResponse HttpClient::request(const char* method,
                                  const std::string& body) const {
     HttpResponse response;
     Socket socket;
+    struct CancelScope {
+        explicit CancelScope(int fd) { t_cancel_fd = fd; }
+        ~CancelScope() { t_cancel_fd = -1; }
+    } cancel_scope(cancel_fd_);
     if (!connect_with_timeout(socket, host_, port_, timeout_ms_, response.error)) {
         return response;
     }

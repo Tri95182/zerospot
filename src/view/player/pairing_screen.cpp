@@ -169,6 +169,7 @@ public:
                     // The engine stops, forgets its saved login and starts again.
                     if (ctx_.helpers) {
                         ctx_.helpers->sign_out_engine();
+                        ctx_.engine.watch_engine(30000); // see the sign-in page come back
                         relogin_at_ = std::time(nullptr);
                     } else {
                         ctx_.shell->toast("Not signed out: ZeroSpot doesn't run the engine here", true, 2500);

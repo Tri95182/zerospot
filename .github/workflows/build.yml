@@ -43,7 +43,8 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/queue tests/queue_core_test.cpp src/queue/queue_core.cpp src/spotify/*.cpp -lpthread -o queue_core_test
           ./queue_core_test
           g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify -Isrc/queue src/queue/*.cpp src/spotify/*.cpp -lpthread -o zerospot-queue
-          python3 tests/queue_daemon_test.py ./zerospot-queue
+          g++ -std=c++17 -Wall -Wextra -O1 -fsanitize=address,undefined -Isrc/spotify tests/queue_push_test.cpp src/spotify/*.cpp -lpthread -o queue_push_test
+          python3 tests/queue_daemon_test.py ./zerospot-queue ./queue_push_test
 
   engine:
     # Native arm64 runner: the engine is built in a debian:trixie container,

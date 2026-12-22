@@ -305,10 +305,12 @@ To free the space, close ZeroSpot and delete `~/.cache/zerospot/go-librespot`.
 The Cardputer has about 350 MB of RAM, much of it used by the system. What
 ZeroSpot does to stay small:
 
-- **Up Next polling:** the app asks the Up Next service `GET /state?if=<fingerprint>`
-  about once a second; while nothing changed the answer is an empty 304
-  instead of the whole list (about 34 KB of JSON for 84 songs), so the app
-  doesn't download and parse it again.
+- **No polling once signed in:** Spotify Soloist and Up Next push their changes
+  (Soloist over its WebSocket; Up Next answers `GET /state?wait=<fingerprint>`
+  the moment it differs, or with an empty 304 after 25 s). go-librespot is
+  asked again only after a sign-out or a failed library request. Up Next is
+  saved to `~/.cache/zerospot/up-next.json` when ZeroSpot closes and comes
+  back paused, at the same place, when it opens.
 ZeroSpot trades a little CPU for memory wherever it can:
 
 - **The app** uses the C library's allocator for LVGL (freed memory, such as

@@ -617,6 +617,12 @@ void Shell::on_timer() {
         } else if (Screen* screen = visible_screen()) {
             screen->on_status();
         }
+        // Library and playback on different Spotify accounts: say so once.
+        const std::string other = ctx_.engine.soloist_other_account();
+        if (!other.empty() && other != warned_account_) {
+            toast("Soloist plays on another Spotify account than the library. K: sign in again", true, 6000);
+        }
+        warned_account_ = other;
         refresh_chrome();
     }
 

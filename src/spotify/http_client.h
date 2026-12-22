@@ -32,6 +32,8 @@ public:
     HttpClient(std::string host, uint16_t port);
 
     void set_timeout_ms(int timeout_ms) { timeout_ms_ = timeout_ms; }
+    // A request stops early (transport error) once this fd is readable.
+    void set_cancel_fd(int fd) { cancel_fd_ = fd; }
 
     HttpResponse get(const std::string& path) const;
     HttpResponse post(const std::string& path, const std::string& json_body = "") const;
@@ -48,6 +50,7 @@ private:
     std::string host_;
     uint16_t port_;
     int timeout_ms_{4000};
+    int cancel_fd_{-1};
 };
 
 } // namespace spotify

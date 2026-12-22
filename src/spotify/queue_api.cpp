@@ -77,6 +77,11 @@ json::Value snapshot_to_json(const QueueSnapshot& s) {
     v.set("shuffle", json::Value::make_bool(s.shuffle));
     v.set("repeat", json::Value::make_string(s.repeat));
     v.set("generation", json::Value::make_number(static_cast<double>(s.generation)));
+    if (!s.instance.empty()) v.set("instance", json::Value::make_string(s.instance));
+    if (s.resume) {
+        v.set("resume", json::Value::make_bool(true));
+        v.set("resume_position_ms", json::Value::make_number(static_cast<double>(s.resume_position_ms)));
+    }
     if (s.has_current) v.set("current", entry_to_json(s.current));
     json::Value history = json::Value::make_array();
     for (const auto& e : s.history) history.push(entry_to_json(e));
@@ -99,6 +104,9 @@ QueueSnapshot snapshot_from_json(const json::Value& v) {
     s.shuffle = v["shuffle"].boolean();
     s.repeat = v["repeat"].str("off");
     s.generation = static_cast<uint64_t>(v["generation"].i64());
+    s.instance = v["instance"].str();
+    s.resume = v["resume"].boolean();
+    s.resume_position_ms = v["resume_position_ms"].i64();
     s.has_current = v["current"].is_object();
     if (s.has_current) s.current = entry_from_json(v["current"]);
     for (const auto& e : v["history"].items()) s.history.push_back(entry_from_json(e));

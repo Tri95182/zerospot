@@ -24,6 +24,7 @@
 #include "json.h"
 #include "queue_api.h"
 #include "queue_core.h"
+#include "private_dir.h"
 #include "song_match.h"
 #include "soloist_client.h"
 
@@ -31,6 +32,8 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
+#include <fcntl.h>
+#include <sys/eventfd.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -148,6 +151,13 @@ public:
     void tick_waiting_list();
     void take_over_waiting_list();
     std::string handle(const std::string& method, const std::string& path, const json::Value& body, int& status);
+    std::string state_json() const { return snapshot_to_json(snapshot()).dump(); }
+    // Changes whenever Up Next does (the main loop answers /state?wait= on it).
+    uint64_t generation() const { return core_.generation() * 100000 + version_; }
+    // Up Next survives a restart: saved when the service stops, restored
+    // (paused, nothing plays by itself) when it starts.
+    void save() const;
+    void restore();
 
 private:
     enum class Mode { Idle, Ours, External };
@@ -238,6 +248,15 @@ private:
     bool was_playing_{false}; // last tick: Soloist was playing our current song
     uint64_t last_seen_generation_{0};
     uint64_t version_{1};
+    // Which run of the service this is (generation starts over each time).
+    std::string instance_ = std::to_string(now_ms()) + "-" + std::to_string(::getpid());
+    // Restored from the last run: the song is shown paused until /resume.
+    bool resume_pending_{false};
+    int64_t resume_position_ms_{0};
+    // After /resume: seek to where it was once the song plays.
+    int64_t resume_seek_ms_{-1};
+    uint64_t resume_seek_until_ms_{0};
+    void tick_resume();
 };
 
 void QueueService::start_fetch() {
@@ -385,6 +404,9 @@ void QueueService::maybe_preload() {
 void QueueService::on_track_changed(const Track& played) {
     const std::string& uri = played.uri;
     if (std::getenv("ZEROSPOT_QUEUE_DEBUG")) log_line("track -> " + uri);
+    // Restored and paused: what Soloist shows before anything plays (its
+    // last song) changes nothing; tick_resume() follows it once it plays.
+    if (resume_pending_) return;
     if (start_after_current_ && !waiting_uri_.empty() &&
         (uri == waiting_uri_ || same_song(waiting_item_, played))) {
         take_over_waiting_list(); // the list's first song, from Spotify's queue
@@ -494,6 +516,145 @@ void QueueService::on_soloist() {
     }
 }
 
+// --- Up Next across restarts ------------------------------------------------
+
+// ~/.cache/zerospot/up-next.json (or $XDG_CACHE_HOME): losing it only means
+// Up Next starts empty.
+std::string state_path() {
+    std::string base;
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && xdg[0] == '/') {
+        base = xdg;
+    } else if (const char* home = std::getenv("HOME"); home && home[0] == '/') {
+        base = std::string(home) + "/.cache";
+    } else {
+        return "";
+    }
+    return base + "/zerospot/up-next.json";
+}
+
+int64_t epoch_seconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+// A restored Up Next older than this starts empty instead.
+constexpr int64_t kRestoreMaxAgeS = 14 * 24 * 3600;
+
+void QueueService::save() const {
+    const std::string path = state_path();
+    if (path.empty()) return;
+    // Only Up Next's own list; music from the phone isn't ours to bring back.
+    if (mode_ != Mode::Ours || !core_.has_current() || start_after_current_) {
+        ::unlink(path.c_str());
+        return;
+    }
+    const std::string dir = path.substr(0, path.rfind('/'));
+    if (!ensure_private_dir(dir)) return;
+    json::Value v = json::Value::make_object();
+    v.set("version", json::Value::make_number(1));
+    v.set("saved_at", json::Value::make_number(static_cast<double>(epoch_seconds())));
+    v.set("context_uri", json::Value::make_string(core_.context_uri()));
+    v.set("context_name", json::Value::make_string(core_.context_name()));
+    v.set("shuffle", json::Value::make_bool(core_.shuffle()));
+    v.set("repeat", json::Value::make_string(zerospot::repeat_to_string(core_.repeat())));
+    const QueueEntry& current = core_.current();
+    v.set("current", item_to_json(current.item));
+    int index = -1;
+    if (current.id.size() > 1 && current.id[0] == 'c') index = std::atoi(current.id.c_str() + 1);
+    v.set("current_index", json::Value::make_number(index));
+    const int64_t position =
+        resume_pending_ ? resume_position_ms_ : (soloist_on_current() ? soloist_.position_ms() : 0);
+    v.set("position_ms", json::Value::make_number(static_cast<double>(std::max<int64_t>(position, 0))));
+    json::Value queued = json::Value::make_array();
+    int total = 0;
+    for (const auto& e : core_.upcoming(100000, &total)) {
+        if (e.queued && queued.size() < 200) queued.push(item_to_json(e.item));
+    }
+    const size_t queued_count = queued.size();
+    v.set("queued", std::move(queued));
+    const std::string tmp = path + ".tmp";
+    const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return;
+    const std::string text = v.dump();
+    const bool ok = ::write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+    ::close(fd);
+    if (!ok || ::rename(tmp.c_str(), path.c_str()) != 0) {
+        ::unlink(tmp.c_str());
+        return;
+    }
+    log_line("saved Up Next (" + std::to_string(queued_count) + " queued)");
+}
+
+void QueueService::restore() {
+    const std::string path = state_path();
+    if (path.empty()) return;
+    std::FILE* f = std::fopen(path.c_str(), "re");
+    if (!f) return;
+    std::string text;
+    char buf[8192];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0 && text.size() < 4 * 1024 * 1024) text.append(buf, n);
+    std::fclose(f);
+    const json::Value v = json::parse(text);
+    if (!v.is_object() || v["version"].i64() != 1) return;
+    if (epoch_seconds() - v["saved_at"].i64() > kRestoreMaxAgeS) return;
+    const ListItem current = item_from_json(v["current"]);
+    if (current.uri.empty()) return;
+    const std::string context = v["context_uri"].str();
+    core_.set_repeat(zerospot::repeat_from_string(v["repeat"].str()));
+    if (context.empty()) {
+        core_.play_single(current);
+    } else {
+        core_.begin_context(context, v["context_name"].str(), current, v["current_index"].i32(-1),
+                            v["shuffle"].boolean());
+        loading_ = true;
+        fetch_attempts_ = 0;
+        start_fetch(); // the list loads in the background (the engine may still be starting)
+    }
+    for (const auto& item : v["queued"].items()) {
+        const ListItem queued = item_from_json(item);
+        if (!queued.uri.empty()) core_.enqueue(queued, false);
+    }
+    mode_ = Mode::Ours;
+    resume_pending_ = true;
+    resume_position_ms_ = std::max<int64_t>(v["position_ms"].i64(), 0);
+    ++version_;
+    log_line("restored Up Next: " + current.uri + (context.empty() ? "" : " from " + core_.context_name()) +
+             " (paused)");
+}
+
+// Restored and paused: if Soloist starts something (the phone), that decides.
+// After /resume: on to where the song was.
+void QueueService::tick_resume() {
+    const SoloistState& s = soloist_.state();
+    if (resume_pending_) {
+        const bool playing = s.status == "playing" || s.status == "buffering";
+        if (!playing || !s.has_item) return;
+        resume_pending_ = false;
+        if (soloist_on_current()) {
+            ++version_; // our song, started from the phone: Up Next goes on with it
+        } else {
+            requested_.clear();
+            hand_over(s.item.uri);
+        }
+        return;
+    }
+    if (resume_seek_ms_ < 0) return;
+    const uint64_t now = now_ms();
+    if (now > resume_seek_until_ms_) {
+        resume_seek_ms_ = -1;
+        return;
+    }
+    // A moment after asking: not on Soloist's stale state from before.
+    if (now + 15000 < resume_seek_until_ms_ + 800) return;
+    if (s.status != "playing" || !soloist_on_current()) return;
+    if (soloist_.position_ms() < resume_seek_ms_ - 2000) {
+        log_line("resume at " + std::to_string(resume_seek_ms_ / 1000) + " s");
+        soloist_.seek(resume_seek_ms_);
+    }
+    resume_seek_ms_ = -1;
+}
+
 void QueueService::tick_list_jobs() {
     while (auto result = list_fetcher_.take()) {
         if (result->ticket != list_ticket_ || list_jobs_.empty()) continue;
@@ -531,6 +692,7 @@ void QueueService::tick_list_jobs() {
 
 void QueueService::tick() {
     if (soloist_.pump()) on_soloist();
+    tick_resume();
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
     tick_repeat_one();
@@ -651,7 +813,10 @@ QueueSnapshot QueueService::snapshot() const {
     const size_t first = history.size() > 20 ? history.size() - 20 : 0;
     for (size_t i = first; i < history.size(); ++i) snap.history.push_back(history[i]);
     snap.upcoming = core_.upcoming(100, &snap.upcoming_total);
-    snap.generation = core_.generation() * 100000 + version_;
+    snap.generation = generation();
+    snap.instance = instance_;
+    snap.resume = resume_pending_ && snap.mode == "zerospot";
+    snap.resume_position_ms = snap.resume ? resume_position_ms_ : 0;
     return snap;
 }
 
@@ -672,6 +837,14 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         return "{\"error\":\"not found\"}";
     }
     const bool external = mode_ == Mode::External;
+    // Restored Up Next (paused since the last run): anything that plays
+    // something now replaces the pending resume.
+    const bool was_resume = resume_pending_;
+    if (path == "/play" || path == "/next" || path == "/prev" || path == "/jump" || path == "/stop" ||
+        path == "/resume" || (path == "/queue" && body["now"].boolean())) {
+        resume_pending_ = false;
+        resume_seek_ms_ = -1;
+    }
     if (path == "/play" || path == "/jump" || path == "/stop" || (path == "/queue" && body["now"].boolean())) {
         start_after_current_ = false; // something else plays now
         waiting_uri_.clear();
@@ -708,7 +881,19 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         if (external || mode_ == Mode::Idle) {
             // Not ours (music from the phone, or nothing started here yet):
             // Soloist skips in its own list; Up Next stays as it is.
-            soloist_.skip_next();
+            // {uri}: on to that song of Soloist's list (it can't jump to one).
+            int skips = 1;
+            const std::string to = body["uri"].str();
+            if (!to.empty()) {
+                const auto& upcoming = soloist_.state().upcoming;
+                for (size_t i = 0; i < upcoming.size(); ++i) {
+                    if (upcoming[i].uri == to) {
+                        skips = static_cast<int>(i) + 1;
+                        break;
+                    }
+                }
+            }
+            for (int i = 0; i < std::min(skips, 30); ++i) soloist_.skip_next();
         } else if (loading_) {
             // The list is still loading, so the next song isn't known yet:
             // skip as soon as it is (see on_fetch).
@@ -721,6 +906,8 @@ std::string QueueService::handle(const std::string& method, const std::string& p
     } else if (path == "/prev") {
         if (external || mode_ == Mode::Idle) {
             soloist_.skip_prev();
+        } else if (was_resume) {
+            play_current(); // the restored song, from its start
         } else if (soloist_.position_ms() > 3000 || !core_.back()) {
             soloist_.seek(0);
         } else {
@@ -799,6 +986,19 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         } else {
             core_.enqueue(item, body["next"].boolean());
         }
+    } else if (path == "/resume") {
+        // Play: the restored song from where it was; otherwise go on.
+        if (was_resume && core_.has_current()) {
+            mode_ = Mode::Ours;
+            play_current();
+            if (resume_position_ms_ > 3000) {
+                resume_seek_ms_ = resume_position_ms_;
+                resume_seek_until_ms_ = now_ms() + 15000;
+            }
+        } else {
+            if (!soloist_.state().is_active) soloist_.activate();
+            soloist_.play();
+        }
     } else if (path == "/remove") {
         if (!core_.remove(body["id"].str())) status = 404;
     } else if (path == "/jump") {
@@ -809,8 +1009,10 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             status = 404;
         }
     } else if (path == "/shuffle") {
-        if (external) soloist_.set_shuffle(body["enabled"].boolean());
-        else core_.set_shuffle(body["enabled"].boolean());
+        // Spotify's own list (the phone's, or nothing of ours): Soloist
+        // shuffles it. Up Next keeps the setting for the next list.
+        if (external || mode_ == Mode::Idle) soloist_.set_shuffle(body["enabled"].boolean());
+        if (!external) core_.set_shuffle(body["enabled"].boolean());
         preloaded_for_.clear();
     } else if (path == "/repeat") {
         const Repeat repeat = zerospot::repeat_from_string(body["mode"].str());
@@ -841,66 +1043,61 @@ std::string QueueService::handle(const std::string& method, const std::string& p
 }
 
 // --- HTTP (localhost only) ---------------------------------------------------
+//
+// Requests are read on their own thread (HttpFrontend): a slow or stuck local
+// client can't hold the main loop, so the preload and the hand-over at a
+// song's end keep their timing. The main loop answers each whole request
+// (the service's state lives there, one thread) and keeps GET /state?wait=
+// requests open until Up Next changes (the app's push channel).
 
-// The whole request must arrive within this time: one slow local client
-// can't hold this single-threaded service (and stall Up Next).
-constexpr auto kRequestDeadline = std::chrono::seconds(3);
+// The whole request must arrive within this time.
+constexpr uint64_t kRequestDeadlineMs = 3000;
+// GET /state?wait=<tag>: answered when Up Next differs from <tag>, or with
+// 304 after this long (the app asks again).
+uint64_t g_wait_ms = 25000; // --wait-ms (tests)
+constexpr size_t kMaxWaiters = 16;
+constexpr size_t kMaxConnections = 16;
 
-bool read_request(int fd, std::string& method, std::string& path, std::string& body, std::string& error) {
-    std::string data;
-    char buf[4096];
-    size_t header_end = std::string::npos;
-    size_t content_length = 0;
-    const auto deadline = std::chrono::steady_clock::now() + kRequestDeadline;
-    while (true) {
-        if (std::chrono::steady_clock::now() > deadline) {
-            error = "request too slow";
-            return false;
+// 1: a whole request is in `data`; 0: more to come; -1: refused (`error`).
+int parse_request(const std::string& data, std::string& method, std::string& path, std::string& body,
+                  std::string& error) {
+    const size_t header_end = data.find("\r\n\r\n");
+    if (header_end == std::string::npos) {
+        if (data.size() > 16 * 1024) {
+            error = "headers too large";
+            return -1;
         }
-        if (header_end == std::string::npos) {
-            header_end = data.find("\r\n\r\n");
-            if (header_end != std::string::npos) {
-                const std::string head = data.substr(0, header_end);
-                const size_t line_end = head.find("\r\n");
-                const std::string request_line = head.substr(0, line_end);
-                const size_t a = request_line.find(' ');
-                const size_t b = request_line.find(' ', a + 1);
-                if (a == std::string::npos || b == std::string::npos) {
-                    error = "bad request line";
-                    return false;
-                }
-                method = request_line.substr(0, a);
-                path = request_line.substr(a + 1, b - a - 1);
-                std::string lower = head;
-                std::transform(lower.begin(), lower.end(), lower.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                // A web page can't drive this: browsers always send Origin on POST.
-                if (lower.find("\r\norigin:") != std::string::npos) {
-                    error = "cross-origin request";
-                    return false;
-                }
-                const size_t cl = lower.find("\r\ncontent-length:");
-                if (cl != std::string::npos) content_length = std::strtoul(lower.c_str() + cl + 17, nullptr, 10);
-                if (content_length > 512 * 1024) {
-                    error = "body too large";
-                    return false;
-                }
-            } else if (data.size() > 16 * 1024) {
-                error = "headers too large";
-                return false;
-            }
-        }
-        if (header_end != std::string::npos && data.size() >= header_end + 4 + content_length) {
-            body = data.substr(header_end + 4, content_length);
-            return true;
-        }
-        const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
-        if (n <= 0) {
-            error = "connection closed";
-            return false;
-        }
-        data.append(buf, static_cast<size_t>(n));
+        return 0;
     }
+    const std::string head = data.substr(0, header_end);
+    const size_t line_end = head.find("\r\n");
+    const std::string request_line = head.substr(0, line_end);
+    const size_t a = request_line.find(' ');
+    const size_t b = a == std::string::npos ? std::string::npos : request_line.find(' ', a + 1);
+    if (a == std::string::npos || b == std::string::npos) {
+        error = "bad request line";
+        return -1;
+    }
+    method = request_line.substr(0, a);
+    path = request_line.substr(a + 1, b - a - 1);
+    std::string lower = head;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    // A web page can't drive this: browsers always send Origin on POST.
+    if (lower.find("\r\norigin:") != std::string::npos) {
+        error = "cross-origin request";
+        return -1;
+    }
+    size_t content_length = 0;
+    const size_t cl = lower.find("\r\ncontent-length:");
+    if (cl != std::string::npos) content_length = std::strtoul(lower.c_str() + cl + 17, nullptr, 10);
+    if (content_length > 512 * 1024) {
+        error = "body too large";
+        return -1;
+    }
+    if (data.size() < header_end + 4 + content_length) return 0;
+    body = data.substr(header_end + 4, content_length);
+    return 1;
 }
 
 void send_response(int fd, int status, const std::string& body) {
@@ -909,17 +1106,133 @@ void send_response(int fd, int status, const std::string& body) {
                          : status == 400 ? "Bad Request"
                          : status == 403 ? "Forbidden"
                          : status == 409 ? "Conflict"
+                         : status == 503 ? "Service Unavailable"
                                          : "Not Found";
     std::string out = "HTTP/1.1 " + std::to_string(status) + " " + reason +
                       "\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n"
                       "Content-Length: " +
                       std::to_string(body.size()) + "\r\n\r\n" + body;
+    // Blocking, with a short limit: replies are small and local.
+    const int flags = ::fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) ::fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+    timeval tv{0, 500000};
+    ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     size_t sent = 0;
     while (sent < out.size()) {
         const ssize_t n = ::send(fd, out.data() + sent, out.size() - sent, MSG_NOSIGNAL);
         if (n <= 0) return;
         sent += static_cast<size_t>(n);
     }
+}
+
+struct HttpRequest {
+    int fd{-1};
+    std::string method;
+    std::string path;
+    std::string body;
+};
+
+class HttpFrontend {
+public:
+    explicit HttpFrontend(int listener) : listener_(listener) {
+        wake_fd_ = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+        thread_ = std::thread([this] { loop(); });
+    }
+    ~HttpFrontend() {
+        stop_ = true;
+        if (thread_.joinable()) thread_.join();
+        for (auto& c : conns_) ::close(c.fd);
+        for (auto& r : take()) ::close(r.fd);
+        if (wake_fd_ >= 0) ::close(wake_fd_);
+    }
+    // Readable when whole requests are waiting (main loop's poll()).
+    int wake_fd() const { return wake_fd_; }
+    std::deque<HttpRequest> take() {
+        uint64_t count = 0;
+        if (wake_fd_ >= 0) (void)!::read(wake_fd_, &count, sizeof count);
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::deque<HttpRequest> out;
+        out.swap(ready_);
+        return out;
+    }
+
+private:
+    struct Conn {
+        int fd;
+        std::string data;
+        uint64_t deadline_ms;
+    };
+
+    void loop() {
+        std::vector<pollfd> fds;
+        while (!stop_) {
+            fds.clear();
+            fds.push_back({listener_, POLLIN, 0});
+            for (const auto& c : conns_) fds.push_back({c.fd, POLLIN, 0});
+            if (::poll(fds.data(), fds.size(), 200) < 0 && errno != EINTR) continue;
+            const uint64_t now = now_ms();
+            // Read what came in; finish or drop each connection.
+            for (size_t i = conns_.size(); i-- > 0;) {
+                Conn& c = conns_[i];
+                bool drop = now > c.deadline_ms; // too slow
+                if (!drop && (fds[i + 1].revents & (POLLIN | POLLHUP | POLLERR))) {
+                    char buf[4096];
+                    const ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
+                    if (n > 0) {
+                        c.data.append(buf, static_cast<size_t>(n));
+                    } else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+                        drop = true; // closed before the request was whole
+                    }
+                }
+                if (!drop) {
+                    HttpRequest request;
+                    std::string error;
+                    const int got = parse_request(c.data, request.method, request.path, request.body, error);
+                    if (got == 0) continue;
+                    if (got > 0) {
+                        request.fd = c.fd;
+                        {
+                            std::lock_guard<std::mutex> lock(mutex_);
+                            ready_.push_back(std::move(request));
+                        }
+                        const uint64_t one = 1;
+                        (void)!::write(wake_fd_, &one, sizeof one);
+                        conns_.erase(conns_.begin() + static_cast<long>(i));
+                        continue;
+                    }
+                    if (error == "cross-origin request") send_response(c.fd, 403, "{\"error\":\"forbidden\"}");
+                }
+                ::close(c.fd);
+                conns_.erase(conns_.begin() + static_cast<long>(i));
+            }
+            if (fds[0].revents & POLLIN) {
+                const int fd = ::accept4(listener_, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
+                if (fd >= 0) {
+                    if (conns_.size() >= kMaxConnections) {
+                        ::close(fd); // a flood: refuse, the main loop doesn't notice
+                    } else {
+                        conns_.push_back({fd, std::string(), now + kRequestDeadlineMs});
+                    }
+                }
+            }
+        }
+    }
+
+    int listener_;
+    int wake_fd_{-1};
+    std::atomic<bool> stop_{false};
+    std::thread thread_;
+    std::vector<Conn> conns_; // the reader thread's own
+    std::mutex mutex_;
+    std::deque<HttpRequest> ready_;
+};
+
+// GET /state?wait=<tag> (an empty tag: answer at once).
+bool wait_request(const HttpRequest& r, std::string& tag) {
+    static const std::string prefix = "/state?wait=";
+    if (r.method != "GET" || r.path.compare(0, prefix.size(), prefix) != 0) return false;
+    tag = r.path.substr(prefix.size());
+    return true;
 }
 
 int open_listener(uint16_t port) {
@@ -954,6 +1267,7 @@ int main(int argc, char** argv) {
     const uint16_t port = arg_port(argc, argv, "--port", kQueuePort);
     const uint16_t engine_port = arg_port(argc, argv, "--engine-port", 3678);
     const uint16_t soloist_port = arg_port(argc, argv, "--soloist-port", 9878);
+    g_wait_ms = arg_port(argc, argv, "--wait-ms", 25000);
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -969,30 +1283,78 @@ int main(int argc, char** argv) {
     Fetcher fetcher("127.0.0.1", engine_port);
     Fetcher list_fetcher("127.0.0.1", engine_port);
     QueueService service(soloist, fetcher, list_fetcher);
+    service.restore();
     log_line("listening on 127.0.0.1:" + std::to_string(port) + " (Soloist " + std::to_string(soloist_port) +
              ", library " + std::to_string(engine_port) + ")");
 
-    while (g_running) {
-        pollfd pfd{listener, POLLIN, 0};
-        const int ready = ::poll(&pfd, 1, 100);
-        service.tick();
-        if (ready <= 0 || !(pfd.revents & POLLIN)) continue;
-        const int fd = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
-        if (fd < 0) continue;
-        timeval tv{1, 0}; // per read; read_request also has an overall deadline
-        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-        ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-        std::string method, path, body, error;
-        if (read_request(fd, method, path, body, error)) {
-            int status = 200;
-            const json::Value parsed = body.empty() ? json::Value::make_object() : json::parse(body);
-            const std::string reply = service.handle(method, path, parsed, status);
-            send_response(fd, status, reply);
-        } else if (error == "cross-origin request") {
-            send_response(fd, 403, "{\"error\":\"forbidden\"}");
-        }
+    struct Waiter {
+        int fd;
+        std::string tag;
+        uint64_t deadline_ms;
+    };
+    std::deque<Waiter> waiters;
+    uint64_t waiters_seen_generation = 0;
+    uint64_t waiters_checked_ms = 0;
+    const auto answer = [](int fd, int status, const std::string& body) {
+        send_response(fd, status, body);
         ::close(fd);
-        service.tick();
+    };
+
+    {
+        HttpFrontend http(listener);
+        while (g_running) {
+            pollfd pfd{http.wake_fd(), POLLIN, 0};
+            ::poll(&pfd, 1, 100);
+            service.tick();
+            for (auto& request : http.take()) {
+                std::string tag;
+                if (wait_request(request, tag)) {
+                    std::string out = service.state_json();
+                    if (tag.empty() || state_tag(out) != tag) {
+                        answer(request.fd, 200, out);
+                    } else {
+                        if (waiters.size() >= kMaxWaiters) {
+                            answer(waiters.front().fd, 304, "");
+                            waiters.pop_front();
+                        }
+                        waiters.push_back({request.fd, tag, now_ms() + g_wait_ms});
+                    }
+                    continue;
+                }
+                int status = 200;
+                const json::Value parsed =
+                    request.body.empty() ? json::Value::make_object() : json::parse(request.body);
+                const std::string reply = service.handle(request.method, request.path, parsed, status);
+                answer(request.fd, status, reply);
+                service.tick();
+            }
+            if (!waiters.empty()) {
+                // Up Next changed (or a periodic look, in case something
+                // changed without a new generation): answer who waits.
+                const uint64_t now = now_ms();
+                const uint64_t generation = service.generation();
+                std::string out, tag;
+                if (generation != waiters_seen_generation || now - waiters_checked_ms >= 5000) {
+                    waiters_seen_generation = generation;
+                    waiters_checked_ms = now;
+                    out = service.state_json();
+                    tag = state_tag(out);
+                }
+                for (auto it = waiters.begin(); it != waiters.end();) {
+                    if (!tag.empty() && tag != it->tag) {
+                        answer(it->fd, 200, out);
+                    } else if (now >= it->deadline_ms) {
+                        answer(it->fd, 304, "");
+                    } else {
+                        ++it;
+                        continue;
+                    }
+                    it = waiters.erase(it);
+                }
+            }
+        }
+        service.save();
+        for (auto& w : waiters) answer(w.fd, 503, "");
     }
     soloist.stop();
     ::close(listener);

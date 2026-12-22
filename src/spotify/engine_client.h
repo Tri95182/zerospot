@@ -67,6 +67,9 @@ public:
 
     // Ask the poller to refresh soon (after a command).
     void poke();
+    // Soloist mode polls go-librespot only until signed in; this has it
+    // look again for `ms` (a sign-out, a failed library request).
+    void watch_engine(uint64_t ms);
 
     // --- Browsing -----------------------------------------------------------
     void library_playlists(int offset, int limit, PageCallback done);
@@ -121,6 +124,10 @@ public:
     const QueueSnapshot& queue_state() const { return queue_; }
     bool queue_driving() const { return soloist_ && queue_.driving(); }
     bool queue_available() const { return soloist_ && queue_.reachable; }
+    // Soloist signed in to another account than go-librespot (the library):
+    // its account id, else empty. Known once Soloist names its account in a
+    // context (spotify:user:<id>:collection, Liked Songs).
+    std::string soloist_other_account() const;
 
     // --- Library edits --------------------------------------------------------
     void is_liked(const std::string& track_uri, BoolCallback done);
@@ -150,6 +157,8 @@ private:
     using Job = std::function<void()>;
 
     void poller_loop();
+    // Up Next (Soloist mode): GET /state?wait= answers when it changes.
+    void queue_watch_loop();
     void worker_loop();
     void enqueue_job(Job job);
     void post(std::function<void()> callback);
@@ -165,6 +174,9 @@ private:
     HttpClient http_;
 
     std::thread poller_;
+    std::thread queue_watcher_;
+    std::atomic<uint64_t> watch_engine_until_ms_{0};
+    int queue_cancel_fd_[2]{-1, -1}; // written on stop: ends the watcher's request
     std::thread worker_;
     std::atomic<bool> running_{false};
 
@@ -198,6 +210,7 @@ private:
     std::atomic<bool> queue_refetch_{true};
     SoloistClient* soloist_{nullptr};
     QueueSnapshot queue_; // from zerospot-queue (Soloist mode)
+    std::string soloist_account_; // last account id Soloist showed (see above)
     uint16_t queue_port_{kQueuePort};
 
 public:
