@@ -401,7 +401,8 @@ def main():
         slow = _socket.create_connection(("127.0.0.1", QUEUE))
         slow.send(b"GET /state HTTP/1.1\r\nX-Slow: a")
         http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 8000})
-        check(wait_for(lambda: now()["queue"] == [uris[31]], 3), "preload on time with a slow client connected")
+        check(wait_for(lambda: now()["queue"] == [uris[31]], 3),
+              "preload on time with a slow client connected (%s, %s)" % (now(), q("/state")["mode"]))
         http(ENGINE, "/mock/soloist/end", {})
         check(wait_for(lambda: q("/state")["current"]["item"]["uri"] == uris[31], 2),
               "song end handled on time with a slow client connected")
@@ -442,9 +443,11 @@ def main():
         http(ENGINE, "/mock/soloist/pause", {})
         time.sleep(0.3)
         saved_pos = now()["position_ms"]
+        mode_before_stop = q("/state")["mode"]
         daemon.terminate()
         daemon.wait(5)
-        check(os.path.exists(os.path.join(cache, "zerospot", "up-next.json")), "Up Next saved on stop")
+        check(os.path.exists(os.path.join(cache, "zerospot", "up-next.json")),
+              "Up Next saved on stop (mode before: %s, files: %s)" % (mode_before_stop, os.listdir(cache)))
         daemon = start_daemon()
         time.sleep(1.0)
         st = q("/state")

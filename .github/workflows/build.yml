@@ -53,7 +53,7 @@ jobs:
         if: failure()
         run: |
           # Annotations can be read without signing in to GitHub.
-          msg=$( { grep -E "FAIL|error|Error|ERROR|Traceback|runtime error" upnext-tests.log | head -25; echo ...; tail -12 upnext-tests.log; } | sed -e 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')
+          msg=$( { grep -E "FAIL|error|Error|ERROR|Traceback|runtime error|zerospot-queue: (saved|restored|stopped|relinked|resume|Soloist plays)" upnext-tests.log | head -40; echo ...; tail -12 upnext-tests.log; } | sed -e 's/%/%25/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')
           echo "::error title=Up Next tests::${msg}"
 
   engine:
