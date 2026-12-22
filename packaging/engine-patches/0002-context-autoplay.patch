@@ -1,0 +1,546 @@
+diff --git a/daemon/api_server.go b/daemon/api_server.go
+index e6f11b0..5929c5e 100644
+--- a/daemon/api_server.go
++++ b/daemon/api_server.go
+@@ -1075,6 +1075,7 @@ func (s *ConcreteApiServer) GetEvents(w http.ResponseWriter, r *http.Request) {
+ 
+ func (s *ConcreteApiServer) serve() {
+ 	m := http.NewServeMux()
++	m.HandleFunc("GET /context/autoplay", s.GetContextAutoplay) // ZeroSpot
+ 	handler := HandlerFromMux(s, m)
+ 
+ 	c := cors.New(cors.Options{
+diff --git a/daemon/player.go b/daemon/player.go
+index e68c137..d8b0d8a 100644
+--- a/daemon/player.go
++++ b/daemon/player.go
+@@ -722,6 +722,8 @@ func (p *AppPlayer) handleApiRequest(req ApiRequest) (any, error) {
+ 		return resp, nil
+ 	case ApiRequestTypeGetQueue:
+ 		return p.apiQueue(), nil
++	case ApiRequestTypeContextAutoplay: // ZeroSpot
++		return p.contextAutoplay(req)
+ 	case ApiRequestTypeContextTracks:
+ 		if p.meta == nil {
+ 			return nil, ErrNotFound
+diff --git a/daemon/zerospot_autoplay.go b/daemon/zerospot_autoplay.go
+new file mode 100644
+index 0000000..2861478
+--- /dev/null
++++ b/daemon/zerospot_autoplay.go
+@@ -0,0 +1,272 @@
++// ZeroSpot: GET /context/autoplay, the songs that follow once a list ends.
++//
++// go-librespot starts autoplay inside its own player once a context runs
++// out. ZeroSpot plays through another client, so it asks for the songs
++// itself. The first source that has any wins:
++//
++//  1. "autoplay": Spotify's autoplay for the context, picked from the songs
++//     played recently (the same request as startAutoplay).
++//  2. "radio": the song radio of the last played song.
++//
++// The answer has the shape of /context/tracks and is complete at once. Songs
++// that were just played and repeats are left out, also when they come under
++// another id (a remaster, say): a station's second page can repeat its first.
++
++package daemon
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"net/http"
++	"net/url"
++	"regexp"
++	"strings"
++
++	librespot "github.com/devgianlu/go-librespot"
++	connectpb "github.com/devgianlu/go-librespot/proto/spotify/connectstate"
++	playerpb "github.com/devgianlu/go-librespot/proto/spotify/player"
++	"github.com/devgianlu/go-librespot/spclient"
++	"google.golang.org/protobuf/proto"
++)
++
++const ApiRequestTypeContextAutoplay ApiRequestType = "context_autoplay"
++
++// maxAutoplayTracks caps how many songs a source is asked for: two pages.
++const maxAutoplayTracks = 100
++
++const (
++	autoplaySourceSpotify = "autoplay"
++	autoplaySourceRadio   = "radio"
++)
++
++type ApiRequestDataContextAutoplay struct {
++	ContextUri      string
++	RecentTrackUris []string // oldest first
++}
++
++type ApiContextAutoplay struct {
++	ApiContextTracks
++	// Source says where the songs come from: "autoplay" or "radio".
++	Source string `json:"source"`
++}
++
++// parseContextAutoplayQuery reads ?recent=<track uris, comma separated,
++// oldest first, at most maxAutoplaySeedTracks>&context_uri=<the list that
++// ended>. A song played on its own has no context_uri. It is the context
++// then, as it is for a station, which Spotify has no autoplay for.
++func parseContextAutoplayQuery(q url.Values) (ApiRequestDataContextAutoplay, bool) {
++	data := ApiRequestDataContextAutoplay{ContextUri: strings.TrimSpace(q.Get("context_uri"))}
++	if data.ContextUri != "" && (!strings.HasPrefix(data.ContextUri, "spotify:") || len(data.ContextUri) > 256) {
++		return data, false
++	}
++	for _, uri := range strings.Split(q.Get("recent"), ",") {
++		uri = strings.TrimSpace(uri)
++		if uri == "" {
++			continue
++		}
++		if !strings.HasPrefix(uri, "spotify:track:") || len(uri) > 64 {
++			return data, false
++		}
++		data.RecentTrackUris = append(data.RecentTrackUris, uri)
++	}
++	n := len(data.RecentTrackUris)
++	if n == 0 || n > maxAutoplaySeedTracks {
++		return data, false
++	}
++	if data.ContextUri == "" || strings.HasPrefix(data.ContextUri, "spotify:station:") {
++		data.ContextUri = data.RecentTrackUris[n-1]
++	}
++	return data, true
++}
++
++func (s *ConcreteApiServer) GetContextAutoplay(w http.ResponseWriter, r *http.Request) {
++	data, ok := parseContextAutoplayQuery(r.URL.Query())
++	if !ok {
++		w.WriteHeader(http.StatusBadRequest)
++		return
++	}
++	s.handleRequest(ApiRequest{Type: ApiRequestTypeContextAutoplay, Data: data}, w)
++}
++
++// contextAutoplay answers with the songs, without touching player state. No
++// songs from either source is ErrNotFound (404), whatever the reason.
++func (p *AppPlayer) contextAutoplay(req ApiRequest) (any, error) {
++	if p.meta == nil || p.prodInfo == nil {
++		return nil, ErrNotFound
++	}
++
++	data := req.Data.(ApiRequestDataContextAutoplay)
++	reply := apiReply(req)
++	finder := &autoplayFinder{log: p.app.log, spc: p.sess.Spclient(), meta: p.meta}
++	// Only what describing a song reads, captured here on the player loop.
++	describe := &AppPlayer{app: p.app, prodInfo: p.prodInfo}
++
++	p.goDetached(libraryRequestTimeout, func(ctx context.Context) {
++		found, err := finder.find(ctx, data)
++		if err != nil {
++			reply.done(nil, fmt.Errorf("no autoplay songs for %s: %w", data.ContextUri, err))
++			return
++		}
++
++		resp := &ApiContextAutoplay{Source: found.source}
++		resp.Uri = found.uri
++		resp.Ready = true
++		resp.Length = len(found.songs)
++		resp.Cached = len(found.songs)
++		for _, song := range found.songs {
++			resp.Tracks = append(resp.Tracks, ApiContextTrackItem{
++				Uri:   song.uri,
++				Track: describe.newApiResponseStatusMediaAs(song.uri, song.media, 0),
++			})
++		}
++		reply.done(resp, nil)
++	})
++	return nil, errReplyDeferred
++}
++
++type autoplaySong struct {
++	uri   string
++	media *librespot.Media
++}
++
++type autoplayFound struct {
++	source string
++	uri    string // the station
++	songs  []autoplaySong
++}
++
++type autoplayFinder struct {
++	log  librespot.Logger
++	spc  *spclient.Spclient
++	meta *metaFetcher
++}
++
++func (f *autoplayFinder) find(ctx context.Context, data ApiRequestDataContextAutoplay) (*autoplayFound, error) {
++	last := data.RecentTrackUris[len(data.RecentTrackUris)-1]
++	sources := []struct {
++		name    string
++		resolve func() (*connectpb.Context, error)
++	}{
++		{autoplaySourceSpotify, func() (*connectpb.Context, error) {
++			return f.spc.ContextResolveAutoplay(ctx, &playerpb.AutoplayContextRequest{
++				ContextUri:     proto.String(data.ContextUri),
++				RecentTrackUri: data.RecentTrackUris,
++			})
++		}},
++		{autoplaySourceRadio, func() (*connectpb.Context, error) {
++			return f.spc.ContextResolve(ctx, "spotify:station:track:"+strings.TrimPrefix(last, "spotify:track:"))
++		}},
++	}
++
++	var failed error
++	for _, source := range sources {
++		found := &autoplayFound{source: source.name}
++		spotCtx, err := source.resolve()
++		if err == nil {
++			found.uri = spotCtx.Uri
++			found.songs, err = f.songs(ctx, spotCtx, data.RecentTrackUris)
++		}
++		if err == nil && len(found.songs) == 0 {
++			err = errors.New("nothing new to play")
++		}
++		if err == nil {
++			f.log.Infof("%s for %s: %d songs from %s", source.name, data.ContextUri, len(found.songs), found.uri)
++			return found, nil
++		}
++
++		f.log.WithError(err).Warnf("no songs from %s for %s", source.name, data.ContextUri)
++		failed = errors.Join(failed, fmt.Errorf("%s: %w", source.name, err))
++		if ctx.Err() != nil {
++			break
++		}
++	}
++	return nil, fmt.Errorf("%w: %v", ErrNotFound, failed)
++}
++
++// songs lists a station's songs that are worth playing after recent.
++func (f *autoplayFinder) songs(ctx context.Context, spotCtx *connectpb.Context, recent []string) ([]autoplaySong, error) {
++	if len(spotCtx.Pages) == 0 {
++		// Only the station's name: ask for the station itself.
++		resolved, err := f.spc.ContextResolve(ctx, spotCtx.Uri)
++		if err != nil {
++			return nil, err
++		}
++		spotCtx = resolved
++	}
++	// The resolver flags a station's tracks in their metadata, which a
++	// response may leave out.
++	for _, page := range spotCtx.Pages {
++		for _, track := range page.Tracks {
++			if track.Metadata == nil {
++				track.Metadata = map[string]string{}
++			}
++		}
++	}
++
++	resolver, err := spclient.NewContextResolver(ctx, f.log, f.spc, spotCtx)
++	if err != nil {
++		return nil, err
++	}
++	uris, err := enumerateContextTracks(ctx, resolver, maxAutoplayTracks)
++	if err != nil {
++		return nil, err
++	}
++
++	// The played songs' names are needed too, to know them under other ids.
++	missing := f.meta.cache.missing(append(append([]string{}, recent...), uris...))
++	for len(missing) > 0 {
++		n := min(len(missing), maxMetaBatch)
++		if _, err := f.meta.fetchBatch(ctx, missing[:n]); err != nil {
++			return nil, fmt.Errorf("failed fetching song names: %w", err)
++		}
++		missing = missing[n:]
++	}
++
++	return pickAutoplaySongs(uris, recent, f.meta.cache.get), nil
++}
++
++// pickAutoplaySongs keeps the first of each song in uris, in order, without
++// the recent ones and those Spotify gave no metadata for.
++func pickAutoplaySongs(uris, recent []string, media func(uri string) *librespot.Media) []autoplaySong {
++	seen := map[string]bool{}
++	for _, uri := range recent {
++		seen[uri] = true
++		if m := media(uri); m != nil {
++			seen[songKey(m)] = true
++		}
++	}
++
++	var songs []autoplaySong
++	for _, uri := range uris {
++		m := media(uri)
++		if m == nil || !m.IsTrack() {
++			continue
++		}
++		key := songKey(m)
++		if seen[uri] || seen[key] {
++			continue
++		}
++		seen[uri], seen[key] = true, true
++		songs = append(songs, autoplaySong{uri, m})
++	}
++	return songs
++}
++
++// versionSuffix matches what tells versions of one song apart, like
++// " - 2022 Remaster" or " (Radio Edit)".
++var versionSuffix = regexp.MustCompile(`(?i)\s+(?:-\s|[(\[]).*\b(?:remaster(?:ed)?|version|edit|mix|live|mono|stereo|feat|soundtrack)\b.*$`)
++
++// songKey names a song by title and first artist, whatever its version.
++func songKey(media *librespot.Media) string {
++	if !media.IsTrack() {
++		return media.Id().Uri()
++	}
++	track := media.Track()
++	var artist string
++	if len(track.Artist) > 0 {
++		artist = track.Artist[0].GetName()
++	}
++	title := versionSuffix.ReplaceAllString(track.GetName(), "")
++	return strings.ToLower(strings.TrimSpace(title) + "\n" + artist)
++}
+diff --git a/daemon/zerospot_autoplay_test.go b/daemon/zerospot_autoplay_test.go
+new file mode 100644
+index 0000000..6d3638d
+--- /dev/null
++++ b/daemon/zerospot_autoplay_test.go
+@@ -0,0 +1,237 @@
++package daemon
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"sync"
++	"testing"
++	"time"
++
++	librespot "github.com/devgianlu/go-librespot"
++	extmetadatapb "github.com/devgianlu/go-librespot/proto/spotify/extendedmetadata"
++	metadatapb "github.com/devgianlu/go-librespot/proto/spotify/metadata"
++	playerpb "github.com/devgianlu/go-librespot/proto/spotify/player"
++	"github.com/devgianlu/go-librespot/spclient"
++	"google.golang.org/protobuf/proto"
++	"google.golang.org/protobuf/types/known/anypb"
++)
++
++// autoplayTestTrack is a valid track uri, different for every n.
++func autoplayTestTrack(n int) string {
++	gid := make([]byte, 16)
++	gid[14], gid[15] = byte(n>>8), byte(n)
++	return librespot.SpotifyIdFromGid(librespot.SpotifyIdTypeTrack, gid).Uri()
++}
++
++func TestZerospotAutoplayQuery(t *testing.T) {
++	a, b := autoplayTestTrack(1), autoplayTestTrack(2)
++	seeds := func(n int) string { return strings.TrimSuffix(strings.Repeat(a+",", n), ",") }
++	for name, c := range map[string]struct {
++		context, recent string
++		want            string // the context asked for; "" = refused
++	}{
++		"playlist":            {"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", a + "," + b, "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"},
++		"liked songs":         {"spotify:user:me:collection", a, "spotify:user:me:collection"},
++		"a song on its own":   {"", a + "," + b, b},
++		"a station":           {"spotify:station:track:4cOdK2wGLETKBW3PvgPWqT", a + "," + b, b},
++		"as many as allowed":  {"", seeds(maxAutoplaySeedTracks), a},
++		"too many":            {"", seeds(maxAutoplaySeedTracks + 1), ""},
++		"not a uri":           {"nope", a, ""},
++		"no recent songs":     {"spotify:album:4aawyAB9vmqN3uQ7FjRGTy", "", ""},
++		"recent is no song":   {"spotify:album:4aawyAB9vmqN3uQ7FjRGTy", "spotify:album:x", ""},
++		"a very long context": {"spotify:" + strings.Repeat("x", 300), a, ""},
++	} {
++		data, ok := parseContextAutoplayQuery(url.Values{"context_uri": {c.context}, "recent": {c.recent}})
++		if ok != (c.want != "") || (ok && data.ContextUri != c.want) {
++			t.Errorf("%s: got %q %v, want %q", name, data.ContextUri, ok, c.want)
++		}
++	}
++}
++
++func TestZerospotAutoplaySongKey(t *testing.T) {
++	key := func(title, artist string) string {
++		return songKey(librespot.NewMediaFromTrack(&metadatapb.Track{
++			Name: proto.String(title), Artist: []*metadatapb.Artist{{Name: proto.String(artist)}},
++		}))
++	}
++	song := key("Never Gonna Give You Up", "Rick Astley")
++	for _, same := range []string{"Never Gonna Give You Up - 2022 Remaster", "never gonna give you up (Radio Edit)", "Never Gonna Give You Up - Live at Home"} {
++		if key(same, "Rick Astley") != song {
++			t.Errorf("%q isn't seen as the same song", same)
++		}
++	}
++	for _, c := range [][2]string{
++		{"Never Gonna Give You Up", "Someone Else"},
++		{"Never Gonna Give You Up - Part 2", "Rick Astley"},
++		{"Together Forever", "Rick Astley"},
++	} {
++		if key(c[0], c[1]) == song {
++			t.Errorf("%v is seen as the same song", c)
++		}
++	}
++}
++
++// autoplaySpotify stands in for Spotify's service.
++type autoplaySpotify struct {
++	mu       sync.Mutex
++	names    map[string]string // track uri -> title
++	autoplay func(req *playerpb.AutoplayContextRequest) (int, string)
++	station  func(uri string) (int, string)
++	paths    []string
++}
++
++func (s *autoplaySpotify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++	body, _ := io.ReadAll(r.Body)
++	s.mu.Lock()
++	s.paths = append(s.paths, r.URL.Path)
++	s.mu.Unlock()
++
++	answer := func(code int, body string) {
++		w.WriteHeader(code)
++		if code != http.StatusNoContent {
++			_, _ = w.Write([]byte(body))
++		}
++	}
++	switch {
++	case r.URL.Path == "/context-resolve/v1/autoplay":
++		var req playerpb.AutoplayContextRequest
++		_ = proto.Unmarshal(body, &req)
++		answer(s.autoplay(&req))
++	case strings.HasPrefix(r.URL.Path, "/context-resolve/v1/"):
++		answer(s.station(strings.TrimPrefix(r.URL.Path, "/context-resolve/v1/")))
++	case r.URL.Path == "/extended-metadata/v0/extended-metadata":
++		var req extmetadatapb.BatchedEntityRequest
++		_ = proto.Unmarshal(body, &req)
++		list := &extmetadatapb.EntityExtensionDataArray{ExtensionKind: extmetadatapb.ExtensionKind_TRACK_V4}
++		for _, e := range req.EntityRequest {
++			name, ok := s.names[e.EntityUri]
++			if !ok {
++				continue
++			}
++			id, _ := librespot.SpotifyIdFromUri(e.EntityUri)
++			data, _ := anypb.New(&metadatapb.Track{
++				Gid: id.Id(), Name: proto.String(name), Duration: proto.Int32(180000),
++				Artist: []*metadatapb.Artist{{Name: proto.String("Band")}},
++			})
++			list.ExtensionData = append(list.ExtensionData, &extmetadatapb.EntityExtensionData{
++				Header: &extmetadatapb.EntityExtensionDataHeader{StatusCode: 200}, EntityUri: e.EntityUri, ExtensionData: data,
++			})
++		}
++		out, _ := proto.Marshal(&extmetadatapb.BatchedExtensionResponse{ExtendedMetadata: []*extmetadatapb.EntityExtensionDataArray{list}})
++		_, _ = w.Write(out)
++	default:
++		w.WriteHeader(http.StatusNotFound)
++	}
++}
++
++func autoplayStation(uri string, tracks ...string) string {
++	type track struct {
++		Uri string `json:"uri"` // no metadata, which must not crash
++	}
++	page := struct {
++		Tracks []track `json:"tracks"`
++	}{}
++	for _, t := range tracks {
++		page.Tracks = append(page.Tracks, track{t})
++	}
++	b, _ := json.Marshal(map[string]any{"uri": uri, "pages": []any{page}})
++	return string(b)
++}
++
++func newAutoplayTestFinder(t *testing.T, spotify *autoplaySpotify) *autoplayFinder {
++	t.Helper()
++	server := httptest.NewTLSServer(spotify)
++	t.Cleanup(server.Close)
++	client := server.Client()
++	client.Timeout = 5 * time.Second
++	log := &librespot.NullLogger{}
++	spc, err := spclient.NewSpclient(context.Background(), log, client,
++		func(context.Context) string { return strings.TrimPrefix(server.URL, "https://") },
++		func(context.Context, bool) (string, error) { return "token", nil }, "device", "client")
++	if err != nil {
++		t.Fatal(err)
++	}
++	return &autoplayFinder{log: log, spc: spc, meta: newMetaFetcher(log, newTrackMetaCache(500), spc)}
++}
++
++func TestZerospotAutoplayFind(t *testing.T) {
++	const list = "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"
++	names := map[string]string{}
++	for n := 1; n <= 9; n++ {
++		names[autoplayTestTrack(n)] = fmt.Sprintf("Song %d", n)
++	}
++	names[autoplayTestTrack(20)] = "Song 2 - 2022 Remaster" // the last played one, again
++	recent := []string{autoplayTestTrack(1), autoplayTestTrack(2)}
++	last := strings.TrimPrefix(recent[1], "spotify:track:")
++
++	picks := autoplayStation("spotify:station:playlist:x",
++		autoplayTestTrack(20), autoplayTestTrack(3), autoplayTestTrack(1), autoplayTestTrack(4),
++		autoplayTestTrack(99), // Spotify has no metadata for it
++		autoplayTestTrack(3), autoplayTestTrack(5))
++	radio := autoplayStation("spotify:station:track:"+last, autoplayTestTrack(2), autoplayTestTrack(6), autoplayTestTrack(7))
++	onlyPlayed := autoplayStation("spotify:station:playlist:x", recent...)
++
++	for name, c := range map[string]struct {
++		autoplayCode int
++		autoplay     string
++		stationCode  int
++		station      string
++		source       string // "" = no songs
++		songs        []int
++	}{
++		"Spotify's autoplay":                {200, picks, 500, "", "autoplay", []int{3, 4, 5}},
++		"only the station's name":           {200, `{"uri":"spotify:station:playlist:x"}`, 200, picks, "autoplay", []int{3, 4, 5}},
++		"no autoplay: radio":                {204, "", 200, radio, "radio", []int{6, 7}},
++		"autoplay refused: radio":           {403, "", 200, radio, "radio", []int{6, 7}},
++		"autoplay repeats the list: radio":  {200, onlyPlayed, 200, radio, "radio", []int{6, 7}},
++		"autoplay answers nonsense: radio":  {200, "<html>", 200, radio, "radio", []int{6, 7}},
++		"neither":                           {204, "", 404, "", "", nil},
++		"neither has anything new to offer": {200, onlyPlayed, 200, onlyPlayed, "", nil},
++	} {
++		t.Run(name, func(t *testing.T) {
++			var asked *playerpb.AutoplayContextRequest
++			spotify := &autoplaySpotify{names: names,
++				autoplay: func(req *playerpb.AutoplayContextRequest) (int, string) {
++					asked = req
++					return c.autoplayCode, c.autoplay
++				},
++				station: func(string) (int, string) { return c.stationCode, c.station },
++			}
++			found, err := newAutoplayTestFinder(t, spotify).find(context.Background(),
++				ApiRequestDataContextAutoplay{ContextUri: list, RecentTrackUris: recent})
++
++			if asked == nil || asked.GetContextUri() != list || strings.Join(asked.RecentTrackUri, ",") != strings.Join(recent, ",") {
++				t.Errorf("Spotify was asked for %v", asked)
++			}
++			if c.source == "" {
++				if !errors.Is(err, ErrNotFound) {
++					t.Fatalf("got %+v, %v, want ErrNotFound", found, err)
++				}
++				return
++			}
++			if err != nil {
++				t.Fatal(err)
++			}
++			var got, want []string
++			for _, song := range found.songs {
++				got = append(got, song.uri)
++			}
++			for _, n := range c.songs {
++				want = append(want, autoplayTestTrack(n))
++			}
++			if found.source != c.source || strings.Join(got, ",") != strings.Join(want, ",") {
++				t.Errorf("got %s %v, want %s %v", found.source, got, c.source, want)
++			}
++			if c.source == "radio" && !strings.HasSuffix(spotify.paths[len(spotify.paths)-2], "/spotify:station:track:"+last) {
++				t.Errorf("radio wasn't asked for the last song: %v", spotify.paths)
++			}
++		})
++	}
++}

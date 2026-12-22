@@ -105,10 +105,14 @@ Earlier:
 - Engine patches (`packaging/engine-patches/`): 0001 hides the engine from
   Connect, 0003 refuses API requests from web pages (Origin header) and
   non-loopback Host names (DNS rebinding); its Go tests run in
-  `tools/build-engine.sh`. 0002 (ZeroSpot's own autoplay, ci86-ci94) was
-  removed in ci95: Spotify's own autoplay in Soloist carries on after Up
-  Next's list; Up Next does repeat one there itself (Spotify ignores repeat
-  in its autoplay) and never takes playback over. Go can't build
+  `tools/build-engine.sh`. 0002 adds `GET /context/autoplay` (`recent=` played
+  song URIs, `context_uri=` the list that ended): the songs that follow, from
+  Spotify's autoplay or else the last song's radio, without repeats, in the
+  shape of `/context/tracks`; 404 when neither has any. ZeroSpot had its own
+  autoplay in ci86-ci94 too (removed in ci95). Spotify's own autoplay in
+  Soloist carries on after Up Next's list; Up Next does repeat one there
+  itself (Spotify ignores repeat in its autoplay) and never takes playback
+  over. Go can't build
   here (no module downloads): CI compiles it.
 - Gh0st OS rules (1.1+): no systemd units, timers or system accounts; no
   `systemctl` from the app; helpers only as the app's children
