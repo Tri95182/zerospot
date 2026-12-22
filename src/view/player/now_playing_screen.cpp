@@ -51,7 +51,7 @@ public:
 
     std::string hints() const override {
         if (!ctx_.engine.status().has_track) {
-            return hint_bar({key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("S", "Search"),
+            return hint_bar({key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("Tab", "Search"),
                              key_hint("H", "Help")});
         }
         // The controls carry their keys (3-9) on screen; the bar lists what
@@ -63,7 +63,7 @@ public:
                            : kind == spotify::ItemKind::Artist ? "Artist"
                                                                : "Playlist";
         return hint_bar({key_hint("L", "Lyrics"), key_hint("0", "Go to"), key_hint("Q", from),
-                         key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("S", "Search"),
+                         key_hint("1", "Up Next"), key_hint("2", "Library"), key_hint("Tab", "Search"),
                          key_hint("H", "Help")});
     }
 

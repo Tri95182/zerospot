@@ -42,7 +42,7 @@ public:
     lv_obj_t* root() const { return root_; }
 
     void switch_tab(Tab tab);
-    // 1 / 2 / S (or Tab): open Up Next / Library / Search, or close it again.
+    // 1 / 2 / Tab: open Up Next / Library / Search, or close it again.
     void toggle_section(Tab target);
     Tab current_tab() const { return tab_; }
     void push(std::unique_ptr<Screen> screen);

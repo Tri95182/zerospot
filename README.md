@@ -228,10 +228,10 @@ then other screens, and **Esc** last. **H** opens the help with the keys of
 the screen you're on first. **Z F X C are the arrow keys** (◀ ▲ ▼ ▶, as
 printed on them); **; . , /** also work as up, down, left, right.
 
-**Screens.** **S** Search · **1** Up Next · **2** Your Library. The same key
-again closes it; from a screen opened inside it (an album from Up Next), the key
-shows the section first (**Tab** also opens Search, except on Gh0st OS, which keeps
-Tab). **K** opens Settings from anywhere.
+**Screens.** **Tab** Search · **1** Up Next · **2** Your Library. The same key
+again closes it (Tab also while typing); from a screen opened inside it (an album
+from Up Next), the key shows the section first. On Gh0st OS a quick Tab press is
+ZeroSpot's; holding Tab is the system's. **K** opens Settings from anywhere.
 
 **The playback row.** On Now Playing the controls sit right above the keys
 that press them (4 to 8 at the positions Gh0st OS uses), each with its

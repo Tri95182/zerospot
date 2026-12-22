@@ -22,8 +22,8 @@ struct Tip {
 // Keys that work on every screen (not while typing in Search, unless said).
 constexpr Tip kEverywhere[] = {
     {"Z F X C", "Arrow keys: \xE2\x97\x80 \xE2\x96\xB2 \xE2\x96\xBC \xE2\x96\xB6 as printed on them. ; . , / work too."},
-    {"S / 1 / 2", "Search / Up Next / Your Library. The same key again closes it. "
-                  "Tab opens Search too, except on Gh0st OS."},
+    {"Tab / 1 / 2", "Search / Up Next / Your Library. The same key again closes it "
+                    "(Tab also while typing)."},
     {"3 \xE2\x80\x93 9", "The playback row: 3 Add To, 4 shuffle, 5 previous, 6 play/pause, 7 next, 8 repeat, "
                      "9 like. The digits on Now Playing show which is which."},
     {"Space", "Play / pause. On a song, album or playlist in a list: play it next."},

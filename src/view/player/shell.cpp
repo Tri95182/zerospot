@@ -643,8 +643,8 @@ void Shell::timer_cb(lv_timer_t* timer) {
 
 bool Shell::handle_global_key(uint32_t key, Screen* screen) {
     const bool typing = screen && screen->wants_text_input();
-    // Tab (stock firmware; Gh0st OS keeps Tab) or S opens Search; the same
-    // key closes it again (Tab also while typing).
+    // Tab opens Search and closes it again, also while typing (on Gh0st OS
+    // a quick press is ours; holding Tab is the system's).
     if (key == LV_KEY_NEXT || key == LV_KEY_PREV || key == '\t') {
         toggle_section(Tab::Search);
         return true;
@@ -689,10 +689,6 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         return true;
     }
     const bool captured = screen && screen->captures_key(key);
-    if ((key == 's' || key == 'S') && !captured) {
-        toggle_section(Tab::Search);
-        return true;
-    }
     // H: Keys & tips, from any screen (Fn + H works while typing too).
     if ((key == 'h' || key == 'H') && !captured) {
         push(make_help_screen(ctx_, screen));

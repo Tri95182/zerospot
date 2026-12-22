@@ -524,6 +524,7 @@ Page EngineClient::parse_list(const HttpResponse& response, ItemKind default_kin
                 }
                 item.subtitle = subtitle;
                 item.editable = entry["can_edit"].boolean();
+                if (item.title.empty()) item.title = "Untitled playlist"; // Spotify allows a blank name
                 break;
             }
             default:
