@@ -236,6 +236,30 @@ def main():
               "...played to the end: the next song (%s)" % now())
         q("/clear")
 
+        # Sleep timer, end of this song: nothing is preloaded, and the music
+        # pauses when the song ends instead of going on.
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "clear_queue": True})  # no songs left from before
+        q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                    "start": {"uri": atracks[0], "title": "first"}, "start_index": 0})
+        check(wait_for(lambda: now()["uri"] == atracks[0] and now()["status"] == "playing"), "sleep timer: song plays")
+        time.sleep(0.5)
+        st = q("/sleep", {"end_of_song": True})
+        check(st.get("sleep_end_of_song") is True and not st.get("sleep_at"), "sleep timer: end of song set (%s)" % st)
+        http(ENGINE, "/mock/soloist/seek_end", {"left_ms": 1200})
+        time.sleep(1.5)
+        check(atracks[1] not in now()["queue"], "sleep timer: the next song isn't preloaded (%s; next in the album %s, after %s)" % (now()["queue"], atracks[1], atracks[2]))
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: now()["status"] != "playing", 6), "sleep timer: paused at the end (%s; Up Next %s)" % (now(), {k: q("/state").get(k) for k in ("mode", "sleep_end_of_song")}))
+        check(wait_for(lambda: not q("/state").get("sleep_end_of_song")), "sleep timer: off once used")
+        # Minutes: a time to pause at; {} turns it off.
+        before_ms = time.time() * 1000
+        st = q("/sleep", {"minutes": 30})
+        check(st.get("sleep_at", 0) >= before_ms + 29 * 60000 and not st.get("sleep_end_of_song"),
+              "sleep timer: 30 min (%s)" % st.get("sleep_at"))
+        st = q("/sleep", {})
+        check(not st.get("sleep_at") and not st.get("sleep_end_of_song"), "sleep timer: off (%s)" % st)
+        q("/clear")
+
         # Next right after starting an album, while its list still loads:
         # the next song once the list is there (not the album's first song).
         q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",

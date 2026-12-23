@@ -255,7 +255,8 @@ search results, Up Next):
 | `-` / `=` `+` | Volume down / up |
 | `0` | **Go to** menu for the selected song (or the one playing): its album, **each of its artists**, and the playlist you're playing it from, if any. Nothing starts playing |
 | `A` | Go to the album (shortcut) |
-| `K` | **Settings**: Soloist API key (phone page; **Enter** makes a new code, **R** restarts Soloist), Spotify account (sign out / switch), key bar. **Esc** goes back to the menu, **K** closes |
+| `M` | **More**: what you can do with the selected song, album or playlist (or the song playing): like, Add To, play next, add to queue, go to, lyrics, playing from, and the **sleep timer** (off, end of this song, 15, 30 or 60 min; Up Next pauses the music). Each row shows the key that does it directly |
+| `K` | **Settings** (see below). `▲` `▼` pick, `◀` `▶` change a value (saved at once), **Enter** opens a row's page, **K** or **Esc** closes |
 | `H` | Help: this screen's keys, then everything else |
 | `R` | Refresh / retry. Never deletes anything |
 | `Esc` | Back. On Now Playing it says to hold Esc. **Hold Esc 3 s** closes ZeroSpot: the music stops and Up Next is cleared |
@@ -265,7 +266,7 @@ search results, Up Next):
 
 | Screen | Its own keys |
 | --- | --- |
-| Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist, album or artist you're playing from |
+| Now Playing | `▲` `▼` volume, `◀` `▶` seek 5 s (hold either to keep going), `Enter` / `6` play / pause, `L` lyrics, `O` full-screen cover, `Q` the playlist, album or artist you're playing from (the key bar lists `M` for these). The top bar shows the stream's quality from Spotify, e.g. **Lossless · 24-bit** or **High** |
 | Your Library | `◀` `▶` shelf (Playlists, Albums, Artists), `N` new playlist |
 | Up Next | Scroll up for songs already played; a song you queue plays once (its later turn in the list is skipped, and playing it from a list drops the queued copy); `P` moves a song to the end of your queued songs; **`Del`, then hold `Del` for 10 seconds, clears Up Next** (the song playing finishes) |
 | Lyrics | `▲` `▼` scroll, `◀` `▶` seek 5 s, `P` follow the song again, `Enter` play / pause |
@@ -276,14 +277,34 @@ search results, Up Next):
 between Songs, Albums, Artists and Playlists and **Fn + X** (▼) goes to the
 results; there, the plain arrows work again and **Esc** goes back to typing.
 
+### Settings (K)
+
+| Setting | Values | Notes |
+| --- | --- | --- |
+| Volume levelling | Off / Quiet / Normal / Loud / Auto | Soloist's `--volume-normalization`. Soloist restarts to apply it (the music stops for a moment); Soloist also remembers it |
+| Output | Auto / USB-C / Speaker / 3.5 mm / HDMI | Moves only ZeroSpot's sound (Soloist's stream) with `pactl`; outputs that aren't connected are skipped. **Auto** follows the system (Gh0st OS switches when you plug something in). A picked output is kept while playing |
+| USB bit depth | Auto / 16-bit / 24-bit | Writes `~/.config/wireplumber/wireplumber.conf.d/zerospot-usb-format.conf` (`audio.format` for every USB output, so it is for every app), after a confirm. **It takes effect after you restart the Cardputer**: WirePlumber reads it when it starts, and an app on Gh0st OS can't restart the sound system (no `systemctl`). **Auto** removes the file |
+| Album art / Lyrics | On / Off | Saved as `ui.album_art` / `ui.lyrics`; apply at once |
+| Key bar | Shown / Hidden | Same as Ctrl + H |
+| Spotify account | | Enter: sign out or switch. Warns when Soloist plays for another account than the library |
+| Soloist API key | | Enter: add or change it from your phone |
+| Storage | | Cache size. Enter clears album art and lyrics after a confirm; the audio caches (capped) stay |
+| Versions | | ZeroSpot, Soloist |
+
+Settings are saved to `~/.config/zerospot/zerospot.conf` (`[audio]`
+`volume_normalization`, `output`; `[ui]` `album_art`, `lyrics`).
+
+Spotify picks the stream quality from your account; Soloist can't choose it,
+so ZeroSpot only shows it (Now Playing's top bar).
+
 ## Configuration
 
 | File | Purpose |
 | --- | --- |
-| `~/.config/zerospot/zerospot.conf` | Your settings (album art, lyrics, ports). Defaults: `/etc/zerospot/zerospot.conf` |
+| `~/.config/zerospot/zerospot.conf` | Your settings (album art, lyrics, volume levelling, output, ports; K saves them here). Defaults: `/etc/zerospot/zerospot.conf` |
 | `~/.config/zerospot/engine.yml` | Your engine settings (bitrate, search, data-saver cache), used instead of `/etc/zerospot/engine.yml`. Copy that file there to change it |
 
-Changes apply the next time ZeroSpot opens. The engine's audio settings are
+Changes made in the file apply the next time ZeroSpot opens. The engine's audio settings are
 ignored: Soloist plays.
 
 ### Data saver (audio cache)

@@ -42,6 +42,10 @@ struct SoloistState {
     bool can_shuffle{true}; // available_actions
     bool can_repeat{true};
     std::string repeat{"off"};   // off | context | track
+    // The stream Spotify sends (playback_state audio_quality): low | normal |
+    // high | very_high | lossless | unknown, and the lossless source bit depth.
+    std::string quality_tier;
+    int quality_bits{0};
     std::vector<ListItem> upcoming;
     std::vector<ListItem> previous; // played, oldest first
     bool queue_known{false};
@@ -49,6 +53,16 @@ struct SoloistState {
     uint64_t error_count{0};  // increments on every `error` event
     uint64_t generation{0};
 };
+
+// "Lossless · 24-bit", "Very high", "High"...; empty when unknown.
+inline std::string quality_label(const std::string& tier, int bits) {
+    if (tier == "lossless") return bits > 0 ? "Lossless \xC2\xB7 " + std::to_string(bits) + "-bit" : "Lossless";
+    if (tier == "very_high") return "Very high";
+    if (tier == "high") return "High";
+    if (tier == "normal") return "Normal";
+    if (tier == "low") return "Low";
+    return "";
+}
 
 // Client for the Spotify Soloist local WebSocket API
 // (developer.spotify.com/documentation/soloist/reference/websocket-api).

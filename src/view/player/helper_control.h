@@ -35,6 +35,11 @@ public:
     // The phone setup page runs only while the key page is open.
     virtual void open_setup_page() = 0;
     virtual void close_setup_page() = 0;
+    // Soloist's volume levelling (off | quiet | normal | loud | auto): starts
+    // Soloist again with it (music pauses for a few seconds).
+    virtual void set_volume_normalization(const std::string& level) = 0;
+    // "Soloist 2.1.1.4", from its start-up line; empty until it started.
+    virtual std::string soloist_version() const = 0;
 };
 
 } // namespace player

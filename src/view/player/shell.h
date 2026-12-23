@@ -55,6 +55,7 @@ public:
     // Closes the top screen, then runs `then` (e.g. open what a menu picked).
     void pop_then(std::function<void()> then);
     void toggle_hints();
+    bool hints_hidden() const { return hints_hidden_; }
     void apply_content_height();
     void open_playlist_add(Screen* screen = nullptr);
     void open_playing_context(); // Q on Now Playing: the playlist you're playing from
@@ -77,8 +78,13 @@ public:
     // The phone setup screen (Soloist API key). It opens on its own while
     // playback needs a key; K opens it any time to change the key.
     void open_setup(bool account_page = false);
-    // K anywhere: Settings (Soloist API key, Spotify account, key bar).
+    // K anywhere: Settings (playback, sound, screen, account, storage).
     void open_setup_menu();
+    // M: actions for the selected row or the song playing, with their keys
+    // (and the sleep timer).
+    void open_actions_menu(Screen* screen);
+    void open_sleep_menu();
+    std::string sleep_timer_text() const;
     // 0: the "Go to" menu for the selected song (or the one playing).
     void open_goto_menu(Screen* screen);
     // close_menu: also close K's setup menu under it.
@@ -139,7 +145,9 @@ private:
     void close_app();
     int volume_before_mute_{-1};
     uint64_t seen_soloist_errors_{0};
+    uint64_t output_checked_ms_{0};
     std::string last_title_;
+    std::string last_badge_;
     std::string last_hints_;
     // A key held down that the visible screen repeats (seek, volume).
     uint32_t held_key_{0};

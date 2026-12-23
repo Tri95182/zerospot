@@ -268,6 +268,7 @@ void EngineClient::merge_soloist() {
     status_.can_shuffle = s.can_shuffle;
     status_.can_repeat = s.can_repeat;
     status_.in_autoplay = s.item_source == "autoplay"; // Spotify's own autoplay
+    status_.quality = s.has_item ? quality_label(s.quality_tier, s.quality_bits) : "";
     // Up Next does repeat one itself where Spotify won't (its autoplay).
     const bool queue_repeat_one = queue_.reachable && queue_.repeat == "track";
     status_.repeat_track = s.repeat == "track" || queue_repeat_one;
@@ -321,6 +322,7 @@ void EngineClient::merge_soloist() {
             status_.paused = true;
             status_.stopped = false;
             status_.buffering = false;
+            status_.quality.clear(); // not streaming yet
         }
     }
     if (!s.device_name.empty()) status_.device_name = s.device_name;
@@ -1105,6 +1107,17 @@ void EngineClient::queue_command(const std::string& path, const json::Value& bod
             if (done) done(response);
         });
     });
+}
+
+void EngineClient::set_sleep_timer(int minutes, bool end_of_song, DoneCallback done) {
+    if (!queue_available()) {
+        post_result(std::move(done), false);
+        return;
+    }
+    json::Value body = json::Value::make_object();
+    if (end_of_song) body.set("end_of_song", json::Value::make_bool(true));
+    else if (minutes > 0) body.set("minutes", json::Value::make_number(minutes));
+    queue_command("/sleep", body, std::move(done));
 }
 
 void EngineClient::add_to_queue(const ListItem& item, bool next, DoneCallback done) {

@@ -93,6 +93,9 @@ public:
     void restart_song();
     // Plays an Up Next entry now.
     void jump_to(const ListItem& item, DoneCallback done = {});
+    // Sleep timer (Up Next): pause after `minutes`, or (end_of_song) when the
+    // song playing ends; neither turns it off.
+    void set_sleep_timer(int minutes, bool end_of_song, DoneCallback done = {});
 
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});

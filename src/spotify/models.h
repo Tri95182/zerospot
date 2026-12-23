@@ -66,6 +66,9 @@ struct PlayerStatus {
     // Spotify's own autoplay is playing: no shuffle, repeat can only be
     // "one" (Up Next does it; Spotify ignores repeat there).
     bool in_autoplay{false};
+    // The stream's quality as Spotify sends it (Soloist): "Lossless · 24-bit",
+    // "High"..., empty when unknown. See quality_label().
+    std::string quality;
     bool has_track{false};
     Track track;
     bool has_next{false};

@@ -254,6 +254,22 @@ void Helpers::restart_soloist() {
     wake();
 }
 
+void Helpers::set_volume_normalization(const std::string& level) {
+    if (level != "off" && level != "quiet" && level != "normal" && level != "loud" && level != "auto") return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (options_.volume_normalization == level) return;
+        options_.volume_normalization = level;
+        cmd_restart_soloist_ = true;
+    }
+    wake();
+}
+
+std::string Helpers::soloist_version() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return soloist_version_;
+}
+
 void Helpers::sign_out_engine() {
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -424,6 +440,12 @@ std::vector<std::string> Helpers::env_for(Kind kind, const std::string& key) con
             env.push_back("DEVICE_NAME=" + options_.device_name);
             env.push_back("INITIAL_VOLUME=" + std::to_string(options_.initial_volume));
             env.push_back("CACHE_SIZE=" + std::to_string(options_.soloist_cache_mb));
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (!options_.volume_normalization.empty()) {
+                    env.push_back("VOLUME_NORMALIZATION=" + options_.volume_normalization);
+                }
+            }
             if (!key.empty()) env.push_back("API_KEY=" + key);
             break;
         default:
@@ -555,6 +577,12 @@ void Helpers::on_line(Kind kind, const std::string& raw) {
                    line.find("session restored") != std::string::npos ||
                    line.find("login succeeded") != std::string::npos) {
             status_.login_error.clear();
+        }
+        // "zerospot-soloist: Soloist 2.1.1.4, device Cardputer Zero"
+        const size_t intro = line.find("zerospot-soloist: ");
+        const size_t device = line.find(", device ");
+        if (intro == 0 && device != std::string::npos && device > 18) {
+            soloist_version_ = line.substr(18, std::min<size_t>(device - 18, 60));
         }
         if (line.find("no sound server") != std::string::npos) status_.no_sound_server = true;
         if (line.find("sound server:") != std::string::npos) status_.no_sound_server = false;

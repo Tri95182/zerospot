@@ -19,11 +19,13 @@
 #include "logger.h"
 #include "screens.h"
 #include "screenshot_service.h"
+#include "system_audio.h"
 #include "titlebar.h"
 #include "toast.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 
 namespace player {
 
@@ -54,6 +56,11 @@ Shell::~Shell() {
 }
 
 namespace {
+int64_t epoch_now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
 // Remembered between runs: an empty marker file in the user's config dir.
 std::string hints_hidden_marker() {
     const char* config = std::getenv("XDG_CONFIG_HOME");
@@ -431,9 +438,17 @@ void Shell::refresh_chrome() {
     Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
     if (!screen) return;
     const std::string title = screen->title();
-    if (title != last_title_) {
+    const bool title_changed = title != last_title_;
+    if (title_changed) {
         last_title_ = title;
         ctx_.view_model.set_title(title.c_str());
+    }
+    // Now Playing: the stream's quality after the title ("Lossless · 24-bit").
+    const bool now_playing = !overlay_active_ && screen == tabs_[static_cast<size_t>(Tab::NowPlaying)].get();
+    const std::string badge = now_playing ? ctx_.engine.status().quality : std::string();
+    if (title_bar_ && (badge != last_badge_ || (title_changed && !badge.empty()))) {
+        last_badge_ = badge;
+        title_bar_->set_badge(badge.c_str());
     }
     const std::string hints = screen->hints();
     if (hints != last_hints_) {
@@ -443,22 +458,9 @@ void Shell::refresh_chrome() {
 }
 
 void Shell::open_setup_menu() {
-    const auto& status = ctx_.engine.status();
-    std::vector<MenuItem> items;
-    if (ctx_.engine.soloist_mode()) {
-        items.push_back({"Soloist API key", "Add or change it from your phone (QR code)",
-                         [this] { open_setup(false); }, 0, true});
-    }
-    items.push_back({"Spotify account",
-                     status.username.empty() ? "Sign out, or switch account"
-                                             : "Signed in as " + status.username + ": sign out or switch",
-                     [this] { open_setup(true); }, 0, true});
-    items.push_back({"Key bar", hints_hidden_ ? "Hidden: show the keys at the bottom (also Ctrl + H)"
-                                              : "Shown: hide the keys at the bottom (also Ctrl + H)",
-                     [this] { toggle_hints(); }, 0, false});
-    auto menu = make_menu_screen(ctx_, "Settings", std::move(items), 'k');
-    setup_menu_ = menu.get();
-    push(std::move(menu));
+    auto settings = make_settings_screen(ctx_);
+    setup_menu_ = settings.get();
+    push(std::move(settings));
 }
 
 void Shell::open_goto_menu(Screen* screen) {
@@ -500,6 +502,121 @@ void Shell::open_goto_menu(Screen* screen) {
                          [this] { open_playing_context(); }, 'q'});
     }
     push(make_menu_screen(ctx_, "Go to", std::move(items), '0'));
+}
+
+// M: what you can do with the selected row (or the song playing), each with
+// the key that does it directly, so the menu also teaches the keys.
+void Shell::open_actions_menu(Screen* screen) {
+    using spotify::ItemKind;
+    const spotify::ListItem* selected = screen ? screen->selected_item() : nullptr;
+    const auto& status = ctx_.engine.status();
+    std::vector<MenuItem> items;
+    if (selected && !is_song(selected) && !selected->uri.empty()) {
+        // An album, playlist, artist or Liked Songs.
+        const spotify::ListItem item = *selected;
+        items.push_back({"Play", item.title, [this, item] { play_item(ctx_, item); }, 0, false, "Enter"});
+        if (ctx_.engine.queue_available() && item.kind != ItemKind::Artist) {
+            items.push_back({"Shuffle play", "In a random order",
+                             [this, item] {
+                                 ctx_.engine.play_list(item.uri, item.title, nullptr, -1, 1);
+                             },
+                             0});
+        }
+        items.push_back({"Play next", "Before the rest of Up Next", [this, item] { queue_item(ctx_, item, true); }, 0,
+                         false, "Space"});
+        items.push_back({"Add to queue", "At the end of Up Next", [this, item] { queue_item(ctx_, item, false); }, 0,
+                         false, "P"});
+        items.push_back({"Open", "Its songs", [this, item] { open_item(ctx_, item); }, 0});
+        push(make_menu_screen(ctx_, item.title.empty() ? "More" : item.title, std::move(items), 'm'));
+        return;
+    }
+    const bool playing = !selected;
+    if (playing && !status.has_track) {
+        items.push_back({"Sleep timer", sleep_timer_text(), [this] { open_sleep_menu(); }, 0});
+        push(make_menu_screen(ctx_, "More", std::move(items), 'm'));
+        return;
+    }
+    const std::string uri = selected ? selected->uri : status.track.uri;
+    const std::string name = selected ? selected->title : status.track.name;
+    if (spotify::kind_from_uri(uri) == ItemKind::Track) {
+        items.push_back({"Like / unlike", "Liked Songs",
+                         [this, uri, playing] {
+                             if (playing) {
+                                 tab_screen(Tab::NowPlaying).handle_key('9');
+                                 return;
+                             }
+                             Shell* shell = this;
+                             ctx_.engine.is_liked(uri, [this, shell, uri](bool ok, bool liked) {
+                                 if (!ok) {
+                                     shell->toast("Could not check Liked Songs", true);
+                                     return;
+                                 }
+                                 ctx_.engine.set_liked(uri, !liked, [shell, uri](bool saved, bool value) {
+                                     if (!saved) {
+                                         shell->toast("Could not update Liked Songs", true);
+                                         return;
+                                     }
+                                     shell->liked_changed(uri, value);
+                                     shell->toast(value ? "Added to Liked Songs" : "Removed from Liked Songs", false,
+                                                  1200);
+                                 });
+                             });
+                         },
+                         0, false, "9"});
+        items.push_back({"Add to playlist\xE2\x80\xA6", "Or Liked Songs", [this, screen] { open_playlist_add(screen); },
+                         0, false, "3"});
+    }
+    if (selected) {
+        const spotify::ListItem item = *selected;
+        items.push_back({"Play next", "Before the rest of Up Next", [this, item] { queue_item(ctx_, item, true); }, 0,
+                         false, "Space"});
+        items.push_back({"Add to queue", "At the end of Up Next", [this, item] { queue_item(ctx_, item, false); }, 0,
+                         false, "P"});
+    }
+    items.push_back({"Go to album / artist\xE2\x80\xA6", name, [this, screen] { open_goto_menu(screen); }, 0, false, "0"});
+    if (playing) {
+        if (ctx_.lyrics) {
+            items.push_back({"Lyrics", "For the song playing", [this] { push(make_lyrics_screen(ctx_)); }, 0, false,
+                             "L"});
+        }
+        if (!status.context_uri.empty()) {
+            items.push_back({"Playing from", status.context_name.empty() ? "The list it plays from" : status.context_name,
+                             [this] { open_playing_context(); }, 0, false, "Q"});
+        }
+        items.push_back({"Sleep timer", sleep_timer_text(), [this] { open_sleep_menu(); }, 0});
+    }
+    push(make_menu_screen(ctx_, name.empty() ? "More" : name, std::move(items), 'm'));
+}
+
+std::string Shell::sleep_timer_text() const {
+    const auto& q = ctx_.engine.queue_state();
+    if (q.sleep_end_of_song) return "On: pauses at the end of this song";
+    const int64_t left = q.sleep_at_epoch_ms > 0 ? q.sleep_at_epoch_ms - epoch_now_ms() : 0;
+    if (left > 0) return "On: pauses in " + std::to_string((left + 59999) / 60000) + " min";
+    return ctx_.engine.queue_available() ? "Off" : "Needs Up Next";
+}
+
+void Shell::open_sleep_menu() {
+    if (!ctx_.engine.queue_available()) {
+        toast("The sleep timer needs Up Next running", true);
+        return;
+    }
+    Shell* shell = this;
+    auto set = [this, shell](int minutes, bool end_of_song, std::string done_text) {
+        return [this, shell, minutes, end_of_song, done_text] {
+            ctx_.engine.set_sleep_timer(minutes, end_of_song, [shell, done_text](const spotify::HttpResponse& r) {
+                shell->toast(r.ok() ? done_text : std::string("Could not set the sleep timer"), !r.ok());
+            });
+        };
+    };
+    std::vector<MenuItem> items;
+    items.push_back({"Off", "Keep playing", set(0, false, "Sleep timer off"), 0});
+    items.push_back({"End of this song", "Pause when it ends", set(0, true, "Pauses at the end of this song"), 0});
+    for (int minutes : {15, 30, 60}) {
+        items.push_back({std::to_string(minutes) + " minutes", "Then pause",
+                         set(minutes, false, "Pauses in " + std::to_string(minutes) + " min"), 0});
+    }
+    push(make_menu_screen(ctx_, "Sleep timer", std::move(items)));
 }
 
 void Shell::open_artist(const spotify::ArtistRef& artist) {
@@ -636,6 +753,27 @@ void Shell::on_timer() {
         }
     }
 
+    // An output picked in Settings (not Auto): keep ZeroSpot's sound there, e.g.
+    // after Soloist restarts or the system moves it. Every 10 s while playing.
+    if (ctx_.audio && ctx_.output != "auto" && !ctx_.engine.status().paused && ctx_.engine.status().has_track) {
+        const uint64_t now = spotify::monotonic_ms();
+        if (now - output_checked_ms_ >= 10000) {
+            output_checked_ms_ = now;
+            const auto snap = ctx_.audio->snapshot();
+            const auto want = audio::output_kind_from_key(ctx_.output);
+            bool there = false, available = false;
+            for (const auto& sink : snap.sinks) {
+                if (sink.kind == want && sink.available) available = true;
+                if (sink.name == snap.our_sink && sink.kind == want) there = true;
+            }
+            if (snap.known && snap.playing && available && !there) {
+                ctx_.audio->move_to(want);
+            } else {
+                ctx_.audio->refresh();
+            }
+        }
+    }
+
     if (++tick_count_ % 2 == 0) {
         Screen* screen = overlay_active_ ? overlay_.get() : visible_screen();
         if (screen) screen->on_tick();
@@ -725,6 +863,11 @@ bool Shell::handle_global_key(uint32_t key, Screen* screen) {
         if (&now_playing != screen) now_playing.on_status();
         if (!now_playing.handle_key(key)) toast("Nothing playing");
         if (Screen* visible = visible_screen()) visible->on_status();
+        return true;
+    }
+    // M: what you can do with the selected row or the song playing.
+    if ((key == 'm' || key == 'M') && !captured) {
+        open_actions_menu(screen);
         return true;
     }
     // K: Settings (Soloist API key, Spotify account, key bar), from any screen.

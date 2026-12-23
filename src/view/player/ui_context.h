@@ -65,6 +65,10 @@ struct Fonts {
     static Fonts load(app::AssetManager& assets);
 };
 
+namespace audio {
+class SystemAudio;
+}
+
 class Shell; // owns navigation, toasts and the hint bar
 
 struct UiContext {
@@ -82,6 +86,16 @@ struct UiContext {
     // apps on a held Esc. Called for a short Esc on the first page.
     bool gh0st{false};
     std::function<void()> close_hint{};
+    // Settings (K): the config file each change is saved to, and the
+    // values it started with.
+    std::string config_path;
+    std::string volume_normalization; // empty: Soloist's own
+    std::string output{"auto"};       // auto | usb | builtin | hdmi
+    bool lyrics_on{true};
+    // Turn lyrics / album art on or off now (null in tests).
+    std::function<void(bool)> set_lyrics{};
+    std::function<void(bool)> set_album_art{};
+    audio::SystemAudio* audio{nullptr}; // outputs and Soloist's stream (pactl)
 };
 
 // Weak "is the screen still alive" token for async callbacks: screens hold

@@ -274,6 +274,13 @@ private:
     int64_t resume_seek_ms_{-1};
     uint64_t resume_seek_until_ms_{0};
     void tick_resume();
+    // Sleep timer (M menu): pause at a time, or when the song playing ends.
+    int64_t sleep_at_ms_{0}; // Unix ms, 0 = off
+    bool sleep_end_song_{false};
+    std::string sleep_song_uri_; // the song to finish (end of song)
+    bool in_command_{false};     // handling a request from the app
+    void tick_sleep();
+    void sleep_now();
 };
 
 void QueueService::start_fetch() {
@@ -366,6 +373,15 @@ void QueueService::sync_repeat() {
 void QueueService::play_current() {
     if (!core_.has_current()) return;
     const std::string uri = core_.current().item.uri;
+    if (sleep_end_song_) {
+        if (!in_command_) {
+            // Up Next would go on by itself (a stale preload started, the list
+            // moved on): the sleep timer stops here instead.
+            sleep_now();
+            return;
+        }
+        sleep_song_uri_ = uri; // you picked it: end of this song now
+    }
     const SoloistState& s = soloist_.state();
     requested_.push_back({uri, now_ms(), core_.current().item.title});
     if (requested_.size() > 8) requested_.erase(requested_.begin());
@@ -395,6 +411,7 @@ void QueueService::play_current() {
 }
 
 void QueueService::maybe_preload() {
+    if (sleep_end_song_) return; // the sleep timer stops after this song
     if (mode_ != Mode::Ours || !core_.has_current() || core_.repeat() == Repeat::Track) return;
     const SoloistState& s = soloist_.state();
     if (!soloist_on_current() || s.status != "playing") return;
@@ -569,6 +586,11 @@ int64_t epoch_seconds() {
         .count();
 }
 
+int64_t epoch_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
 // A restored Up Next older than this starts empty instead.
 constexpr int64_t kRestoreMaxAgeS = 14 * 24 * 3600;
 
@@ -655,6 +677,44 @@ void QueueService::restore() {
              " (paused)");
 }
 
+// The sleep timer ran out: pause, and forget it.
+void QueueService::sleep_now() {
+    log_line("sleep timer: pausing");
+    sleep_at_ms_ = 0;
+    sleep_end_song_ = false;
+    sleep_song_uri_.clear();
+    soloist_.pause();
+    ++version_;
+}
+
+void QueueService::tick_sleep() {
+    if (sleep_at_ms_ > 0 && epoch_ms() >= sleep_at_ms_) {
+        sleep_now();
+        return;
+    }
+    if (!sleep_end_song_) return;
+    if (mode_ == Mode::Ours && core_.has_current()) {
+        // Up Next plays: its own song moving on means the song ended (songs
+        // you pick update sleep_song_uri_ in play_current).
+        if (sleep_song_uri_.empty()) sleep_song_uri_ = core_.current().item.uri;
+        else if (core_.current().item.uri != sleep_song_uri_) sleep_now();
+        return;
+    }
+    const SoloistState& s = soloist_.state();
+    if (!s.has_item) return;
+    if (!requested_.empty() && s.item.uri != sleep_song_uri_) {
+        // A song you just picked is starting (maybe as another ID of it).
+        log_line("sleep timer: follows " + s.item.uri);
+        sleep_song_uri_ = s.item.uri;
+        return;
+    }
+    if (sleep_song_uri_.empty()) {
+        sleep_song_uri_ = s.item.uri; // set while nothing played yet
+    } else if (s.item.uri != sleep_song_uri_) {
+        sleep_now(); // the next song started (Spotify's own list): stop it
+    }
+}
+
 // Restored and paused: if Soloist starts something (the phone), that decides.
 // After /resume: on to where the song was.
 void QueueService::tick_resume() {
@@ -725,6 +785,7 @@ void QueueService::tick_list_jobs() {
 void QueueService::tick() {
     if (soloist_.pump()) on_soloist();
     tick_resume();
+    tick_sleep();
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
     tick_repeat_one();
@@ -765,8 +826,13 @@ void QueueService::tick() {
             was_playing_) {
             last_remaining_ms_ = -1;
             was_playing_ = false;
-            if (core_.advance(true)) play_current();
-            else ++version_;
+            if (sleep_end_song_) {
+                sleep_now(); // sleep timer: stop at the end of this song
+            } else if (core_.advance(true)) {
+                play_current();
+            } else {
+                ++version_;
+            }
             return;
         }
         if (s.status == "playing") last_remaining_ms_ = remaining;
@@ -849,6 +915,8 @@ QueueSnapshot QueueService::snapshot() const {
     snap.instance = instance_;
     snap.resume = resume_pending_ && snap.mode == "zerospot";
     snap.resume_position_ms = snap.resume ? resume_position_ms_ : 0;
+    snap.sleep_at_epoch_ms = sleep_at_ms_;
+    snap.sleep_end_of_song = sleep_end_song_;
     return snap;
 }
 
@@ -868,6 +936,13 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         status = 404;
         return "{\"error\":\"not found\"}";
     }
+    // Songs this command plays are yours: the sleep timer's "end of song"
+    // follows them (play_current).
+    in_command_ = true;
+    struct CommandDone {
+        bool& flag;
+        ~CommandDone() { flag = false; }
+    } command_done{in_command_};
     const bool external = mode_ == Mode::External;
     // Restored Up Next (paused since the last run): anything that plays
     // something now replaces the pending resume.
@@ -1031,6 +1106,23 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             if (!soloist_.state().is_active) soloist_.activate();
             soloist_.play();
         }
+    } else if (path == "/sleep") {
+        // {minutes}: pause after that long; {end_of_song: true}: when the song
+        // playing ends; {} turns it off.
+        const int64_t minutes = body["minutes"].i64();
+        sleep_at_ms_ = minutes > 0 && minutes <= 24 * 60 ? epoch_ms() + minutes * 60000 : 0;
+        sleep_end_song_ = body["end_of_song"].boolean();
+        // The song playing: Up Next's own when it plays (Soloist's state can
+        // lag a moment behind a song just started), else Soloist's.
+        sleep_song_uri_ = !sleep_end_song_                              ? std::string()
+                          : mode_ == Mode::Ours && core_.has_current() ? core_.current().item.uri
+                          : soloist_.state().has_item                 ? soloist_.state().item.uri
+                                                                      : std::string();
+        if (sleep_end_song_) sleep_at_ms_ = 0;
+        if (sleep_end_song_) preloaded_for_.clear();
+        log_line(sleep_end_song_ ? "sleep timer: end of this song (" + sleep_song_uri_ + ")"
+                 : sleep_at_ms_   ? "sleep timer: " + std::to_string(minutes) + " min"
+                                  : "sleep timer off");
     } else if (path == "/remove") {
         if (!core_.remove(body["id"].str())) status = 404;
     } else if (path == "/jump") {

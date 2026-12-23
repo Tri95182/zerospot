@@ -110,9 +110,10 @@ protected:
             lv_obj_set_width(row.subtitle, kWidth - 60);
             set_single_line(row.subtitle);
             lv_obj_set_pos(row.subtitle, 10, 18);
-            if (items_[i].shortcut) {
+            if (items_[i].shortcut || !items_[i].key_label.empty()) {
                 const char k[2] = {static_cast<char>(std::toupper(static_cast<int>(items_[i].shortcut))), '\0'};
-                lv_obj_t* key = make_label(row.box, f.small, colors::kAccent, k);
+                lv_obj_t* key = make_label(row.box, f.small, colors::kAccent,
+                                           items_[i].key_label.empty() ? k : items_[i].key_label.c_str());
                 lv_obj_align(key, LV_ALIGN_RIGHT_MID, -10, 0);
             }
             rows_.push_back(row);
