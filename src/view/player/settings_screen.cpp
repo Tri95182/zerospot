@@ -425,6 +425,25 @@ private:
                          {},
                          [] { return std::string("Evens out loud and quiet songs. Soloist restarts to apply"); },
                          [soloist] { return soloist; }});
+        rows_.push_back({"PLAYBACK", "Autoplay",
+                         [this] { return std::string(ctx_.autoplay == "upnext" ? "Up Next" : "Spotify"); },
+                         [this](int) {
+                             const std::string value = ctx_.autoplay == "upnext" ? "spotify" : "upnext";
+                             ctx_.autoplay = value;
+                             save("playback", "autoplay", value);
+                             if (ctx_.helpers) ctx_.helpers->set_autoplay(value);
+                             Shell* shell = ctx_.shell;
+                             ctx_.engine.set_autoplay(value == "upnext", [shell](const spotify::HttpResponse& r) {
+                                 if (!r.ok() && shell) shell->toast("Saved; applies when Up Next runs", false, 2000);
+                             });
+                         },
+                         {},
+                         [this] {
+                             return std::string(ctx_.autoplay == "upnext"
+                                                    ? "After Up Next: similar songs listed in Up Next (K applies at once)"
+                                                    : "After Up Next: Spotify's autoplay (in Soloist)");
+                         },
+                         [soloist] { return soloist; }});
         // SOUND
         rows_.push_back({"SOUND", "Output", [this] { return output_value(); },
                          [this](int dir) { change_output(dir); }, {}, [this] { return output_note(); },

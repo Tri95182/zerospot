@@ -33,7 +33,7 @@ constexpr Tip kEverywhere[] = {
     {"- / = +", "Volume down / up."},
     {"M", "More: what you can do with the selected song or list (or the song playing), each with its key, "
           "and the sleep timer."},
-    {"K", "Settings: volume levelling, output, USB bit depth, album art, lyrics, key bar, account, "
+    {"K", "Settings: volume levelling, autoplay, output, USB bit depth, album art, lyrics, key bar, account, "
           "storage, versions. \xE2\x97\x80 \xE2\x96\xB6 change a value."},
     {"H", "This help (Fn + H while typing)."},
     {"Esc", "Back. Hold Esc for 3 seconds to close ZeroSpot: the music stops and Up Next is cleared. "

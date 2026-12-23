@@ -292,6 +292,7 @@ results; there, the plain arrows work again and **Esc** goes back to typing.
 | Setting | Values | Notes |
 | --- | --- | --- |
 | Volume levelling | Off / Quiet / Normal / Loud / Auto | Soloist's `--volume-normalization`. Soloist restarts to apply it (the music stops for a moment); Soloist also remembers it |
+| Autoplay | Spotify / Up Next | Who goes on when Up Next's list ends. **Spotify** (default): Spotify's own autoplay in Soloist. **Up Next**: similar songs from the library engine, listed as "Autoplay" in Up Next, where you can see, play or remove them (not shuffled). Applies at once; if Spotify's autoplay is already playing, from the next list. Saved as `[playback]` `autoplay` |
 | Output | Auto / USB-C / Speaker / 3.5 mm / HDMI | Moves only ZeroSpot's sound (Soloist's stream) with `pactl`; outputs that aren't connected are skipped. **Auto** follows the system (Gh0st OS switches when you plug something in). A picked output is kept while playing |
 | USB bit depth | Auto / 16-bit / 24-bit | Writes `~/.config/wireplumber/wireplumber.conf.d/zerospot-usb-format.conf` (`audio.format` for every USB output, so it is for every app), after a confirm. **It takes effect after you restart the Cardputer**: WirePlumber reads it when it starts, and an app on Gh0st OS can't restart the sound system (no `systemctl`). **Auto** removes the file |
 | Album art / Lyrics | On / Off | Saved as `ui.album_art` / `ui.lyrics`; apply at once |
