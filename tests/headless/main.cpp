@@ -154,6 +154,7 @@ public:
     void set_volume_normalization(const std::string& level) override {
         std::printf("helpers: volume levelling %s\n", level.c_str());
     }
+    void set_autoplay(const std::string& mode) override { std::printf("helpers: autoplay %s\n", mode.c_str()); }
     std::string soloist_version() const override { return "Soloist 2.1.1.4"; }
 };
 

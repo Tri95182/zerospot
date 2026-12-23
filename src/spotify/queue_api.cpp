@@ -56,6 +56,7 @@ json::Value entry_to_json(const QueueEntry& entry) {
     json::Value v = json::Value::make_object();
     v.set("id", json::Value::make_string(entry.id));
     v.set("queued", json::Value::make_bool(entry.queued));
+    if (entry.autoplay) v.set("autoplay", json::Value::make_bool(true));
     v.set("item", item_to_json(entry.item));
     return v;
 }
@@ -64,6 +65,7 @@ QueueEntry entry_from_json(const json::Value& v) {
     QueueEntry entry;
     entry.id = v["id"].str();
     entry.queued = v["queued"].boolean();
+    entry.autoplay = v["autoplay"].boolean();
     entry.item = item_from_json(v["item"]);
     return entry;
 }
@@ -80,6 +82,7 @@ json::Value snapshot_to_json(const QueueSnapshot& s) {
     if (!s.instance.empty()) v.set("instance", json::Value::make_string(s.instance));
     if (s.sleep_at_epoch_ms > 0) v.set("sleep_at", json::Value::make_number(static_cast<double>(s.sleep_at_epoch_ms)));
     if (s.sleep_end_of_song) v.set("sleep_end_of_song", json::Value::make_bool(true));
+    v.set("autoplay", json::Value::make_string(s.upnext_autoplay ? "upnext" : "spotify"));
     if (s.resume) {
         v.set("resume", json::Value::make_bool(true));
         v.set("resume_position_ms", json::Value::make_number(static_cast<double>(s.resume_position_ms)));
@@ -108,6 +111,7 @@ QueueSnapshot snapshot_from_json(const json::Value& v) {
     s.generation = static_cast<uint64_t>(v["generation"].i64());
     s.instance = v["instance"].str();
     s.resume = v["resume"].boolean();
+    s.upnext_autoplay = v["autoplay"].str() == "upnext";
     s.sleep_at_epoch_ms = v["sleep_at"].i64();
     s.sleep_end_of_song = v["sleep_end_of_song"].boolean();
     s.resume_position_ms = v["resume_position_ms"].i64();

@@ -96,6 +96,9 @@ public:
     // Sleep timer (Up Next): pause after `minutes`, or (end_of_song) when the
     // song playing ends; neither turns it off.
     void set_sleep_timer(int minutes, bool end_of_song, DoneCallback done = {});
+    // Who goes on after the end of Up Next: Up Next itself, with songs from
+    // the library engine, or Spotify's autoplay in Soloist. Applies at once.
+    void set_autoplay(bool upnext, DoneCallback done = {});
 
     // --- Playback -----------------------------------------------------------
     void play(const std::string& uri, const std::string& skip_to_uri = "", DoneCallback done = {});

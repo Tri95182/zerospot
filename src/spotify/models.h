@@ -63,8 +63,8 @@ struct PlayerStatus {
     // Soloist, a single song started with a queue has no playlist to shuffle.
     bool can_shuffle{true};
     bool can_repeat{true};
-    // Spotify's own autoplay is playing: no shuffle, repeat can only be
-    // "one" (Up Next does it; Spotify ignores repeat there).
+    // Autoplay is playing (Spotify's own, or Up Next's): no shuffle, repeat
+    // can only be "one" (Up Next does it; Spotify ignores repeat there).
     bool in_autoplay{false};
     // The stream's quality as Spotify sends it (Soloist): "Lossless · 24-bit",
     // "High"..., empty when unknown. See quality_label().

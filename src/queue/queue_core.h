@@ -45,6 +45,9 @@ public:
     bool context_loaded() const { return loaded_; }
     // One song on its own (no list); queued songs still follow it.
     void play_single(const ListItem& item);
+    // Goes on from an autoplay song of the last run: it is current, `next`
+    // are the autoplay songs after it, and there is no list any more.
+    void restore_autoplay(const ListItem& current, const std::vector<ListItem>& next);
     void clear();
 
     bool has_current() const { return has_current_; }
@@ -62,6 +65,22 @@ public:
     // Empties Up Next: nothing plays after the current song.
     void clear_upcoming();
     bool remove(const std::string& id);
+
+    // Autoplay: songs that follow once the list (or a single song) and the
+    // queued songs have run out. Repeat-all keeps them back, a new list drops
+    // them. Shuffle leaves them alone.
+    void set_autoplay(const std::vector<ListItem>& items);
+    // Drops them, except the first one if `keep_first`.
+    void drop_autoplay(bool keep_first);
+    // Time to fetch some: nothing but the playing song, or one more of the
+    // list, is left. Not with repeat on, for podcasts or after
+    // clear_upcoming() ("nothing after this song").
+    bool needs_autoplay() const;
+    // The songs played last (oldest first, the current one last), which
+    // Spotify picks autoplay songs from.
+    std::vector<std::string> autoplay_seed(size_t max) const;
+    // Changes with every new list or song started.
+    uint64_t run() const { return run_; }
 
     void set_shuffle(bool shuffle);
     bool shuffle() const { return shuffle_; }
@@ -89,6 +108,10 @@ private:
     bool skipped(int track_index) const;
     // Next place in order_ after `from` that isn't skipped; -1 at the end.
     int next_pos(int from) const;
+    bool list_done() const; // no list, or nothing left of it
+    bool take_autoplay();
+    QueueEntry autoplay_entry(const ListItem& item);
+    void drop_autoplay_song(const std::string& uri);
 
     std::mt19937 rng_;
     std::string context_uri_;
@@ -108,10 +131,14 @@ private:
     bool shuffle_{false};
     Repeat repeat_{Repeat::Off};
     std::deque<QueueEntry> queue_;
+    std::deque<QueueEntry> autoplay_;
+    bool cleared_{false}; // clear_upcoming(): no autoplay either
     std::deque<QueueEntry> history_;
     bool has_current_{false};
     QueueEntry current_;
     uint64_t next_queue_id_{1};
+    uint64_t next_autoplay_id_{1};
+    uint64_t run_{1};
     uint64_t generation_{1};
 };
 

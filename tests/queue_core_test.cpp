@@ -361,6 +361,96 @@ int main() {
         CHECK(q.advance(true) && cur(q) == song(10).uri);
         CHECK(!q.advance(true));
     }
+    {
+        // Autoplay follows the list, queued songs first.
+        QueueCore q(1);
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        CHECK(!q.needs_autoplay()); // still loading
+        q.load_context(songs(4));
+        CHECK(!q.needs_autoplay()); // three to go
+        CHECK(q.advance(true) && !q.needs_autoplay());
+        CHECK(q.advance(true) && q.needs_autoplay()); // one to go
+        CHECK((q.autoplay_seed(50) == std::vector<std::string>{song(0).uri, song(1).uri, song(2).uri}));
+        CHECK((q.autoplay_seed(2) == std::vector<std::string>{song(1).uri, song(2).uri}));
+        q.set_autoplay({song(20), song(21), song(22), song(23)});
+        CHECK(!q.needs_autoplay());
+        int total = 0;
+        auto up = q.upcoming(10, &total);
+        CHECK(total == 5 && up[0].id == "c3" && !up[0].autoplay && up[1].autoplay && up[1].item.uri == song(20).uri);
+        q.enqueue(song(21), false); // queued: not again in autoplay
+        CHECK(q.upcoming(10).size() == 5);
+        CHECK(q.advance(true) && cur(q) == song(21).uri);
+        CHECK(q.advance(true) && cur(q) == song(3).uri);
+        CHECK(q.peek_next(true) && q.peek_next(true)->item.uri == song(20).uri);
+        CHECK(q.advance(true) && cur(q) == song(20).uri && q.current().autoplay);
+        // Shuffle leaves autoplay alone, and doesn't bring the list back.
+        q.set_shuffle(true);
+        up = q.upcoming(10);
+        CHECK(up.size() == 2 && up[0].item.uri == song(22).uri && up[1].item.uri == song(23).uri);
+        // Previous goes back into the list; the autoplay song comes next again.
+        q.set_shuffle(false);
+        CHECK(q.back() && cur(q) == song(3).uri);
+        CHECK(q.advance(true) && cur(q) == song(20).uri);
+        // Enter and Del on autoplay songs.
+        up = q.upcoming(10);
+        CHECK(q.jump(up[1].id) && cur(q) == song(23).uri);
+        CHECK(q.upcoming(10).empty() && q.needs_autoplay()); // time for more
+        q.set_autoplay({song(30), song(31)});
+        CHECK(q.remove(q.upcoming(10)[0].id) && q.upcoming(10)[0].item.uri == song(31).uri);
+        // A new list drops them.
+        q.begin_context("spotify:album:b", "B", song(0), 0, false);
+        q.load_context(songs(2));
+        CHECK(q.upcoming(10).size() == 1);
+    }
+    {
+        // Jumping from the list into autoplay skips the rest of the list.
+        QueueCore q(1);
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        q.load_context(songs(2));
+        q.set_autoplay({song(20), song(21)});
+        CHECK(q.jump(q.upcoming(10)[1].id) && cur(q) == song(20).uri);
+        CHECK(q.upcoming(10).size() == 1 && q.advance(true) && cur(q) == song(21).uri && !q.advance(true));
+    }
+    {
+        // Songs taken out of turn (queued ones) count as played: autoplay's
+        // turn comes right after the last song that is left.
+        QueueCore q(1);
+        q.begin_context("spotify:album:a", "A", song(0), 0, false);
+        q.load_context(songs(3));
+        q.enqueue(song(2), false);
+        CHECK(q.advance(true) && cur(q) == song(2).uri);
+        CHECK(q.needs_autoplay()); // only song 1 is left
+        q.set_autoplay({song(20)});
+        CHECK(q.advance(true) && cur(q) == song(1).uri);
+        CHECK(q.peek_next(true) && q.peek_next(true)->item.uri == song(20).uri);
+        CHECK(q.advance(true) && cur(q) == song(20).uri);
+    }
+    {
+        // A single song; repeat; "nothing after this song"; podcasts.
+        QueueCore q(1);
+        q.play_single(song(1));
+        CHECK(q.needs_autoplay());
+        q.set_repeat(Repeat::Track);
+        CHECK(!q.needs_autoplay());
+        q.set_repeat(Repeat::Off);
+        q.set_autoplay({song(20), song(21)});
+        q.set_repeat(Repeat::Context);
+        CHECK(q.upcoming(10).empty() && !q.peek_next(true));
+        q.set_repeat(Repeat::Off);
+        q.drop_autoplay(true);
+        CHECK(q.upcoming(10).size() == 1);
+        q.drop_autoplay(false);
+        CHECK(q.upcoming(10).empty());
+        q.set_autoplay({song(20)});
+        q.clear_upcoming();
+        CHECK(q.upcoming(10).empty() && !q.needs_autoplay());
+        ListItem episode = song(1);
+        episode.uri = "spotify:episode:e1";
+        q.play_single(episode);
+        CHECK(!q.needs_autoplay());
+        q.restore_autoplay(song(5), {song(6)});
+        CHECK(q.current().autoplay && cur(q) == song(5).uri && q.upcoming(10).size() == 1);
+    }
     if (failures) {
         std::printf("QUEUE CORE: %d failure(s)\n", failures);
         return 1;

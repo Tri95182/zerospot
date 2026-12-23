@@ -265,6 +265,12 @@ void Helpers::set_volume_normalization(const std::string& level) {
     wake();
 }
 
+void Helpers::set_autoplay(const std::string& mode) {
+    if (mode != "spotify" && mode != "upnext") return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    options_.autoplay = mode; // read when Up Next is started (again)
+}
+
 std::string Helpers::soloist_version() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return soloist_version_;
@@ -393,7 +399,8 @@ std::vector<std::string> Helpers::argv_for(Kind kind) const {
         case kSoloist: return {lib + "/zerospot-soloist-launch"};
         case kQueue:
             return {lib + "/zerospot-queue", "--port", std::to_string(options_.queue_port), "--engine-port",
-                    std::to_string(options_.engine_port), "--soloist-port", std::to_string(options_.soloist_port)};
+                    std::to_string(options_.engine_port), "--soloist-port", std::to_string(options_.soloist_port),
+                    "--autoplay", options_.autoplay};
         case kSetup:
             return {lib + "/zerospot-setup", "--port", std::to_string(options_.setup_port), "--state-dir",
                     options_.paths.config};

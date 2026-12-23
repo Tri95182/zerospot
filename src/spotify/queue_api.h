@@ -24,9 +24,10 @@ namespace spotify {
 constexpr uint16_t kQueuePort = 3679;
 
 struct QueueEntry {
-    std::string id;      // stable within one queue: "c<index>" (list) or "q<n>" (queued)
+    std::string id;      // stable within one queue: "c<index>" (list), "q<n>" (queued) or "a<n>" (autoplay)
     ListItem item;
     bool queued{false};  // you queued it (plays before the rest of the list)
+    bool autoplay{false}; // Up Next's autoplay, after the list
 };
 
 struct QueueSnapshot {
@@ -55,6 +56,10 @@ struct QueueSnapshot {
     // end of the song playing (sleep_end_of_song).
     int64_t sleep_at_epoch_ms{0};
     bool sleep_end_of_song{false};
+
+    // Who goes on after the end of Up Next: Spotify's autoplay in Soloist
+    // (false), or Up Next itself with songs from the library engine.
+    bool upnext_autoplay{false};
 
     bool driving() const { return reachable && mode == "zerospot"; }
 };

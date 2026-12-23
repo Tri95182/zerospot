@@ -27,6 +27,11 @@ struct ApplicationConfig {
     // [ui]
     bool album_art = true; // download covers with the system curl binary
 
+    // [playback] autoplay: who goes on after the end of Up Next: "spotify"
+    // (its autoplay, in Soloist) or "upnext" (songs from the library engine,
+    // listed in Up Next).
+    std::string autoplay = "spotify";
+
     // [audio] Soloist's volume levelling: off | quiet | normal | loud | auto
     // (empty: leave Soloist's own saved choice). output: auto | usb | builtin |
     // hdmi (where ZeroSpot's sound goes; auto follows the system).

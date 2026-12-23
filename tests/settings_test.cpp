@@ -89,6 +89,13 @@ void test_config_writer(const std::string& dir) {
     check(app::load_application_config(path, config, error), "the file still loads");
     check(!config.lyrics && !config.album_art && config.output == "hdmi" && config.volume_normalization == "loud",
           "values read back");
+    check(config.autoplay == "spotify", "autoplay is Spotify's unless chosen");
+    check(app::save_config_value(path, "playback", "autoplay", "upnext", error) &&
+              app::load_application_config(path, config, error) && config.autoplay == "upnext",
+          "autoplay=upnext saved and read back");
+    check(app::save_config_value(path, "playback", "autoplay", "nonsense", error) &&
+              app::load_application_config(path, config = {}, error) && config.autoplay == "spotify",
+          "an unknown autoplay value is Spotify's");
     check(app::save_config_value(dir + "/new/zerospot.conf", "ui", "lyrics", "no", error), "a new file");
     check(read_file(dir + "/new/zerospot.conf") == "[ui]\nlyrics=no\n", "a new file has the section");
 }

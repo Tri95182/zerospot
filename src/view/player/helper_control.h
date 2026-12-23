@@ -38,6 +38,10 @@ public:
     // Soloist's volume levelling (off | quiet | normal | loud | auto): starts
     // Soloist again with it (music pauses for a few seconds).
     virtual void set_volume_normalization(const std::string& level) = 0;
+    // Who goes on after the end of Up Next (spotify | upnext), for the next
+    // time the Up Next helper starts; EngineClient::set_autoplay tells the
+    // running one. Nothing restarts.
+    virtual void set_autoplay(const std::string& mode) = 0;
     // "Soloist 2.1.1.4", from its start-up line; empty until it started.
     virtual std::string soloist_version() const = 0;
 };

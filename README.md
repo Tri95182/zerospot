@@ -200,6 +200,16 @@ album or artist play it **after the current song**: its first song waits in
 Spotify's queue, and once it starts Up Next takes over with the rest. The
 same holds for music started on the phone.
 
+**Up Next's own autoplay** (`autoplay=upnext` under `[playback]` in
+`zerospot.conf`; `spotify` is the default): near the end of a list, or on a
+single song, Up Next asks go-librespot which songs follow and lists them as
+"Autoplay" after your own. Enter, P, Space and Del work on them like on any
+other song, and repeat one is the usual one; they aren't shuffled. More come
+when they run out, going on from the last one. go-librespot asks Spotify for
+its autoplay of the list, picked from the songs played last, or else for the
+last song's radio, and leaves out repeats. If neither has any songs,
+Spotify's own autoplay goes on as above.
+
 Spotify allows neither shuffle nor repeat in its autoplay. **4** says
 "Shuffle isn't available during autoplay". **8** goes off -> repeat one ->
 off: Up Next does repeat one itself, jumping back to the start of the song

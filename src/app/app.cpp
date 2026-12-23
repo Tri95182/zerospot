@@ -293,6 +293,7 @@ int Application::run() {
     helper_options.soloist_port = static_cast<uint16_t>(config.soloist_port);
     helper_options.setup_port = static_cast<uint16_t>(config.setup_port);
     helper_options.volume_normalization = config.volume_normalization;
+    helper_options.autoplay = config.autoplay;
     Helpers helpers(helper_options);
     helpers.start();
 #endif
@@ -327,6 +328,7 @@ int Application::run() {
     context.config_path = user_config_path;
     context.volume_normalization = config.volume_normalization;
     context.output = config.output;
+    context.autoplay = config.autoplay;
     context.lyrics_on = config.lyrics;
     context.set_lyrics = [&context, &lyrics](bool on) {
         if (on) lyrics.start();

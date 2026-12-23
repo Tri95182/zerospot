@@ -41,6 +41,7 @@ struct HelperOptions {
     int initial_volume = 60;
     int soloist_cache_mb = 512;
     std::string volume_normalization; // Soloist --volume-normalization (empty: its own)
+    std::string autoplay = "spotify"; // Up Next --autoplay: spotify | upnext
     bool use_keyring = true; // store the Soloist key with secret-tool when a keyring answers
     std::string secret_tool = "/usr/bin/secret-tool";
 };
@@ -67,6 +68,7 @@ public:
     void open_setup_page() override;
     void close_setup_page() override;
     void set_volume_normalization(const std::string& level) override;
+    void set_autoplay(const std::string& mode) override;
     std::string soloist_version() const override;
 
 private:

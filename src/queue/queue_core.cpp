@@ -141,6 +141,9 @@ void QueueCore::begin_context(const std::string& uri, const std::string& name, c
     push_history();
     context_uri_ = uri;
     context_name_ = name;
+    autoplay_.clear();
+    cleared_ = false;
+    ++run_;
     tracks_.clear();
     order_.clear();
     removed_.clear();
@@ -217,6 +220,9 @@ void QueueCore::play_single(const ListItem& item) {
     push_history();
     context_uri_.clear();
     context_name_.clear();
+    autoplay_.clear();
+    cleared_ = false;
+    ++run_;
     tracks_.clear();
     order_.clear();
     removed_.clear();
@@ -243,6 +249,9 @@ void QueueCore::clear() {
     loaded_ = false;
     pending_start_ = false;
     queue_.clear();
+    autoplay_.clear();
+    cleared_ = false;
+    ++run_;
     history_.clear();
     has_current_ = false;
     current_ = QueueEntry{};
@@ -257,7 +266,13 @@ std::optional<QueueEntry> QueueCore::peek_next(bool natural_end) const {
         if (p >= 0) return context_entry(order_[p]);
         if (repeat_ == Repeat::Context) return context_entry(order_[0]);
     }
+    if (repeat_ != Repeat::Context && list_done() && !autoplay_.empty()) return autoplay_.front();
     return std::nullopt;
+}
+
+bool QueueCore::list_done() const {
+    if (!context_uri_.empty() && !loaded_) return false; // still loading: unknown
+    return !loaded_ || next_pos(pos_) < 0;
 }
 
 bool QueueCore::advance(bool natural_end) {
@@ -281,8 +296,7 @@ bool QueueCore::advance(bool natural_end) {
             skip_once_.clear(); // a skip lasts one pass through the list
             if (repeat_ != Repeat::Context) {
                 pos_ = static_cast<int>(order_.size()) - 1;
-                has_current_ = false;
-                return false;
+                return take_autoplay();
             }
             p = 0;
         } else {
@@ -296,8 +310,76 @@ bool QueueCore::advance(bool natural_end) {
         has_current_ = true;
         return true;
     }
+    return take_autoplay();
+}
+
+bool QueueCore::take_autoplay() {
     has_current_ = false;
-    return false;
+    if (autoplay_.empty() || repeat_ == Repeat::Context || !list_done()) return false;
+    current_ = autoplay_.front();
+    autoplay_.pop_front();
+    has_current_ = true;
+    return true;
+}
+
+QueueEntry QueueCore::autoplay_entry(const ListItem& item) {
+    QueueEntry entry;
+    entry.id = "a" + std::to_string(next_autoplay_id_++);
+    entry.item = item;
+    entry.autoplay = true;
+    return entry;
+}
+
+void QueueCore::set_autoplay(const std::vector<ListItem>& items) {
+    autoplay_.clear();
+    for (const auto& item : items) autoplay_.push_back(autoplay_entry(item));
+    ++generation_;
+}
+
+void QueueCore::drop_autoplay(bool keep_first) {
+    const size_t keep = keep_first && !autoplay_.empty() ? 1 : 0;
+    if (autoplay_.size() <= keep) return;
+    autoplay_.resize(keep);
+    ++generation_;
+}
+
+void QueueCore::drop_autoplay_song(const std::string& uri) {
+    autoplay_.erase(std::remove_if(autoplay_.begin(), autoplay_.end(),
+                                   [&](const QueueEntry& e) { return e.item.uri == uri; }),
+                    autoplay_.end());
+}
+
+void QueueCore::restore_autoplay(const ListItem& current, const std::vector<ListItem>& next) {
+    play_single(current);
+    current_ = autoplay_entry(current);
+    set_autoplay(next);
+}
+
+bool QueueCore::needs_autoplay() const {
+    if (!has_current_ || cleared_ || repeat_ != Repeat::Off || !queue_.empty() || !autoplay_.empty()) return false;
+    if (spotify::kind_from_uri(current_.item.uri) != spotify::ItemKind::Track) return false;
+    if (!context_uri_.empty() && !loaded_) return false;
+    if (!loaded_) return true; // a single song
+    const int next = next_pos(pos_);
+    return next < 0 || next_pos(next) < 0;
+}
+
+std::vector<std::string> QueueCore::autoplay_seed(size_t max) const {
+    std::vector<std::string> uris;
+    const auto add = [&](const std::string& uri) {
+        if (uri.rfind("spotify:track:", 0) != 0) return;
+        uris.erase(std::remove(uris.begin(), uris.end(), uri), uris.end());
+        uris.push_back(uri);
+    };
+    // The list up to here first: a list started near its end has played
+    // little, but its songs still say what you're listening to.
+    if (loaded_) {
+        for (int p = 0; p <= pos_ && p < static_cast<int>(order_.size()); ++p) add(tracks_[order_[p]].uri);
+    }
+    for (const auto& e : history_) add(e.item.uri);
+    if (has_current_) add(current_.item.uri);
+    if (uris.size() > max) uris.erase(uris.begin(), uris.end() - static_cast<std::ptrdiff_t>(max));
+    return uris;
 }
 
 bool QueueCore::back() {
@@ -305,6 +387,7 @@ bool QueueCore::back() {
     QueueEntry previous = history_.back();
     history_.pop_back();
     if (has_current_ && current_.queued) queue_.push_front(current_);
+    if (has_current_ && current_.autoplay) autoplay_.push_front(current_);
     // Going back from a list song: it comes next again.
     const int current_idx = has_current_ ? context_index(current_.id) : -1;
     if (current_idx >= 0 && pos_ >= 0 && pos_ < static_cast<int>(order_.size()) && order_[pos_] == current_idx) --pos_;
@@ -320,6 +403,20 @@ bool QueueCore::back() {
 }
 
 bool QueueCore::jump(const std::string& id) {
+    const auto picked = std::find_if(autoplay_.begin(), autoplay_.end(), [&](const QueueEntry& e) { return e.id == id; });
+    if (picked != autoplay_.end()) {
+        // Into autoplay: what is left of the list and the autoplay songs
+        // before this one are skipped; queued songs still play next.
+        const QueueEntry entry = *picked;
+        autoplay_.erase(autoplay_.begin(), picked + 1);
+        push_history();
+        if (loaded_) pos_ = static_cast<int>(order_.size()) - 1;
+        skip_once_.clear();
+        current_ = entry;
+        has_current_ = true;
+        ++generation_;
+        return true;
+    }
     const auto queued = std::find_if(queue_.begin(), queue_.end(), [&](const QueueEntry& e) { return e.id == id; });
     if (queued != queue_.end()) {
         QueueEntry entry = *queued;
@@ -358,6 +455,7 @@ void QueueCore::enqueue(const ListItem& item, bool front) {
     entry.item = item;
     entry.queued = true;
     skip_in_context(entry.item.uri, entry.id);
+    drop_autoplay_song(entry.item.uri); // a song plays once
     if (front) {
         queue_.push_front(std::move(entry));
     } else {
@@ -368,6 +466,8 @@ void QueueCore::enqueue(const ListItem& item, bool front) {
 
 void QueueCore::clear_upcoming() {
     queue_.clear();
+    autoplay_.clear();
+    cleared_ = true;
     skip_once_.clear();
     if (loaded_) {
         const int idx = has_current_ ? context_index(current_.id) : -1;
@@ -382,6 +482,12 @@ void QueueCore::clear_upcoming() {
 }
 
 bool QueueCore::remove(const std::string& id) {
+    const auto picked = std::find_if(autoplay_.begin(), autoplay_.end(), [&](const QueueEntry& e) { return e.id == id; });
+    if (picked != autoplay_.end()) {
+        autoplay_.erase(picked);
+        ++generation_;
+        return true;
+    }
     const auto queued = std::find_if(queue_.begin(), queue_.end(), [&](const QueueEntry& e) { return e.id == id; });
     if (queued != queue_.end()) {
         queue_.erase(queued);
@@ -416,6 +522,12 @@ void QueueCore::set_shuffle(bool shuffle) {
     shuffle_ = shuffle;
     ++generation_;
     if (!loaded_) return;
+    if (has_current_ && current_.autoplay) {
+        // The list is finished; its new order is for the next time.
+        rebuild_order(-1);
+        pos_ = static_cast<int>(order_.size()) - 1;
+        return;
+    }
     int anchor = -1;
     if (has_current_) {
         anchor = context_index(current_.id);
@@ -444,6 +556,12 @@ std::vector<QueueEntry> QueueCore::upcoming(size_t limit, int* total) const {
                 ++count;
                 if (out.size() < limit) out.push_back(context_entry(order_[p]));
             }
+        }
+    }
+    if (repeat_ != Repeat::Context) {
+        for (const auto& e : autoplay_) {
+            ++count;
+            if (out.size() < limit) out.push_back(e);
         }
     }
     if (total) *total = count;

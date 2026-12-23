@@ -116,6 +116,7 @@ class State:
         self.liked = set()
         self.pair_expires = time.time() + 600
         self.ctx_ready_at = {}
+        self.autoplay_asked, self.autoplay_status, self.autoplay_count, self.autoplay_delay = [], 200, 10, 0
 
     def current(self):
         if not self.order:
@@ -271,6 +272,25 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/library/artists":
                 items = [{"uri": "spotify:artist:" + fake_id(a), "name": a, "image_url": None} for a in ARTISTS]
                 return self.send_json(200, self.page(items, q))
+            if p == "/context/autoplay":  # ZeroSpot's engine patch 0002
+                ctx, recent = q.get("context_uri", [""])[0], q.get("recent", [""])[0].split(",")
+                if len(recent) > 50 or any(not u.startswith("spotify:track:") for u in recent):
+                    return self.send_json(400)
+                ST.autoplay_asked.append({"context_uri": ctx, "recent": recent})
+                if ST.autoplay_delay:
+                    ST.lock.release()  # a slow answer doesn't hold up the rest
+                    time.sleep(ST.autoplay_delay)
+                    ST.lock.acquire()
+                if ST.autoplay_status != 200:
+                    return self.send_json(ST.autoplay_status)
+                n = len(ST.autoplay_asked)
+                tracks = [make_track(20000 + n * 100 + k) for k in range(ST.autoplay_count)]
+                SEARCHED.update((t["uri"], t) for t in tracks)
+                return self.send_json(200, {"uri": "spotify:station:x", "source": "autoplay", "ready": True,
+                                            "length": len(tracks), "cached": len(tracks),
+                                            "tracks": [{"uri": t["uri"], "track": t} for t in tracks]})
+            if p == "/mock/autoplay":  # tests: what was asked for
+                return self.send_json(200, {"asked": ST.autoplay_asked})
             if p == "/context/tracks":
                 uri = q.get("uri", [""])[0]
                 if not uri:
@@ -450,6 +470,11 @@ class Handler(BaseHTTPRequestHandler):
                     SOLOIST.broadcast(SOLOIST.auth())
                     if SOLOIST.logged_in:
                         SOLOIST.broadcast(SOLOIST.snapshot())
+                return self.send_json(200, {})
+            if p == "/mock/autoplay":  # tests: what /context/autoplay answers
+                ST.autoplay_status = int(b.get("status", 200))
+                ST.autoplay_count = int(b.get("count", 10))
+                ST.autoplay_delay = float(b.get("delay", 0))
                 return self.send_json(200, {})
             if p == "/mock/search":
                 ARGS.search_disabled = not b.get("enabled", True)

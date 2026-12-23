@@ -141,6 +141,9 @@ bool load_application_config(const std::string& path,
                 error = "invalid album_art value at line " + std::to_string(line_number);
                 return false;
             }
+        } else if (section == "playback" && key == "autoplay") {
+            const std::string mode = lowercase(value);
+            if (mode == "spotify" || mode == "upnext") config.autoplay = mode;
         } else if (section == "audio" && key == "volume_normalization") {
             const std::string level = lowercase(value);
             if (level == "off" || level == "quiet" || level == "normal" || level == "loud" || level == "auto") {

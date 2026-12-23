@@ -90,6 +90,7 @@ struct UiContext {
     // values it started with.
     std::string config_path;
     std::string volume_normalization; // empty: Soloist's own
+    std::string autoplay{"spotify"}; // spotify | upnext
     std::string output{"auto"};       // auto | usb | builtin | hdmi
     bool lyrics_on{true};
     // Turn lyrics / album art on or off now (null in tests).

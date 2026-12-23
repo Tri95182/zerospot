@@ -282,8 +282,11 @@ void EngineClient::merge_soloist() {
         status_.context_uri = queue_.context_uri;
         status_.context_name = queue_.context_name;
         status_.shuffle = queue_.shuffle;
-        status_.in_autoplay = false;
-        status_.can_shuffle = !queue_.context_uri.empty();
+        // Up Next's own autoplay, after the list: nothing to shuffle or to
+        // repeat as a whole.
+        status_.in_autoplay = queue_.has_current && queue_.current.autoplay;
+        if (status_.in_autoplay) status_.context_name = "Autoplay";
+        status_.can_shuffle = !queue_.context_uri.empty() && !status_.in_autoplay;
         status_.can_repeat = true;
         status_.repeat_context = queue_.repeat == "context";
         status_.repeat_track = queue_.repeat == "track";
@@ -805,7 +808,7 @@ void EngineClient::queue(PageCallback done) {
             add(queue_.current, "Now playing \xC2\xB7 ");
         }
         for (const auto& e : queue_.upcoming) {
-            add(e, e.queued ? "Queued \xC2\xB7 " : "");
+            add(e, e.queued ? "Queued \xC2\xB7 " : e.autoplay ? "Autoplay \xC2\xB7 " : "");
         }
         page.total = static_cast<int>(page.items.size());
         post([done, page]() {
@@ -1118,6 +1121,16 @@ void EngineClient::set_sleep_timer(int minutes, bool end_of_song, DoneCallback d
     if (end_of_song) body.set("end_of_song", json::Value::make_bool(true));
     else if (minutes > 0) body.set("minutes", json::Value::make_number(minutes));
     queue_command("/sleep", body, std::move(done));
+}
+
+void EngineClient::set_autoplay(bool upnext, DoneCallback done) {
+    if (!queue_available()) {
+        post_result(std::move(done), false);
+        return;
+    }
+    json::Value body = json::Value::make_object();
+    body.set("mode", json::Value::make_string(upnext ? "upnext" : "spotify"));
+    queue_command("/autoplay", body, std::move(done));
 }
 
 void EngineClient::add_to_queue(const ListItem& item, bool next, DoneCallback done) {

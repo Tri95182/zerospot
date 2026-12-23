@@ -82,6 +82,96 @@ def list_tracks(uri):
     return []
 
 
+def asked():
+    return http(ENGINE, "/mock/autoplay")[1]["asked"]
+
+
+def autoplay_rows():
+    return [e for e in q("/state")["upcoming"] if e.get("autoplay")]
+
+
+def test_autoplay(album, atracks):
+    """Up Next's own autoplay (songs from the library engine)."""
+    def play_album(index):
+        http(ENGINE, "/mock/soloist", {"logged_in": True, "autoplay": True, "clear_queue": True})
+        q("/play", {"context_uri": album, "context_name": "x",
+                    "start": {"uri": atracks[index], "title": "song"}, "start_index": index % len(atracks)})
+        check(wait_for(lambda: now()["uri"] == atracks[index] and not q("/state")["loading"]),
+              "autoplay: album song %d plays" % index)
+
+    check(q("/state")["autoplay"] == "spotify" and not asked(), "autoplay: Spotify's by default, the engine isn't asked")
+    check(http(QUEUE, "/autoplay", {"mode": "nonsense"})[0] == 400, "autoplay: an unknown mode is refused")
+
+    st = q("/autoplay", {"mode": "upnext"})
+    check(st["autoplay"] == "upnext", "autoplay: Up Next's, chosen while running")
+    play_album(-2)
+    check(wait_for(lambda: len(autoplay_rows()) == 10), "autoplay: songs follow the list in Up Next")
+    st = q("/state")
+    check(st["upcoming"][0]["item"]["uri"] == atracks[-1] and not st["upcoming"][0].get("autoplay"),
+          "autoplay: the list's last song comes first")
+    check(len(asked()) == 1 and asked()[0]["context_uri"] == album and asked()[0]["recent"][-1] == atracks[-2],
+          "autoplay: asked once, for the album and the songs played")
+    rows = autoplay_rows()
+    q("/next")
+    check(wait_for(lambda: now()["uri"] == atracks[-1]), "autoplay: next -> the last list song")
+    check(wait_for(lambda: now()["queue"] == [rows[0]["item"]["uri"]]), "autoplay: its first song is preloaded")
+    http(ENGINE, "/mock/soloist/end", {})
+    check(wait_for(lambda: now()["uri"] == rows[0]["item"]["uri"]), "autoplay: plays when the list ends")
+    st = q("/state")
+    check(st["mode"] == "zerospot" and st["current"].get("autoplay"), "autoplay: Up Next stays in charge")
+    q("/remove", {"id": rows[1]["id"]})
+    check(all(e["id"] != rows[1]["id"] for e in autoplay_rows()), "autoplay: a song can be removed")
+    q("/jump", {"id": rows[-1]["id"]})
+    check(wait_for(lambda: now()["uri"] == rows[-1]["item"]["uri"]), "autoplay: Enter plays its last song")
+    check(wait_for(lambda: len(autoplay_rows()) == 10), "autoplay: more songs once they run out")
+    check(len(asked()) == 2 and asked()[1]["context_uri"] == "" and asked()[1]["recent"][-1] == rows[-1]["item"]["uri"],
+          "autoplay: ...going on from its last song")
+
+    # Clearing Up Next: nothing after this song, so no new ones either.
+    q("/clear")
+    time.sleep(0.5)
+    check(not autoplay_rows() and len(asked()) == 2, "autoplay: Up Next stays cleared")
+
+    # Next while the songs are on their way: waits for them.
+    http(ENGINE, "/mock/autoplay", {"delay": 1.0})
+    q("/play", {"start": {"uri": atracks[0], "title": "alone"}})
+    q("/next")
+    check(wait_for(lambda: q("/state").get("current", {}).get("autoplay") and now()["uri"] ==
+                   q("/state")["current"]["item"]["uri"]), "autoplay: next while they load -> the first one")
+
+    # No songs: Spotify's autoplay goes on, as without this setting.
+    for status, times in ((404, 1), (200, 1)):
+        http(ENGINE, "/mock/autoplay", {"status": status, "count": 0})
+        before = len(asked())
+        play_album(-1)
+        check(wait_for(lambda: len(asked()) == before + times), "autoplay: asked (HTTP %d, no songs)" % status)
+        time.sleep(0.5)
+        after = now()["upcoming"][0]
+        http(ENGINE, "/mock/soloist/end", {})
+        check(wait_for(lambda: now()["uri"] == after and q("/state")["mode"] == "external"),
+              "autoplay: Soloist goes on with Spotify's (%s)" % now())
+        check(len(asked()) == before + times, "autoplay: not asked again and again")
+    # A passing failure: asked again.
+    http(ENGINE, "/mock/autoplay", {"status": 500})
+    before = len(asked())
+    play_album(-1)
+    check(wait_for(lambda: len(asked()) == before + 1), "autoplay: asked, the engine fails")
+    http(ENGINE, "/mock/autoplay", {})
+    check(wait_for(lambda: len(autoplay_rows()) == 10), "autoplay: tried again")
+
+    # Back to Spotify's: a song already in Soloist's queue still plays.
+    first = autoplay_rows()[0]["item"]["uri"]
+    check(wait_for(lambda: now()["queue"] == [first]), "autoplay: first song preloaded")
+    q("/autoplay", {"mode": "spotify"})
+    check([e["item"]["uri"] for e in autoplay_rows()] == [first], "autoplay off: only the preloaded song stays")
+    http(ENGINE, "/mock/soloist/end", {})
+    check(wait_for(lambda: now()["uri"] == first), "autoplay off: it plays")
+    before = len(asked())
+    time.sleep(0.5)
+    check(len(asked()) == before, "autoplay off: the engine isn't asked any more")
+    http(ENGINE, "/mock/soloist", {"logged_in": True, "clear_queue": True})
+
+
 def main():
     binary = sys.argv[1]
     push_test = sys.argv[2] if len(sys.argv) > 2 else None  # tests/queue_push_test.cpp
@@ -91,9 +181,9 @@ def main():
     cache = tempfile.mkdtemp(prefix="zs-queue-test-")
     env = dict(os.environ, XDG_CACHE_HOME=cache)
 
-    def start_daemon():
+    def start_daemon(*extra):
         return subprocess.Popen([binary, "--port", str(QUEUE), "--engine-port", str(ENGINE),
-                                 "--soloist-port", str(SOLOIST), "--wait-ms", "2000"], env=env)
+                                 "--soloist-port", str(SOLOIST), "--wait-ms", "2000", *extra], env=env)
     daemon = start_daemon()
     try:
         time.sleep(0.8)
@@ -284,6 +374,8 @@ def main():
               "next on the last song: autoplay plays (%s)" % now())
         check(wait_for(lambda: q("/state")["mode"] == "external"), "...and Up Next hands over to Spotify")
         http(ENGINE, "/mock/soloist", {"logged_in": True})
+
+        test_autoplay(albums[0]["uri"], atracks)
 
         # The phone plays something else: the service hands over.
         q("/play", {"context_uri": road["uri"], "context_name": "Road Trip", "start": start, "start_index": 30})
@@ -505,6 +597,31 @@ def main():
         daemon = start_daemon()
         time.sleep(0.8)
         check(q("/state")["mode"] == "idle", "...and the next start is empty")
+
+        # Closed during Up Next's autoplay: it goes on from there, not from
+        # the start of the finished list.
+        daemon.terminate()
+        daemon.wait(5)
+        daemon = start_daemon("--autoplay", "upnext")
+        time.sleep(0.8)
+        check(q("/state")["autoplay"] == "upnext", "autoplay: set at the start (--autoplay)")
+        q("/play", {"context_uri": albums[0]["uri"], "context_name": "x",
+                    "start": {"uri": atracks[-1], "title": "last"}, "start_index": len(atracks) - 1})
+        wait_for(lambda: len(autoplay_rows()) == 10)
+        q("/next")
+        wait_for(lambda: q("/state")["current"].get("autoplay"))
+        song, rest = q("/state")["current"]["item"]["uri"], [e["item"]["uri"] for e in autoplay_rows()]
+        check(wait_for(lambda: now()["uri"] == song), "autoplay: plays its first song")
+        http(ENGINE, "/mock/soloist/pause", {})  # Soloist closes with ZeroSpot
+        time.sleep(0.5)
+        daemon.terminate()
+        daemon.wait(5)
+        daemon = start_daemon("--autoplay", "upnext")
+        time.sleep(1.5)
+        st = q("/state")
+        check(st.get("resume") and st["current"]["item"]["uri"] == song and st["current"].get("autoplay") and
+              [e["item"]["uri"] for e in st["upcoming"]] == rest and len(rest) == 9,
+              "restored: the autoplay song and those after it (%d)" % len(st["upcoming"]))
     finally:
         daemon.terminate()
         mock.terminate()

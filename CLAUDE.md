@@ -108,11 +108,13 @@ Earlier:
   `tools/build-engine.sh`. 0002 adds `GET /context/autoplay` (`recent=` played
   song URIs, `context_uri=` the list that ended): the songs that follow, from
   Spotify's autoplay or else the last song's radio, without repeats, in the
-  shape of `/context/tracks`; 404 when neither has any. ZeroSpot had its own
-  autoplay in ci86-ci94 too (removed in ci95). Spotify's own autoplay in
-  Soloist carries on after Up Next's list; Up Next does repeat one there
-  itself (Spotify ignores repeat in its autoplay) and never takes playback
-  over. Go can't build
+  shape of `/context/tracks`; 404 when neither has any. Up Next uses it with
+  `[playback] autoplay=upnext` (`zerospot-queue --autoplay`, or `POST
+  /autoplay {"mode"}` while it runs); not yet tried on a device. With
+  `autoplay=spotify` (the default), or when it gives no songs, Spotify's own
+  autoplay in Soloist carries on after Up Next's list; Up Next does repeat
+  one there itself (Spotify ignores repeat in its autoplay) and never takes
+  playback over. Go can't build
   here (no module downloads): CI compiles it.
 - Gh0st OS rules (1.1+): no systemd units, timers or system accounts; no
   `systemctl` from the app; helpers only as the app's children

@@ -76,7 +76,7 @@ void log_line(const std::string& text) {
 
 struct FetchResult {
     uint64_t ticket{0};
-    Page page; // a /context/tracks request
+    Page page; // a /context/tracks request, or /context/autoplay (same shape)
 };
 
 class Fetcher {
@@ -93,9 +93,12 @@ public:
         if (thread_.joinable()) thread_.join();
     }
     void request(uint64_t ticket, const std::string& uri) {
+        request_path(ticket, "/context/tracks?uri=" + HttpClient::url_encode(uri));
+    }
+    void request_path(uint64_t ticket, const std::string& path) {
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            pending_ = {ticket, uri};
+            pending_ = {ticket, path};
         }
         cv_.notify_all();
     }
@@ -122,8 +125,7 @@ private:
             }
             FetchResult result;
             result.ticket = job.first;
-            result.page =
-                EngineClient::parse_context_tracks(http.get("/context/tracks?uri=" + HttpClient::url_encode(job.second)));
+            result.page = EngineClient::parse_context_tracks(http.get(job.second));
             std::lock_guard<std::mutex> lock(mutex_);
             results_.push_back(std::move(result));
         }
@@ -143,8 +145,10 @@ private:
 
 class QueueService {
 public:
-    QueueService(SoloistClient& soloist, Fetcher& fetcher, Fetcher& list_fetcher)
-        : soloist_(soloist), fetcher_(fetcher), list_fetcher_(list_fetcher) {}
+    QueueService(SoloistClient& soloist, Fetcher& fetcher, Fetcher& list_fetcher, Fetcher& autoplay_fetcher,
+                 bool upnext_autoplay)
+        : soloist_(soloist), fetcher_(fetcher), list_fetcher_(list_fetcher), autoplay_fetcher_(autoplay_fetcher),
+          upnext_autoplay_(upnext_autoplay) {}
 
     void tick();
     void tick_repeat_one();
@@ -197,6 +201,25 @@ private:
     uint64_t list_ticket_{0};
     bool list_fetching_{false};
     void tick_list_jobs();
+    // Autoplay "upnext": near the end of the list the library engine (its
+    // GET /context/autoplay, ZeroSpot's patch 0002) says which songs follow,
+    // and they become Up Next's own. Without any, Soloist goes on with
+    // Spotify's autoplay, as with "spotify".
+    Fetcher& autoplay_fetcher_;
+    bool upnext_autoplay_;
+    static constexpr int kAutoplayTries = 5;
+    static constexpr size_t kAutoplaySongs = 50;
+    uint64_t autoplay_ticket_{0};
+    bool autoplay_fetching_{false};
+    std::string autoplay_for_;     // the song it was (last) asked for
+    int autoplay_tries_{0};        // failed ones, for that song
+    uint64_t autoplay_due_ms_{0};  // not again before this
+    bool next_after_autoplay_{false}; // next pressed while the songs were on their way
+    std::string autoplay_key() const;
+    bool autoplay_wanted() const;
+    void tick_autoplay();
+    void on_autoplay(const FetchResult& result);
+    void set_autoplay_mode(bool upnext);
     QueueCore core_;
     Mode mode_{Mode::Idle};
 
@@ -616,6 +639,14 @@ void QueueService::save() const {
     int index = -1;
     if (current.id.size() > 1 && current.id[0] == 'c') index = std::atoi(current.id.c_str() + 1);
     v.set("current_index", json::Value::make_number(index));
+    if (current.autoplay) {
+        // The list is over: go on from here, not from its start.
+        json::Value songs = json::Value::make_array();
+        for (const auto& e : core_.upcoming(1000)) {
+            if (e.autoplay) songs.push(item_to_json(e.item));
+        }
+        v.set("autoplay", std::move(songs));
+    }
     const int64_t position =
         resume_pending_ ? resume_position_ms_ : (soloist_on_current() ? soloist_.position_ms() : 0);
     v.set("position_ms", json::Value::make_number(static_cast<double>(std::max<int64_t>(position, 0))));
@@ -654,9 +685,17 @@ void QueueService::restore() {
     if (epoch_seconds() - v["saved_at"].i64() > kRestoreMaxAgeS) return;
     const ListItem current = item_from_json(v["current"]);
     if (current.uri.empty()) return;
-    const std::string context = v["context_uri"].str();
+    const bool in_autoplay = v["autoplay"].is_array();
+    const std::string context = in_autoplay ? "" : v["context_uri"].str();
     core_.set_repeat(zerospot::repeat_from_string(v["repeat"].str()));
-    if (context.empty()) {
+    if (in_autoplay) {
+        std::vector<ListItem> songs;
+        for (const auto& item : v["autoplay"].items()) {
+            const ListItem song = item_from_json(item);
+            if (!song.uri.empty() && upnext_autoplay_) songs.push_back(song);
+        }
+        core_.restore_autoplay(current, songs);
+    } else if (context.empty()) {
         core_.play_single(current);
     } else {
         core_.begin_context(context, v["context_name"].str(), current, v["current_index"].i32(-1),
@@ -782,12 +821,92 @@ void QueueService::tick_list_jobs() {
     }
 }
 
+std::string QueueService::autoplay_key() const {
+    if (!core_.has_current()) return "";
+    return std::to_string(core_.run()) + "|" + core_.current().id + "|" + core_.current().item.uri;
+}
+
+// Songs may still come for what plays now.
+bool QueueService::autoplay_wanted() const {
+    return upnext_autoplay_ && mode_ == Mode::Ours && core_.needs_autoplay() &&
+           (autoplay_key() != autoplay_for_ || autoplay_tries_ < kAutoplayTries);
+}
+
+void QueueService::tick_autoplay() {
+    while (auto result = autoplay_fetcher_.take()) on_autoplay(*result);
+    if (autoplay_fetching_ || resume_pending_ || !autoplay_wanted()) return;
+    const std::string key = autoplay_key();
+    if (key != autoplay_for_) {
+        autoplay_for_ = key;
+        autoplay_tries_ = 0;
+        autoplay_due_ms_ = 0;
+    }
+    if (now_ms() < autoplay_due_ms_) return;
+    std::string recent;
+    for (const auto& uri : core_.autoplay_seed(50)) recent += (recent.empty() ? "" : ",") + uri;
+    std::string path = "/context/autoplay?recent=" + HttpClient::url_encode(recent);
+    // Autoplay goes on from its last song, a list from the list.
+    if (!core_.context_uri().empty() && !core_.current().autoplay) {
+        path += "&context_uri=" + HttpClient::url_encode(core_.context_uri());
+    }
+    autoplay_fetching_ = true;
+    autoplay_fetcher_.request_path(++autoplay_ticket_, path);
+}
+
+void QueueService::on_autoplay(const FetchResult& result) {
+    if (result.ticket != autoplay_ticket_) return;
+    autoplay_fetching_ = false;
+    const Page& page = result.page;
+    const bool current = autoplay_wanted() && autoplay_key() == autoplay_for_;
+    if (!current) {
+        autoplay_for_.clear(); // Up Next moved on meanwhile: ask again if needed
+        next_after_autoplay_ = false;
+        return;
+    }
+    std::vector<ListItem> songs;
+    for (const auto& item : page.items) {
+        if (!item.uri.empty() && !item.placeholder && songs.size() < kAutoplaySongs) songs.push_back(item);
+    }
+    if (page.ok() && !songs.empty()) {
+        core_.set_autoplay(songs);
+        autoplay_tries_ = kAutoplayTries; // once per song: Del may empty it
+        preloaded_for_.clear();
+        ++version_;
+        log_line("autoplay: " + std::to_string(songs.size()) + " songs from the library engine");
+    } else if (page.ok() || page.http_status == 404 || ++autoplay_tries_ >= kAutoplayTries) {
+        autoplay_tries_ = kAutoplayTries;
+        log_line("autoplay: no songs from the library engine (HTTP " + std::to_string(page.http_status) +
+                 "), Spotify's autoplay follows");
+    } else {
+        autoplay_due_ms_ = now_ms() + 3000; // signing in, or the network
+    }
+    if (next_after_autoplay_) {
+        next_after_autoplay_ = false;
+        if (core_.advance(false)) play_current();
+        else skip_past_end();
+    }
+}
+
+void QueueService::set_autoplay_mode(bool upnext) {
+    if (upnext_autoplay_ == upnext) return;
+    upnext_autoplay_ = upnext;
+    autoplay_for_.clear();
+    if (!upnext) {
+        // One already waiting in Soloist's queue can't be taken out: it
+        // still plays, then Spotify's autoplay goes on.
+        const auto next = core_.peek_next(false);
+        core_.drop_autoplay(next && next->autoplay && in_added(next->item.uri));
+    }
+    log_line(upnext ? "autoplay: Up Next, with songs from the library engine" : "autoplay: Spotify's, in Soloist");
+}
+
 void QueueService::tick() {
     if (soloist_.pump()) on_soloist();
     tick_resume();
     tick_sleep();
     while (auto result = fetcher_.take()) on_fetch(*result);
     tick_list_jobs();
+    tick_autoplay();
     tick_repeat_one();
     tick_waiting_list();
     if (!fetching_ && fetch_due_ms_ && now_ms() >= fetch_due_ms_) {
@@ -917,6 +1036,7 @@ QueueSnapshot QueueService::snapshot() const {
     snap.resume_position_ms = snap.resume ? resume_position_ms_ : 0;
     snap.sleep_at_epoch_ms = sleep_at_ms_;
     snap.sleep_end_of_song = sleep_end_song_;
+    snap.upnext_autoplay = upnext_autoplay_;
     return snap;
 }
 
@@ -952,6 +1072,7 @@ std::string QueueService::handle(const std::string& method, const std::string& p
         resume_pending_ = false;
         resume_seek_ms_ = -1;
     }
+    if (path != "/sleep") next_after_autoplay_ = false; // you did something else since
     if (path == "/play" || path == "/jump" || path == "/stop" || (path == "/queue" && body["now"].boolean())) {
         start_after_current_ = false; // something else plays now
         waiting_uri_.clear();
@@ -1005,6 +1126,10 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             // The list is still loading, so the next song isn't known yet:
             // skip as soon as it is (see on_fetch).
             next_after_load_ = true;
+        } else if (!core_.peek_next(false) && autoplay_wanted() && autoplay_tries_ == 0) {
+            // The autoplay songs are on their way: skip once they are here
+            // (or there are none; see on_autoplay).
+            next_after_autoplay_ = true;
         } else if (core_.advance(false)) {
             play_current();
         } else {
@@ -1106,6 +1231,14 @@ std::string QueueService::handle(const std::string& method, const std::string& p
             if (!soloist_.state().is_active) soloist_.activate();
             soloist_.play();
         }
+    } else if (path == "/autoplay") {
+        // {mode: upnext | spotify}: who goes on after the end of Up Next.
+        const std::string mode = body["mode"].str();
+        if (mode != "upnext" && mode != "spotify") {
+            status = 400;
+            return "{\"error\":\"mode is upnext or spotify\"}";
+        }
+        set_autoplay_mode(mode == "upnext");
     } else if (path == "/sleep") {
         // {minutes}: pause after that long; {end_of_song: true}: when the song
         // playing ends; {} turns it off.
@@ -1406,7 +1539,12 @@ int main(int argc, char** argv) {
     soloist.start();
     Fetcher fetcher("127.0.0.1", engine_port);
     Fetcher list_fetcher("127.0.0.1", engine_port);
-    QueueService service(soloist, fetcher, list_fetcher);
+    Fetcher autoplay_fetcher("127.0.0.1", engine_port);
+    bool upnext_autoplay = false;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (std::strcmp(argv[i], "--autoplay") == 0) upnext_autoplay = std::strcmp(argv[i + 1], "upnext") == 0;
+    }
+    QueueService service(soloist, fetcher, list_fetcher, autoplay_fetcher, upnext_autoplay);
     service.restore();
     log_line("listening on 127.0.0.1:" + std::to_string(port) + " (Soloist " + std::to_string(soloist_port) +
              ", library " + std::to_string(engine_port) + ")");
